@@ -121,6 +121,8 @@ export interface DoorUnit {
   drawerBand?: { position: 'top' | 'bottom'; ratio: number };
   /** Auto two hinged leaves in tall/closet cabinets, not a drawer band. */
   tallDoorSplit?: boolean;
+  /** Front design of each compartment bounded by built-in appliances. */
+  compartmentFronts?: Record<string, Pick<DoorUnit, 'kind' | 'drawerRatios' | 'drawerBand'>>;
 }
 
 export interface ShelfItem {

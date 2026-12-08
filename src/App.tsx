@@ -64,6 +64,7 @@ import {
   placeApplianceWithCabinetRules,
   placeFridgeOnWall,
   removeUnitDividerWithSync,
+  refitCrossingHingedDoors,
   resizeDrawerUnitWidthCm,
   isCabinetCrown,
   setCabinetCrownHeight,
@@ -263,6 +264,7 @@ function normalizeProject(raw: ProjectState): ProjectState {
       }
     }
 
+    normalizedWall.boxes.forEach(refitCrossingHingedDoors);
     keepStackedHoodsIntegrated(normalizedWall);
     return normalizedWall;
   });
