@@ -744,6 +744,8 @@ export function buildKitchen3DScene(
     metalness: 0.02,
     transparent: true, opacity: 0.8, depthWrite: false,
   });
+  const matColumn=matWall.clone();
+  matColumn.transparent=false;matColumn.opacity=1;matColumn.depthWrite=true;
   const matWallActive = new THREE.MeshStandardMaterial({
     color: 0xe6eefc,
     roughness: 0.85,
@@ -1009,7 +1011,7 @@ export function buildKitchen3DScene(
         matWindowGlass,
         matCarcass,
         matDarkChrome,
-        matWall
+        matColumn
       );
       const opHitData = { kind: 'opening', wallId: wall.id, openingId: op.id } as Scene3DHitData;
       opGrp.userData = opHitData;
@@ -1239,7 +1241,7 @@ export function buildKitchen3DScene(
     const cd = Math.max(0.1, col.depthCm * CM);
     const ch = Math.max(0.4, col.heightCm * CM);
     const colGrp = new THREE.Group();
-    const colMesh = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), matWall);
+    const colMesh = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), matColumn);
     colMesh.position.set(col.xCm * CM, ch / 2, col.yCm * CM);
     colMesh.castShadow = true;
     colMesh.receiveShadow = true;

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {UnifiedARSession} from './unifiedARSession';
+import type { ArCalibrationState } from '../cad/types';
 import {nextDiningSeats,diningLayout} from '../cad/diningLayout';
 
-function fixture() {
+function fixture(reference?: ArCalibrationState) {
   const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
   Object.defineProperty(globalThis,'document',{configurable:true,value:{body:{},createElement:()=>({width:64,height:64,
     getContext:()=>({fillText(){},fillStyle:'',font:'',textAlign:''})})}});
@@ -20,6 +21,7 @@ function fixture() {
   const driver=new UnifiedARSession(renderer as never,scene,camera,controls as never,{
     change(){},ended:()=>stats.ended++,confirmed:()=>stats.confirmed++,frame:()=>stats.frames++,render(){},toast(){},
     calibration:(a,b,cm)=>stats.calibrations.push({a,b,cm}),
+    readCalibration:()=>reference,
   });
   const internal=driver as unknown as {
     origin:THREE.Object3D;alignment:THREE.Object3D;rig:THREE.Group;modelToXR:THREE.Matrix4;
@@ -83,4 +85,26 @@ test('real A/B distance keeps physical A and B fixed while changing only the AR 
 test('two-finger dining choices wrap across 2/4/6/8 and match plan chair counts',()=>{
   let seats=nextDiningSeats(4,1);assert.equal(seats,6);assert.equal(diningLayout(seats).chairs.length,6);
   seats=nextDiningSeats(8,1);assert.equal(seats,2);assert.equal(nextDiningSeats(2,-1),8);
+});
+
+test('a new XR session restores the saved plan datum and tape length, not a fresh 60cm reference',async()=>{
+  const ref:ArCalibrationState={a:{x:1.2,z:-.5},b:{x:1.2,z:1.5},realDistanceCm:200};
+  const f=fixture(ref);try{
+    await f.driver.start(Promise.resolve(f.session as never));
+    const now=performance.now();f.internal.lastPoseTime=now;
+    f.internal.confirmation.observe(new THREE.Vector3(5,-1,3),[],true,now);
+    f.driver.confirmFloor();
+    assert.deepEqual(f.internal.a.toArray(),[1.2,0,-.5]);
+    assert.deepEqual(f.internal.b.toArray(),[1.2,0,1.5]);
+    assert.equal(f.driver.state.distanceCm,200);
+    assert.equal(f.internal.alignment.scale.x,1);
+    f.driver.stop();
+    await f.driver.start(Promise.resolve(f.session as never));
+    const next=performance.now();f.internal.lastPoseTime=next;
+    f.internal.confirmation.observe(new THREE.Vector3(-3,-1,-2),[],true,next);
+    f.driver.confirmFloor();
+    assert.deepEqual(f.internal.a.toArray(),[1.2,0,-.5]);
+    assert.deepEqual(f.internal.b.toArray(),[1.2,0,1.5]);
+    assert.equal(f.driver.state.distanceCm,200);
+  }finally{f.cleanup();}
 });
