@@ -2177,7 +2177,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       hobTap.reset();
       doorTap.reset();
 
-      if(cur.tool==='measure'){const {topData:data,topPoint}=raycastWithHandleSpots(actionX,actionY);let p=topPoint;if(!p){raycaster.setFromCamera(setNdc(actionX,actionY),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3())||undefined;}if(p){const wall=cur.project.walls.find(w=>w.id===data?.wallId);cur.onMeasurePoint?.(rulerPoint(wall,{x:p.x/CM,y:p.y/CM,z:p.z/CM,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId}));}return;}
+      if(cur.tool==='measure'){const {topData:data,topPoint}=raycastWithHandleSpots(actionX,actionY);let p=topPoint;if(!p){raycaster.setFromCamera(setNdc(actionX,actionY),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3());}if(p){const wall=cur.project.walls.find(w=>w.id===data?.wallId);cur.onMeasurePoint?.(rulerPoint(wall,{x:p.x/CM,y:p.y/CM,z:p.z/CM,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId}));}return;}
       if (cur.tool === 'dining') {
         const point = raycastFloorPointCm(actionX, actionY, false);
         if (point) cur.onPlaceDining(point.xCm, point.yCm);
