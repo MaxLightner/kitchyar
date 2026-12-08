@@ -1,3 +1,4 @@
+import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
@@ -1995,8 +1996,7 @@ function buildBox3D(ctx: {
   }
 
   const sinkBowls = box.type === 'base' ? wall.appliances
-    .filter(app => app.kind === 'sink' && app.offsetX >= box.offsetX - 0.1 &&
-      app.offsetX + app.width <= box.offsetX + box.width + 0.1)
+    .filter(app=>{const sp=applianceSupport(app,wall);return app.kind==='sink'&&sp.start>=box.offsetX-.1&&sp.end<=box.offsetX+box.width+.1;})
     .flatMap(app => sinkFootprint(app, bd, normalSign).bowls) : [];
 
   // Cooktops are surface mounted: the black/steel plate rests on uninterrupted
@@ -3172,40 +3172,9 @@ function addPantryBaskets(parent: THREE.Group, width: number, height: number, de
  * Corner contours require a dedicated cutout mask; the holes here use the
  * bowl's safe bounding rectangle (rotated bowls expand by a few mm).
  */
-const SINK_SOURCE_LAYOUTS: Record<string, {
-  w: number; d: number; sourceCenterZ?:number; holes: Array<{x:number;z:number;w:number;d:number;
-    rot?:number; outline?:Array<[number,number]>}>;
-}> = {
-  'sink-double-flat-chrome': { w:1.32,d:.56,holes:[{x:-.42,z:-.015,w:.37,d:.42},{x:.02,z:-.015,w:.37,d:.42}] },
-  'sink-single-granite-black': { w:.88,d:.56,holes:[{x:0,z:.035,w:.76,d:.41}] },
-  'sink-double-ribbed-steel': { w:1.34,d:.56,holes:[{x:.03,z:0,w:.37,d:.41},{x:.45,z:0,w:.37,d:.41}] },
-  'sink-single-deep-steel': { w:.86,d:.56,holes:[{x:0,z:.025,w:.74,d:.42}] },
-  'sink-workstation-dual-tap': { w:1.14,d:.56,holes:[{x:0,z:.04,w:1.04,d:.39}] },
-  'sink-workstation-gunmetal': { w:1.14,d:.56,holes:[{x:0,z:.045,w:1.04,d:.39}] },
-  'sink-single-fan-steel': { w:1.06,d:.58,holes:[{x:-.21,z:0,w:.45,d:.42}] },
-  'sink-double-grid-steel': { w:1.34,d:.56,holes:[{x:-.44,z:0,w:.37,d:.41},{x:-.02,z:0,w:.37,d:.41}] },
-  'sink-corner-v-steel': { w:1.16,d:.86,sourceCenterZ:-.01,holes:[
-    {x:-.27,z:.05,w:.34,d:.33,rot:-Math.PI/4},
-    {x:.27,z:.05,w:.34,d:.33,rot:Math.PI/4},
-  ] },
-  'sink-corner-l-steel': { w:1.22,d:.90,sourceCenterZ:.03,holes:[
-    {x:-.32,z:.08,w:.32,d:.32,rot:-Math.PI/4},
-    {x:-.02,z:-.15,w:.32,d:.32,rot:-Math.PI/4},
-  ] },
-  'sink-corner-granite-brown': { w:1.28,d:.88,sourceCenterZ:.08,holes:[
-    {x:-.15,z:-.06,w:.42,d:.44,outline:[
-      [-.36,.02],[-.14,.16],[.02,-.04],[.06,-.22],[-.18,-.28],[-.34,-.14]
-    ]},
-    {x:.32,z:.05,w:.38,d:.36},
-  ] },
-};
 function sinkModelPlacement(app: ApplianceItem, depth: number, sign: number) {
-  const layout = SINK_SOURCE_LAYOUTS[app.sinkModel ?? ''] ??
-    SINK_SOURCE_LAYOUTS['sink-double-flat-chrome'];
-  const scale = Math.min(
-    (app.width * CM - .025) / layout.w,
-    Math.max(.1, depth - .05) / layout.d,
-  );
+  const layout=sinkLayout(app.sinkModel);
+  const scale=sinkScale(app.width,depth/CM,app.sinkModel);
   const x = (app.offsetX + app.width / 2) * CM;
   const z = sign * (depth - .015 - layout.d * scale / 2 -
     (layout.sourceCenterZ ?? 0) * scale);
@@ -3237,10 +3206,10 @@ function sinkFootprint(app: ApplianceItem, depth: number, sign: number) {
     }
     const gap = .008; // 8 mm of stone clearance on EACH side of the bowl
     const contour = outline?.map(([px,pz]): [number,number] => [
-      x + px * scale, z + sign * pz * scale,
+      x + px * scale * (sinkMirrored(app.sinkModel)?-1:1), z + sign * pz * scale,
     ]);
     return {
-      x: x + bowl.x * scale, z: z + sign * bowl.z * scale,
+      x: x + bowl.x * scale * (sinkMirrored(app.sinkModel)?-1:1), z: z + sign * bowl.z * scale,
       width: bowl.w * scale + gap * 2,
       length: bowl.d * scale + gap * 2,
       outline: contour ? expandBasinCutoutOutline(contour, gap) : undefined,
@@ -3339,7 +3308,7 @@ function buildAppliance3D(
     toneApplianceMetal(model, app.sinkFinish ?? defaultEquipmentFinish, true);
     // The model's deck is made at local y=0 and the basins extend below it;
     // align this exactly with the countertop's perforated top.
-    model.scale.set(scale, scale, normalSign * scale);
+    model.scale.set(scale * (sinkMirrored(app.sinkModel)?-1:1), scale, normalSign * scale);
     model.position.set(x, topY + .002, z);
     model.traverse(child => {
       if (child instanceof THREE.Mesh) child.castShadow = true;

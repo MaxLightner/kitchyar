@@ -1,3 +1,4 @@
+import { sinkSourceModel } from './sinkGeometry';
 import * as THREE from 'three';
 import { buildSinkDoubleFlatChrome } from '../three/models/sinks/buildSinkDoubleFlatChrome';
 import { buildSinkSingleGraniteBlack } from '../three/models/sinks/buildSinkSingleGraniteBlack';
@@ -117,7 +118,7 @@ export function makeCooktop(model: CooktopModelId | undefined, mats = applianceM
   return hob;
 }
 export function makeSink(model?: SinkModelId | string, mats = applianceMaterials()): THREE.Group {
-  switch (model) {
+  switch (sinkSourceModel(model)) {
     case 'sink-double-flat-chrome': return buildSinkDoubleFlatChrome(mats);
     case 'sink-single-granite-black': return buildSinkSingleGraniteBlack(mats);
     case 'sink-double-ribbed-steel': return buildSinkDoubleRibbedSteel(mats);

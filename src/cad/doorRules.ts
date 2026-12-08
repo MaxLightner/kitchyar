@@ -1,3 +1,4 @@
+import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
 import {
   APPLIANCE_CONFIGS,
@@ -2285,10 +2286,11 @@ type ApplianceSpan = [number, number];
 function protectedSinkSpans(wall: Wall, blocked: BlockedZone[]): ApplianceSpan[] {
   return wall.appliances.filter(app => app.kind === 'sink').map(sink => {
     const box = findParentBoxForAppliance(wall, sink);
-    const mid = sink.offsetX + sink.width / 2 - (box?.offsetX ?? 0);
+    const support=applianceSupport(sink,wall);
+    const mid=(support.start+support.end)/2-(box?.offsetX??0);
     const unit = box?.unitDividers.length ? getUnitsInBox(box, blocked).find(u => mid >= u.startCm && mid <= u.endCm) : undefined;
-    const start = unit && box ? Math.min(sink.offsetX, box.offsetX + unit.startCm) : sink.offsetX;
-    const end = unit && box ? Math.max(sink.offsetX + sink.width, box.offsetX + unit.endCm) : sink.offsetX + sink.width;
+    const start=unit&&box?Math.min(support.start,box.offsetX+unit.startCm):support.start;
+    const end=unit&&box?Math.max(support.end,box.offsetX+unit.endCm):support.end;
     return [start - SINK_UNIT_CLEARANCE_CM, end + SINK_UNIT_CLEARANCE_CM];
   });
 }
@@ -2321,13 +2323,16 @@ export function placeApplianceWithCabinetRules(
     kind === 'sink' ? opts?.sinkModel ?? 'steel-2' : undefined;
   const washingKg: WashingCapacityKg | undefined =
     kind === 'washing' ? opts?.washingCapacityKg ?? 8 : undefined;
-  const width =
+  const deckWidth =
     opts?.customWidth ??
     (kind === 'sink' && sinkModel
       ? SINK_MODELS[sinkModel].width
       : kind === 'washing' && washingKg
       ? WASHING_CAPACITIES[washingKg].width
       : cfg.width);
+  const support=kind==='sink'?sinkSupport(deckWidth,targetBox.depth,sinkModel):{start:0,end:deckWidth,hasTray:false};
+  const width=support.end-support.start;
+  desiredOffsetX+=support.start;
   const blocked = getCornerBlockedZonesForWall(wall, allWalls, cornerOwners);
 
   const isBuiltIn = kind === 'builtin-oven' || kind === 'microwave';
@@ -2356,6 +2361,7 @@ export function placeApplianceWithCabinetRules(
 
   let minX = targetBox.offsetX;
   let maxX = targetBox.offsetX + targetBox.width - width;
+  if(support.hasTray){minX=Math.max(minX,support.start);maxX=Math.min(maxX,wall.length-deckWidth+support.start);}
   let cornerSide: 'left' | 'right' | undefined;
 
   if (kind === 'sink' && (sinkModel === 'corner-sink' || sinkModel?.startsWith('sink-corner-'))) {
@@ -2440,6 +2446,7 @@ export function placeApplianceWithCabinetRules(
   const verticalOverlap = (aElev: number, aH: number, bElev: number, bH: number) =>
     aElev < bElev + bH - 2 && aElev + aH > bElev + 2;
   const conflictsWithOther = (other: ApplianceItem, candElevY: number | undefined): boolean => {
+    if(isMachine&&other.kind==='sink')return false;
     const otherIsBuiltIn = other.kind === 'builtin-oven' || other.kind === 'microwave';
     if (isBuiltIn) {
       if (targetBox.type === 'tall') {
@@ -2486,6 +2493,7 @@ export function placeApplianceWithCabinetRules(
   const directHit = wall.appliances.find((other) => {
     if (clickCenter < other.offsetX || clickCenter > other.offsetX + other.width) return false;
     if (isMachine) return other.kind === 'dishwasher' || other.kind === 'washing';
+    if(support.hasTray&&(other.kind==='washing'||other.kind==='dishwasher'))return false;
     if (isBuiltIn) {
       if (other.kind !== 'builtin-oven' && other.kind !== 'microwave') return false;
       if (targetBox.type === 'tall') {
@@ -2530,13 +2538,7 @@ export function placeApplianceWithCabinetRules(
     }
   }
 
-  const overlapsAny = (x: number) =>
-    wall.appliances.some(
-      (other) =>
-        conflictsWithOther(other, elevY) &&
-        x < other.offsetX + other.width - 1 &&
-        x + width > other.offsetX + 1
-    );
+  const overlapsAny=(x:number)=>{if(support.hasTray&&!trayDeckSupported(wall,targetBox,x-support.start,deckWidth))return true;return wall.appliances.some(other=>{if(!conflictsWithOther(other,elevY))return false;const full=support.hasTray&&other.kind!=='washing'&&other.kind!=='dishwasher';const left=full?x-support.start:x,right=full?left+deckWidth:x+width;return left<other.offsetX+other.width-1&&right>other.offsetX+1;});};
 
   let offsetX = safeMachineX ?? desiredClamped;
 
@@ -2630,7 +2632,7 @@ export function placeApplianceWithCabinetRules(
   }
 
   // When replacing a 90cm sink with 80cm gas (etc.), keep aligned cleanly if flush
-  if (!isMachine && replaced && directHit && directHit.offsetX >= minX && directHit.offsetX + width <= maxX + width) {
+  if (!support.hasTray && !isMachine && replaced && directHit && directHit.offsetX >= minX && directHit.offsetX + width <= maxX + width) {
     offsetX = Math.max(minX, Math.min(maxX, directHit.offsetX));
   }
 
@@ -2822,8 +2824,8 @@ export function placeApplianceWithCabinetRules(
     id: uid('app'),
     kind,
     boxId: targetBox.id,
-    offsetX,
-    width,
+    offsetX:offsetX-support.start,
+    width:deckWidth,
     sinkModel,
     cornerSide,
     hoodKind: kind === 'gas' ? hoodKind : undefined,
@@ -4234,8 +4236,9 @@ export function deleteApplianceHierarchically(wall: Wall, appId: string): void {
 
   if (!parentBox) return;
 
-  const localStart = +(app.offsetX - parentBox.offsetX).toFixed(1);
-  const localEnd = +(localStart + app.width).toFixed(1);
+  const sp=applianceSupport(app,wall);
+  const localStart=+(sp.start-parentBox.offsetX).toFixed(1);
+  const localEnd=+(sp.end-parentBox.offsetX).toFixed(1);
 
   if (parentBox.type !== 'tall') {
     const removedDoorIds = new Set(
