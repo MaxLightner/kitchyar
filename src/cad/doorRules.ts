@@ -3419,7 +3419,7 @@ export function resizeDoorSeamCoupled(
 
   const minDelta = Math.max(leftMin - left.widthCm, right.widthCm - rightMax);
   const maxDelta = Math.min(leftMax - left.widthCm, right.widthCm - rightMin);
-  const applied = Math.round(Math.max(minDelta, Math.min(maxDelta, deltaCm)));
+  const applied = Math.round(Math.max(minDelta, Math.min(maxDelta, deltaCm))*10)/10;
 
   left.widthCm = +(left.widthCm + applied).toFixed(1);
   right.startCm = +(left.startCm + left.widthCm).toFixed(1);

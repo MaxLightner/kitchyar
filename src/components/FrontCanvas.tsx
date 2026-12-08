@@ -1,6 +1,6 @@
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
-import { findFrontCut } from '../cad/frontCut';
+import { findFrontCut, type FrontCut } from '../cad/frontCut';
 import { HANDLE_STYLES, fitHandleLengthCm } from '../cad/handleGeometry';
 import { isFrontPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -139,6 +139,7 @@ interface FrontCanvasProps {
   frontCutOrient: Orientation;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
+  onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
   drawBoxKind?: BoxKind;
   onDrawBoxKindChange?: (k: BoxKind) => void;
   doorsHidden?: boolean;
@@ -385,7 +386,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   multiSelection,
   selectionMode,
   tool,
-  frontCutOrient, onFrontCutOrient, onFrontCut,
+  frontCutOrient, onFrontCutOrient, onFrontCut, onFrontCutPreview,
   drawBoxKind = 'base',
   onDrawBoxKindChange,
   doorsHidden = false,
@@ -646,6 +647,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   const cutPreview = cutHit && wall && cursorPt
     ? findFrontCut(wall, cutHit.box, frontCutOrient, (cursorPt.x - originX) / s, (floorY - cursorPt.y) / s, blockedZones)
     : null;
+  useEffect(()=>{if(wall && cutHit && cutPreview)onFrontCutPreview?.(wall.id,cutHit.box.id,cutPreview);},[wall,cutHit?.box.id,cutPreview?.at,cutPreview?.orientation,cutPreview?.doorId,cutPreview?.row,onFrontCutPreview]);
 
   const getEffectiveBoxInsets = (box: CabinetBox) => {
     const baseInsets = getBoxFrameInsets(box);

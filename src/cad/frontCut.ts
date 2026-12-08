@@ -57,9 +57,8 @@ export function findFrontCut(
   const nearby = wall.boxes.filter(other => other.id !== box.id &&
     other.offsetX <= x2 + 65 && other.offsetX + other.width >= x1 - 65);
   const guides = vertical
-    ? [...box.unitDividers.map(value => left + value * scale), ...nearby.flatMap(other => [other.offsetX, other.offsetX + other.width])]
-    : nearby.flatMap(other => other.type === 'wall' || other.type === 'wall-deep' ? [other.elevY] :
-        other.type === 'base' ? [other.elevY + other.height] : []);
+    ? [...box.unitDividers.map(value => left + value * scale), ...nearby.flatMap(other => [other.offsetX, other.offsetX + other.width, ...other.doors.flatMap(d => [other.offsetX+d.startCm,other.offsetX+d.startCm+d.widthCm]), ...other.unitDividers.map(u=>other.offsetX+u)])]
+    : [...nearby.flatMap(other => { const inset=getBoxFrameInsets(other); const low=other.elevY+other.plinth+inset.bottom; const high=other.elevY+other.height-other.countertopCm-inset.top; return [other.elevY,other.elevY+other.height,low,high,...other.doors.flatMap(d=>d.drawerRatios.map(r=>high-r*(high-low)))]; }), ...wall.appliances.filter(a=>a.elevY!==undefined).flatMap(a=>[a.elevY!,a.elevY!+(a.kind==='microwave'?38:60)])];
   const thirds = [1 / 3, 1 / 2, 2 / 3].map(fraction => lo + (hi - lo) * fraction);
   const nearest = (values: number[]) => values
     .filter(value => value >= lo + min && value <= hi - min && Math.abs(value - wanted) <= SNAP_CM)

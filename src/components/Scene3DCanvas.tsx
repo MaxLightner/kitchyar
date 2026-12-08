@@ -4,7 +4,7 @@ import { nextDiningSeats } from '../cad/diningLayout';
 import { createKitchenReflections } from '../cad/kitchenReflections';
 import type { CabinetBox } from '../cad/types';
 import type { OfferSelection, PickCandidate } from './SelectionPicker';
-import { findFrontCut } from '../cad/frontCut';
+import { findFrontCut, type FrontCut } from '../cad/frontCut';
 import type { FloorFurnitureKind } from '../cad/types';
 import { buildDiningFootprint3D } from '../cad/dining3d';
 import { snapDiningPosition } from '../cad/diningLayout';
@@ -207,6 +207,7 @@ interface Scene3DCanvasProps {
   onToggleLightBoxes: (boxIds: string[]) => void;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
+  onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
   diningSeats: DiningSeats;
   diningShape: 'round' | 'rect';
   onSetDiningSeats: (seats: DiningSeats) => void;
@@ -628,7 +629,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       wallPreviewGroup.visible = false;
     };
-    clearWallPreviewRef.current = clearWallFloorPreview;
+    clearWallPreviewRef.current = () => {clearWallFloorPreview();clearArWallDraft();};
 
     const camera = new THREE.PerspectiveCamera(wideViewVerticalFov(wideViewModeRef.current, w / h), w / h, 0.12, 48);
     camera.position.set(3.2, 2.5, 3.8);
@@ -759,7 +760,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     requestRenderRef.current = requestRender;
     const arSession = new UnifiedARSession(renderer,scene,camera,controls,{
       change: state => setARState(state),
-      ended: () => propsRef.current.onSessionEnded?.(),
+      ended: () => {clearArWallDraft();propsRef.current.onSessionEnded?.();},
       confirmed: () => { cancelPlacementRef.current(); propsRef.current.onFloorConfirmed?.(); },
       frame: time => {
         if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
@@ -1205,7 +1206,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const zones = getCornerBlockedZonesForWall(wall, cur.project.walls, cur.project.cornerOwners);
         const cut = box && findFrontCut(wall, box, cur.frontCutOrient, scratchRel.dot(tr.tangent) / CM, hitYCm, zones);
         targetStatus = cut ? 'valid' : 'neutral';
-        if (box && cut) {
+        if (box && cut && cur.onFrontCutPreview?.(wall.id,box.id,cut)!==false) {
           const vertical = cut.orientation === 'vertical';
           addGhostBox(vertical ? cut.at - 0.25 : cut.x1, vertical ? cut.y1 : cut.at - 0.25, box.depth + 2,
             vertical ? 0.5 : cut.x2 - cut.x1, vertical ? cut.y2 - cut.y1 : 0.5, 0.5,

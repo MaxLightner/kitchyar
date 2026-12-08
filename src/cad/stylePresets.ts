@@ -289,6 +289,7 @@ export function applyKitchenStylePreset(
       delete box.texture;
       delete box.reflection;
       delete box.roughness;
+      if (selectedId && preset.roughness) { box.roughness = preset.roughness.cabinet; box.reflection = preset.reflection?.cabinet ?? 1.55 - preset.roughness.cabinet * 1.2; }
       for (const door of box.doors) {
         delete door.finish;
         if (!applyCabinetModel) continue;
@@ -317,7 +318,7 @@ export function applyKitchenStylePreset(
     }
   }
 
-  if (!CABINET_FINISHES[next.cabinetFinish]) {
+  if (!selectedId && (!next.cabinetFinish || !CABINET_FINISHES[next.cabinetFinish])) {
     next.cabinetFinish = 'warm-white';
   }
 

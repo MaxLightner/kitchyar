@@ -250,6 +250,7 @@ interface SideInspectorProps {
   onBulkDelete: () => void;
   onBulkSetDoorKind: (kind: DoorKind, ratios?: number[]) => void;
   onBulkEqualizeDoors: () => void;
+  onMergeDoors?: () => void;
   onClearMultiSelection: () => void;
   onDeleteCurrentSelection?: () => void;
   applyAll?: boolean;
@@ -2402,7 +2403,8 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         لغو
                       </button>
                     </div>
-                    {multiSelection.doorIds.length > 0 && (
+                    {multiSelection.doorIds.length === 2 && props.onMergeDoors && <button type="button" onClick={props.onMergeDoors} className="w-full rounded-lg border border-indigo-300 bg-indigo-50 p-2 text-sm font-bold">ادغام دو در</button>}
+              {multiSelection.doorIds.length > 0 && (
                       <>
                         <div className="grid grid-cols-3 gap-1">
                           <button

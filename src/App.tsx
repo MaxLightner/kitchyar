@@ -3,7 +3,7 @@ import { auditKitchen } from './cad/kitchenAudit';
 import { repairKitchenIssues } from './cad/kitchenRepair';
 import type { CabinetLighting } from './cad/types';
 import { SelectionPicker, type OfferSelection, type PickCandidate, type SurfaceSelection } from './components/SelectionPicker';
-import { applyFrontCut, findFrontCut } from './cad/frontCut';
+import { applyFrontCut, findFrontCut, type FrontCut } from './cad/frontCut';
 import { hasWallSegment } from './cad/wallSnap';
 import { NumberPadDialog } from './components/NumberPadDialog';
 import type { CabinetTextureId, DiningSeats, FloorFurniture, FloorFurnitureKind } from './cad/types';
@@ -414,6 +414,9 @@ export default function App() {
   const [drawBoxKind, setDrawBoxKind] = useState<BoxKind>('base');
   const [doorOrient, setDoorOrient] = useState<Orientation>('vertical');
   const [frontCutOrient, setFrontCutOrient] = useState<Orientation>('vertical');
+  const frontCutDraftRef = useRef<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
+  const [frontCutPending,setFrontCutPending] = useState(false);
+  const cancelFrontCut = useCallback(()=>{frontCutDraftRef.current=null;setFrontCutPending(false);},[]);
   const [doorTargetWidth, setDoorTargetWidth] = useState<number>(60);
   const [doorVertCount, setDoorVertCount] = useState<number>(1);
   const [drawerPatIdx, setDrawerPatIdx] = useState<number>(1);
@@ -649,10 +652,11 @@ export default function App() {
 
   const handleSelectTool = useCallback(
     (nextTool: ToolId) => {
+      if (nextTool !== 'front-cut') cancelFrontCut();
       if (nextTool === 'move') setSelectionMode('single');
       setTool(nextTool);
     },
-    []
+    [cancelFrontCut]
   );
 
   const cutFront = (wallId: string, boxId: string, x: number, y: number) => {
@@ -663,6 +667,24 @@ export default function App() {
     const zones = getCornerBlockedZonesForWall(wall, next.walls, next.cornerOwners);
     const cut = findFrontCut(wall, box, frontCutOrient, x, y, zones);
     if (!cut) return showToast('روی بخش قابل تقسیم نما کلیک کنید');
+    frontCutDraftRef.current={wallId,boxId,cut};
+    setFrontCutPending(true);
+    showToast('محل برش را تنظیم کنید سپس تأیید کنید');
+  };
+  const updateFrontCutPreview = useCallback((wallId:string,boxId:string,cut:FrontCut) => {
+    const draft=frontCutDraftRef.current;
+    if (!draft) return true;
+    if (draft.wallId!==wallId || draft.boxId!==boxId || draft.cut.doorId!==cut.doorId || draft.cut.row!==cut.row) return false;
+    draft.cut=cut;
+    return true;
+  },[]);
+  const confirmFrontCut = () => {
+    const draft=frontCutDraftRef.current;
+    if(!draft)return;
+    const {wallId,boxId,cut}=draft;
+    const next=cloneProject(getProject());
+    const box=next.walls.find(w=>w.id===wallId)?.boxes.find(b=>b.id===boxId);
+    if(!box || (cut.doorId && !box.doors.some(d=>d.id===cut.doorId))){cancelFrontCut();return;}
     next.selectedDoorId = applyFrontCut(box, cut);
     next.activeWallId = wallId;
     next.activeBoxId = boxId;
@@ -670,14 +692,16 @@ export default function App() {
     next.selectedUnit = null;
     next.doorsHidden = false;
     commitState(next, true);
+    cancelFrontCut();
   };
 
   const handleExitToSelect = useCallback(() => {
+    cancelFrontCut();
     if (tool !== 'select') {
       setTool('select');
       showToast('ابزار انتخاب فعال شد');
     }
-  }, [tool, showToast]);
+  }, [tool, showToast, cancelFrontCut]);
 
   const handleToggleDoorsHidden = useCallback(() => {
     const next = cloneProject(project);
@@ -3503,6 +3527,7 @@ export default function App() {
               onBulkDelete={handleBulkDelete}
               onBulkSetDoorKind={handleBulkSetDoorKind}
               onBulkEqualizeDoors={handleBulkEqualizeDoors}
+              onMergeDoors={()=>{const ids=project.multiSelection?.doorIds||[];if(ids.length!==2){showToast('دو در مجاور را انتخاب کنید');return;}const next=cloneProject(getProject());for(const wall of next.walls)for(const b of wall.boxes){const ds=b.doors.filter(d=>ids.includes(d.id)).sort((a,b)=>a.startCm-b.startCm);if(ds.length!==2)continue;const [a,c]=ds;if(a.kind!=='door'||c.kind!=='door'||a.drawerRatios.length||c.drawerRatios.length||Math.abs(a.startCm+a.widthCm-c.startCm)>.5){showToast('فقط دو در ساده و متصل قابل ادغام هستند');return;}a.widthCm=c.startCm+c.widthCm-a.startCm;b.doors=b.doors.filter(d=>d.id!==c.id);b.handles=b.handles.filter(h=>h.doorId!==c.id);next.multiSelection=undefined;next.selectedDoorId=a.id;next.activeBoxId=b.id;next.activeWallId=wall.id;commitState(next,true);return;}showToast('درها باید در یک باکس باشند');}}
               onClearMultiSelection={() => handleSetMultiSelection(undefined)}
               onDeleteCurrentSelection={handleDeleteCurrentSelection}
               onCopySelection={handleCopySelection}
@@ -3526,6 +3551,7 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
+              onFrontCutPreview={updateFrontCutPreview}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
               onPlaceDining={placeDining} onMoveDining={moveDining}
@@ -3993,6 +4019,7 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
+              onFrontCutPreview={updateFrontCutPreview}
                 onConfirmOpeningMove={openingId => activeWall && handleMoveOpening(activeWall.id, openingId, -1, true)}
                 onResizeCabinet={(boxId, side, dx, dy, commit) => activeWall && resizeCabinetFromHandle(activeWall.id, boxId, side, dx, dy, commit)}
                 onMoveShelf={(boxId, shelfId, dx, dy, commit) => activeWall && moveShelfPrecisely(activeWall.id, boxId, shelfId, dx, dy, commit)}
@@ -4302,6 +4329,7 @@ export default function App() {
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
+      {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
           max={measurement.max} allowRow={measurement.allowRow} other={measurement.other}
