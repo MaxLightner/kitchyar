@@ -3746,8 +3746,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                   y={by}
                   width={bw}
                   height={bh}
-                  fill="url(#backsplash-tile-pattern)"
-                  stroke={isBsSel ? '#4f46e5' : BACKSPLASH_FINISHES[projectBacksplashFinish].groutHex}
+                  fill={projectBacksplashFinish==='transparent'?'transparent':'url(#backsplash-tile-pattern)'}
+                  stroke={isBsSel ? '#4f46e5' : projectBacksplashFinish==='transparent'?'none':BACKSPLASH_FINISHES[projectBacksplashFinish].groutHex}
                   strokeWidth={isBsSel ? 2.2 : 0.8}
                   strokeDasharray={selectedSurface === 'backsplash' ? '5,3' : undefined}
                   data-backsplash-zone="true"

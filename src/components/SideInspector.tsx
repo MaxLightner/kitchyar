@@ -917,7 +917,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                               className={`min-w-0 overflow-hidden rounded border-2 bg-white
                                 ${active?'border-teal-600 ring-1 ring-teal-200':'border-slate-200'}`}>
                               <span className="block aspect-square w-full"
-                                style={{backgroundColor:cfg.baseHex}}/>
+                                style={{backgroundColor:cfg.baseHex,backgroundImage:bid==='transparent'?'repeating-conic-gradient(#fff 0% 25%, #cbd5e1 0% 50%)':undefined,backgroundSize:'12px 12px'}}/>
                               <span className="flex h-8 items-center justify-center px-0.5 text-[10px] font-bold leading-3 text-slate-700">
                                 {cfg.shortLabel}
                               </span>
@@ -2170,7 +2170,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                       >
                         <span
                           className="w-3 h-3 rounded border border-slate-400 shrink-0"
-                          style={{ backgroundColor: cfg.baseHex }}
+                          style={{ backgroundColor: cfg.baseHex,backgroundImage:bid==='transparent'?'repeating-conic-gradient(#fff 0% 25%, #cbd5e1 0% 50%)':undefined,backgroundSize:'8px 8px' }}
                         />
                         <span className="truncate">{cfg.shortLabel}</span>
                       </button>
