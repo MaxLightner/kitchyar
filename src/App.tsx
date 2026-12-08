@@ -97,6 +97,7 @@ import {
 import { buildPresetProject, PresetMode } from './cad/presets';
 import {
   createProjectRecord,
+  createRevisionRecord,
   getActiveProjectId,
   loadProjectsList,
   SavedProjectRecord,
@@ -335,6 +336,7 @@ export default function App() {
     return 'welcome';
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
+  const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; address: string; sourceId: string} | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
   const [toolGuideHost, setToolGuideHost] = useState<HTMLDivElement | null>(null);
@@ -893,6 +895,15 @@ export default function App() {
     for (const segment of placement.segments) {
       const wall = next.walls.find(w => w.id === segment.wallId)!;
       const box = createEmptyBox(kind, segment.startCm, segment.widthCm, { settings: next.settings });
+      if (kind === 'wall' || kind === 'wall-deep' || kind === 'tall') {
+        const suitable = (b: CabinetBox) => kind === 'tall' ? b.type === 'wall' || b.type === 'wall-deep' : b.type === kind;
+        const local = wall.boxes.filter(suitable).sort((a,b) => Math.abs(a.offsetX-box.offsetX)-Math.abs(b.offsetX-box.offsetX));
+        const ref = local[0] || next.walls.flatMap(w => w.boxes).find(suitable);
+        if (ref) {
+          if (kind === 'tall') box.height = Math.min(wall.height, ref.elevY + ref.height);
+          else if (ref.elevY + ref.height <= wall.height) { box.elevY = ref.elevY; box.height = ref.height; }
+        }
+      }
       wall.boxes.push(box);
       if (kind === 'tall') carveBoxesForPlacedBox(wall, box);
       firstBoxId ??= box.id;
@@ -2944,6 +2955,12 @@ export default function App() {
 
   const handleCreateAndOpenProject = useCallback(
     (mode: ViewMode, preset?: PresetMode) => {
+      setNewProjectDraft({mode, preset, customer: '', address: '', sourceId: ''});
+    }, []
+  );
+  const confirmNewProject = () => {
+      if (!newProjectDraft) return;
+      const {mode,preset,customer,address,sourceId} = newProjectDraft;
       const labelMap: Record<PresetMode, string> = {
         single: 'آشپزخانه تک‌دیوار',
         L: 'آشپزخانه L-شکل',
@@ -2955,14 +2972,16 @@ export default function App() {
         : mode === 'ar'
         ? `پروژه AR #${projects.length + 1}`
         : `پروژه جدید #${projects.length + 1}`;
-      const rec = createProjectRecord(name, mode, preset);
+      const source = projects.find(p => p.id === sourceId);
+      const rec = source ? createRevisionRecord(source, projects, mode) : createProjectRecord(customer.trim() || name, mode, preset);
+      if (!source) { rec.customer = customer.trim(); rec.address = address.trim(); rec.projectGroupId = rec.id; rec.revision = 1; }
+      setNewProjectDraft(null);
       const updated = [rec, ...projects];
       setProjects(updated);
       saveProjectsList(updated);
       handleLoadRecordIntoEditor(rec, mode);
-    },
-    [projects, handleLoadRecordIntoEditor]
-  );
+  };
+  const newProjectModal = newProjectDraft && <div dir="rtl" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4"><form className="w-full max-w-sm space-y-3 rounded-xl bg-white p-5 shadow-xl" onSubmit={e=>{e.preventDefault();confirmNewProject();}}><h2 className="font-black">پروژه جدید</h2><label className="block text-sm">نوع پروژه<select className="block w-full border rounded p-2" value={newProjectDraft.sourceId} onChange={e=>setNewProjectDraft({...newProjectDraft,sourceId:e.target.value})}><option value="">نسخه اول</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name} — R{p.revision||1}</option>)}</select></label>{!newProjectDraft.sourceId && <><label className="block text-sm">نام مالک / مشتری<input required className="block w-full border rounded p-2" value={newProjectDraft.customer} onChange={e=>setNewProjectDraft({...newProjectDraft,customer:e.target.value})}/></label><label className="block text-sm">آدرس<textarea className="block w-full border rounded p-2" value={newProjectDraft.address} onChange={e=>setNewProjectDraft({...newProjectDraft,address:e.target.value})}/></label></>}<div className="flex gap-2"><button type="submit" className="flex-1 bg-indigo-600 text-white rounded p-2">ایجاد</button><button type="button" className="flex-1 border rounded p-2" onClick={()=>setNewProjectDraft(null)}>لغو</button></div></form></div>;
 
   const handleApplyStylePreset = useCallback(
     (preset: KitchenStylePreset, applyCabinetModel: boolean) => {
@@ -3055,6 +3074,7 @@ export default function App() {
   if (screen === 'welcome') {
     return (
       <>
+        {newProjectModal}
         <WelcomeScreen
           onNewProject={() => handleCreateAndOpenProject('2d')}
           arAvailable={arAvailable}
@@ -3083,7 +3103,7 @@ export default function App() {
 
   if (screen === 'projects') {
     return (
-      <ProjectsScreen
+      <>{newProjectModal}<ProjectsScreen
         arAvailable={arAvailable}
         projects={projects}
         activeProjectId={activeProjectId}
@@ -3100,6 +3120,7 @@ export default function App() {
             ...JSON.parse(JSON.stringify(src)),
             id: `proj_${Math.random().toString(36).slice(2, 9)}`,
             name: `${src.name} (کپی)`,
+            projectGroupId: undefined, revision: 1,
             updatedAt: Date.now(),
           };
           const next = [copy, ...projects];
@@ -3150,11 +3171,11 @@ export default function App() {
             showToast('خطا در خواندن فایل JSON');
           }
         }}
-      />
+      /></>
     );
   }
 
-  const dialogOpen = Boolean(measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || auditOpen);
+  const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || auditOpen);
   const setBoxAppearance = (patch: { color?: string; texture?: CabinetTextureId } & SurfaceFinishPatch) => {
     if (!activeBox || activeBox.type === 'fridge') return;
     mutateActiveWall(w => {
@@ -3222,7 +3243,9 @@ export default function App() {
         floorScanActive || viewMode === 'ar' ? 'bg-transparent' : 'bg-slate-50'
       }`}
     >
+      {newProjectModal}
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
+      {activeProjectRecord && <div className="flex items-center justify-end gap-2 bg-white px-2 text-xs" dir="rtl"><span>{activeProjectRecord.customer || activeProjectRecord.name}</span><select aria-label="ریویژن پروژه" value={activeProjectId} onChange={e=>{const rec=projects.find(p=>p.id===e.target.value);if(rec){setActiveProjectId(rec.id);persistActiveProjectId(rec.id);resetHistory(normalizeProject(rec.state));setTool('select');}}}>{projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=><option key={p.id} value={p.id}>R{p.revision||1}</option>)}</select></div>}
       <TopBar
         canUndo={historyIdx > 0}
         canRedo={historyIdx < history.length - 1}
@@ -3864,11 +3887,11 @@ export default function App() {
                     const base = getProject();
                     const dx = wall.x2Cm - wall.x1Cm, dy = wall.y2Cm - wall.y1Cm;
                     const drawn = Math.hypot(dx, dy);
-                    setMeasurement({ label: 'طول دیوار', initial: Math.round(drawn),
-                      min: 40, max: Math.max(10000, Math.ceil(drawn)), base,
+                    setMeasurement({ label: 'طول دیوار', initial: Math.round(drawn * 100) / 100,
+                      min: 0.01, max: Math.max(10000, Math.ceil(drawn)), base,
                       resolve: length => {
                         const next = cloneProject(base);
-                        const ratio = length === Math.round(drawn) ? 1 : length / drawn;
+                        const ratio = length === Math.round(drawn * 100) / 100 ? 1 : length / drawn;
                         const placed = createWall(wall.name.replace(/\(\d+\)$/, "(" + length + ")"),
                           wall.x1Cm, wall.y1Cm, wall.x1Cm + dx * ratio,
                           wall.y1Cm + dy * ratio, wall.flipSide,

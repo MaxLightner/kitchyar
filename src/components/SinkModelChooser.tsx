@@ -97,6 +97,7 @@ export function SinkModelChooser({value,onChange}:{value:SinkModel;onChange:(id:
           <span className="block min-h-8 px-1 py-1 text-[10px] font-bold text-slate-700 leading-3">
             {SINK_MODELS[model].shortLabel}
           </span>
+          <span className="block pb-1 text-[10px] text-slate-500" dir="ltr">{SINK_MODELS[model].width} × {SINK_MODELS[model].depth} cm</span>
         </button>
       ))}
     </div>

@@ -672,7 +672,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
         const len = Math.round(
           Math.hypot(snapped.x - wallDraw.startPt.x, snapped.y - wallDraw.startPt.y)
         );
-        if (len >= 40) {
+        if (len >= 0.01) {
           const newW = createWall(
             `دیوار ${walls.length + 1} (${len})`,
             wallDraw.startPt.x,

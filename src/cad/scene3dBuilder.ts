@@ -1,3 +1,4 @@
+import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
 import {
@@ -483,7 +484,7 @@ export function attachSelectedHandlePreviews(
         });
         const preview = buildHandleMesh(
           handle.style, handle.orient, handle.lengthCm || 16,
-          size.width, size.height, 0.018, normalSign, material, material, handle.xRatio, handle.yRatio
+          size.width, size.height, CABINET_BOARD_CM * CM, normalSign, material, material, handle.xRatio, handle.yRatio
         );
         preview.position.set(
           (handle.xRatio - 0.5) * size.width,
@@ -1691,7 +1692,7 @@ function buildBox3D(ctx: {
   const topPadM = box.countertopCm * CM;
   const bodyH = Math.max(0.14, bh - plinthM - topPadM);
   const bodyBottomY = by + plinthM;
-  const board = 0.016; // 1.6cm sheet
+  const board = CABINET_BOARD_CM * CM;
 
   // 1. Plinth (recessed 4cm, cut around floor appliances!)
   if (plinthM > 0.005) {
@@ -2014,8 +2015,8 @@ function buildBox3D(ctx: {
     const pTop = new THREE.Mesh(pTopGeo, mats.matCarcass);
     if (sinkBowls.length) pTop.position.y = bodyBottomY + bodyH - board;
     else pTop.position.set(midX, bodyBottomY + bodyH - board / 2, cz);
-    const pBack = new THREE.Mesh(new THREE.BoxGeometry(spanW, bodyH - board * 2, 0.01), mats.matCabinetBack);
-    pBack.position.set(midX, bodyCenterY, normalSign * 0.006);
+    const pBack = new THREE.Mesh(new THREE.BoxGeometry(spanW, bodyH - board * 2, CABINET_BACK_CM * CM), mats.matCabinetBack);
+    pBack.position.set(midX, bodyCenterY, normalSign * (CABINET_BACK_CM * CM / 2));
     carcassMeshes.push(pBot, pTop, pBack);
   }
 
@@ -2208,7 +2209,7 @@ function buildBox3D(ctx: {
       const vx = bx + (rawIn.left + xCm * scaleX) * CM;
       const vh = Math.max(0.08, innerH - 0.02);
       const vMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.018, vh, carcD - 0.04),
+        new THREE.BoxGeometry(board, vh, carcD - 0.04),
         isShSel ? mats.matHandleGizmo : mats.matShelf
       );
       vMesh.position.set(vx, innerBottomY + innerH / 2, normalSign * ((carcD - 0.04) / 2 + 0.01));
@@ -2223,7 +2224,7 @@ function buildBox3D(ctx: {
     const sw = Math.max(0.06, (sh.endCm - sh.startCm) * scaleX * CM - 0.032);
     const sy = innerBottomY + innerH * (1 - sh.yRatio);
     const shMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(sw, 0.018, carcD - 0.04),
+      new THREE.BoxGeometry(sw, board, carcD - 0.04),
       isShSel ? mats.matHandleGizmo : mats.matShelf
     );
     shMesh.position.set(sx + sw / 2 + 0.016, sy, normalSign * ((carcD - 0.04) / 2 + 0.01));
@@ -2580,7 +2581,7 @@ function buildDoor3D(ctx: {
   const dh = Math.max(0.08, innerH - apronExtraM - 0.006);
   const dxLeft = bx + (rawIn.left + effectiveStartCm * scaleX) * CM + 0.003;
   const dyBot = innerBottomY + 0.003;
-  const doorThick = 0.018;
+  const doorThick = CABINET_BOARD_CM * CM;
   const isSel =
     door.id === project.selectedDoorId || Boolean(project.multiSelection?.doorIds.includes(door.id));
 

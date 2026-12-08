@@ -73,7 +73,7 @@ export function createWall(
 ): Wall {
   const dx = x2Cm - x1Cm;
   const dy = y2Cm - y1Cm;
-  const length = Math.max(40, Math.round(Math.hypot(dx, dy)));
+  const length = Math.max(0.01, Math.round(Math.hypot(dx, dy) * 100) / 100);
   const angle = +(Math.atan2(dy, dx) * (180 / Math.PI)).toFixed(2);
   return {
     id: uid('wall'),

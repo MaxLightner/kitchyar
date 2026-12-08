@@ -6,6 +6,10 @@ import { ProjectState } from './types';
 export interface SavedProjectRecord {
   id: string;
   name: string;
+  customer?: string;
+  address?: string;
+  projectGroupId?: string;
+  revision?: number;
   updatedAt: number;
   preferredMode?: '2d' | '3d' | 'ar';
   wallCount: number;
@@ -149,6 +153,7 @@ export function upsertProjectRecordResult(
   const sum = summarizeState(state);
   const existingIdx = list.findIndex((p) => p.id === id);
   const record: SavedProjectRecord = {
+    ...(existingIdx >= 0 ? list[existingIdx] : {}),
     id,
     name: name.trim() || 'پروژه بدون نام',
     updatedAt: Date.now(),
@@ -174,6 +179,21 @@ export function upsertProjectRecord(
   preferredMode?: '2d' | '3d' | 'ar',
 ): SavedProjectRecord[] {
   return upsertProjectRecordResult(list, id, name, state, preferredMode).list;
+}
+
+export function createRevisionRecord(source: SavedProjectRecord, list: SavedProjectRecord[], mode: '2d' | '3d' | 'ar'): SavedProjectRecord {
+  const group = source.projectGroupId || source.id;
+  const revision = Math.max(1, ...list.filter(p => (p.projectGroupId || p.id) === group).map(p => p.revision || 1)) + 1;
+  const record = createProjectRecord(source.name, mode);
+  record.customer = source.customer;
+  record.address = source.address;
+  record.projectGroupId = group;
+  record.revision = revision;
+  record.state.walls = source.state.walls.map(w => ({ ...JSON.parse(JSON.stringify(w)), boxes: [], appliances: [], openings: [] }));
+  record.state.arCalibration = source.state.arCalibration ? JSON.parse(JSON.stringify(source.state.arCalibration)) : undefined;
+  record.state.activeWallId = record.state.walls[0]?.id || null;
+  record.wallCount = record.state.walls.length;
+  return record;
 }
 
 export function createProjectRecord(

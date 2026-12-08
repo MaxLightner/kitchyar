@@ -615,3 +615,6 @@ export const BOX_PRESETS: Record<BoxKind, BoxPresetConfig> = {
     countertopCm: 0,
   },
 };
+
+export const CABINET_BOARD_CM = 1.6;
+export const CABINET_BACK_CM = 0.5;
