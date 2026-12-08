@@ -5,7 +5,7 @@ import type { ProjectState } from './types';
  * Only solid volumes, doors/shelves, placement and room openings do.
  */
 export function kitchenOcclusionGeometryKey(project: ProjectState): string {
-  return JSON.stringify(project.walls.map(w => ({
+  return JSON.stringify({bareBacksplash:project.backsplashFinish==='transparent',walls:project.walls.map(w => ({
     id:w.id, x1:w.x1Cm, y1:w.y1Cm, x2:w.x2Cm, y2:w.y2Cm, flip:w.flipSide, length:w.length, height:w.height, openings:w.openings,
     boxes:w.boxes.map(box => ({
       id:box.id, type:box.type, offsetX:box.offsetX, elevY:box.elevY,
@@ -24,7 +24,7 @@ export function kitchenOcclusionGeometryKey(project: ProjectState): string {
       elevY:a.elevY,sinkModel:a.sinkModel,
       hoodModel:a.hoodModel,cooktopModel:a.cooktopModel,
     })),
-  })));
+  }))});
 }
 let lastAOField: { key:string; density:Uint8Array; nx:number; ny:number; nz:number;
   bounds:THREE.Box3; cell:number } | null = null;

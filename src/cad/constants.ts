@@ -132,9 +132,11 @@ export const BACKSPLASH_FINISH_ORDER: BacksplashFinishId[] = [
   'hex-sage',
   'terrazzo-grey',
   'herringbone-charcoal',
+  'transparent',
 ];
 
 export const BACKSPLASH_FINISHES: Record<BacksplashFinishId, BacksplashFinishConfig> = {
+  transparent: { id: 'transparent', label: 'شفاف کامل — نمایش دیوار واقعی', shortLabel: 'بدون پوشش', baseHex: '#e2e8f0', groutHex: '#94a3b8', accentHex: '#ffffff', pattern: 'subway' },
   'calacatta-marble': {
     id: 'calacatta-marble',
     label: 'اسلب مرمر کلکته',
