@@ -1,3 +1,4 @@
+import {rulerPoint,type MeasurePoint} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { findFrontCut, type FrontCut } from '../cad/frontCut';
@@ -136,6 +137,8 @@ interface FrontCanvasProps {
   multiSelection?: MultiSelection;
   selectionMode: SelectionMode;
   tool: ToolId;
+  onMeasurePoint?: (p:MeasurePoint)=>void;
+  measurePoints?: MeasurePoint[];
   frontCutOrient: Orientation;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
@@ -386,7 +389,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   multiSelection,
   selectionMode,
   tool,
-  frontCutOrient, onFrontCutOrient, onFrontCut, onFrontCutPreview,
+  frontCutOrient, onFrontCutOrient, onFrontCut, onFrontCutPreview, onMeasurePoint, measurePoints,
   drawBoxKind = 'base',
   onDrawBoxKindChange,
   doorsHidden = false,
@@ -1376,6 +1379,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     const target = e.target as Element;
     const pt = clientToSvg(e.clientX, e.clientY);
     const hit = hitTestBox(pt);
+    if(tool==='measure'){const x=(pt.x-originX)/s,y=(floorY-pt.y)/s,angle=wall.angle*Math.PI/180;onMeasurePoint?.(rulerPoint(wall,{x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,boxId:hit?.box.id,doorId:target.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined}));return;}
 
     if (tool === 'select' && e.button === 0 && selectionMode === 'single' && !confirmed) {
       const choices: PickCandidate[] = [];
@@ -5934,6 +5938,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             )}
           </>
         )}
+        {tool==='measure' && wall && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&measurePoints.every(p=>p.wallId===wall.id)&&<line x1={originX+(measurePoints[0].localX||0)*s} y1={floorY-measurePoints[0].y*s} x2={originX+(measurePoints[1].localX||0)*s} y2={floorY-measurePoints[1].y*s} stroke="#0d9488" strokeWidth={2} strokeDasharray="5 3"/>}{measurePoints.filter(p=>p.wallId===wall.id).map((p,i)=><circle key={i} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={4} fill="#0d9488"/>)}</g>}
       </svg>
       {((touchTarget && isFrontPlacement(tool)) || tool === 'handle') && (
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 flex gap-2 whitespace-nowrap rounded-xl border bg-white p-1.5 shadow">

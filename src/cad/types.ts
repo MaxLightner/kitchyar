@@ -71,6 +71,7 @@ export type DoorSwing = 'left-in' | 'right-in' | 'left-out' | 'right-out';
 export type ToolId =
   | 'select'
   | 'move'
+  | 'measure'
   | 'wall'
   | 'cab-draw'
   | 'fridge'

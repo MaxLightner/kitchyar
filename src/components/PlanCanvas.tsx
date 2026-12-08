@@ -1,3 +1,4 @@
+import {rulerPoint,type MeasurePoint} from '../cad/ruler';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/diningLayout';
 import type { ArCalibrationState, DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
@@ -118,6 +119,8 @@ interface PlanCanvasProps {
   selectedColumnId?: string | null;
   selectedApplianceId?: string | null;
   tool: ToolId;
+  onMeasurePoint?: (p:MeasurePoint)=>void;
+  measurePoints?: MeasurePoint[];
   drawBoxKind: BoxKind;
   onDrawBoxKindChange?: (k: BoxKind) => void;
   fridgeModel: FridgeModel;
@@ -193,7 +196,7 @@ interface PlanCanvasProps {
 }
 
 export const PlanCanvas: React.FC<PlanCanvasProps> = ({
-  arCalibration, onSetARReference,
+  arCalibration, onSetARReference, onMeasurePoint, measurePoints,
   offerSelection,
   onBeginDrag,
   onResizeCabinet,
@@ -548,6 +551,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     }
 
     const targetEl = e.target as Element;
+    if(tool==='measure'){const pt=clientToCm(e.clientX,e.clientY);const el=targetEl.closest('[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id]');const wall=walls.find(w=>w.id===el?.getAttribute('data-plan-wall-id'));onMeasurePoint?.(rulerPoint(wall,{x:pt.x,y:0,z:pt.y,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined}));return;}
     if (tool === 'select' && e.button === 0 && !targetEl.closest('[data-corner-key]')) {
       const targets = svgPickTargets(e.currentTarget, e.clientX, e.clientY,
         '[data-dining-id], [data-plan-room-col-id], [data-plan-app-id], [data-plan-opening-id], [data-plan-box-id]');
@@ -686,7 +690,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             const end = { x: placed.x2Cm, y: placed.y2Cm };
             setWallDraw({ startPt: end, currPt: end, lengthCm: 0, snappedCorner: false });
           });
-        } else onToast('طول دیوار باید حداقل ۴۰ سانتی‌متر باشد');
+        } else onToast('دو نقطه متفاوت مشخص کنید');
       }
       return;
     }
@@ -2505,6 +2509,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             <text x={ax+9} y={ay-8} fontSize={12} fontWeight={800} fill="#4338ca" stroke="white" strokeWidth={3} paintOrder="stroke">A (0,0)</text>
           </g>;
         })()}
+        {tool==='measure' && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&<line x1={measurePoints[0].x*s} y1={measurePoints[0].z*s} x2={measurePoints[1].x*s} y2={measurePoints[1].z*s} stroke="#0d9488" strokeWidth={2} strokeDasharray="5 3"/>}{measurePoints.map((p,i)=><circle key={i} cx={p.x*s} cy={p.z*s} r={4} fill="#0d9488"/>)}</g>}
       </svg>
 
       {touchTarget && isPlanPlacement(tool) && (

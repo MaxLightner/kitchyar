@@ -1,3 +1,4 @@
+import {rulerPoint,type MeasurePoint} from '../cad/ruler';
 import { UnifiedARSession, initialARState } from '../ar/unifiedARSession';
 import { ARControls } from './ARControls';
 import { nextDiningSeats } from '../cad/diningLayout';
@@ -145,6 +146,8 @@ interface Scene3DCanvasProps {
   hasAnySelection?: boolean;
   project: ProjectState;
   tool: ToolId;
+  onMeasurePoint?: (p:MeasurePoint)=>void;
+  measurePoints?: MeasurePoint[];
   selectionMode: SelectionMode;
   drawBoxKind: BoxKind;
   onSelectDrawBoxKind?: (kind: BoxKind) => void;
@@ -2174,6 +2177,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       hobTap.reset();
       doorTap.reset();
 
+      if(cur.tool==='measure'){const {topData:data,topPoint}=raycastWithHandleSpots(actionX,actionY);let p=topPoint;if(!p){raycaster.setFromCamera(setNdc(actionX,actionY),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3())||undefined;}if(p){const wall=cur.project.walls.find(w=>w.id===data?.wallId);cur.onMeasurePoint?.(rulerPoint(wall,{x:p.x/CM,y:p.y/CM,z:p.z/CM,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId}));}return;}
       if (cur.tool === 'dining') {
         const point = raycastFloorPointCm(actionX, actionY, false);
         if (point) cur.onPlaceDining(point.xCm, point.yCm);
@@ -3160,6 +3164,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     lastSessionKillSignal.current=props.sessionKillSignal;
   },[props.sessionKillSignal]);
 
+  useEffect(()=>{const scene=sceneRef.current;if(!scene||props.tool!=='measure'||!props.measurePoints?.length)return;const group=new THREE.Group();const mat=new THREE.LineBasicMaterial({color:0x0d9488,depthTest:false});const points=props.measurePoints.map(p=>new THREE.Vector3(p.x*CM,p.y*CM,p.z*CM));if(points.length===2)group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),mat));const dotMat=new THREE.MeshBasicMaterial({color:0x0d9488,depthTest:false});for(const p of points){const dot=new THREE.Mesh(new THREE.SphereGeometry(.012,8,8),dotMat);dot.position.copy(p);group.add(dot);}scene.add(group);requestRenderRef.current();return()=>{scene.remove(group);group.traverse(o=>{if(o instanceof THREE.Line||o instanceof THREE.Mesh)o.geometry.dispose();});mat.dispose();dotMat.dispose();requestRenderRef.current();};},[props.measurePoints,props.tool]);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;

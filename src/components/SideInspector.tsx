@@ -30,6 +30,7 @@ import {
   Refrigerator,
   RotateCw,
   Rows3,
+  Ruler,
   Shirt,
   SlidersHorizontal,
   SquareDashed,
@@ -484,6 +485,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
         <Copy className="w-4 h-4" />
       </button>
 
+      {props.onSelectTool && <button type="button" data-testid="rail-ruler" className={railBtnCls(activeTool==='measure')} title="خط‌کش" aria-label="خط‌کش" onClick={()=>props.onSelectTool!('measure')}><Ruler className="w-4 h-4"/></button>}
       {props.onToggleApplyAll && <button type="button" data-testid="rail-apply-scope" onClick={props.onToggleApplyAll} aria-pressed={!!props.applyAll} aria-label="اعمال سراسری" title={props.applyAll ? 'اعمال سراسری: روشن' : 'اعمال تکی: روشن'} className={railBtnCls(!!props.applyAll)}><span className="font-black text-[11px]">{props.applyAll ? 'ALL' : '1'}</span></button>}
 
       {props.diningSelected && (

@@ -1,3 +1,4 @@
+import {measureDistance,rulerEditable,applyRulerDistance,type MeasurePoint} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
 import { auditKitchen } from './cad/kitchenAudit';
 import { repairKitchenIssues } from './cad/kitchenRepair';
@@ -337,6 +338,8 @@ export default function App() {
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
+  const [measurePoints,setMeasurePoints]=useState<MeasurePoint[]>([]);
+  const captureMeasure=useCallback((p:MeasurePoint)=>setMeasurePoints(prev=>prev.length>=2?[p]:[...prev,p]),[]);
   const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; address: string; sourceId: string} | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -653,6 +656,7 @@ export default function App() {
   const handleSelectTool = useCallback(
     (nextTool: ToolId) => {
       if (nextTool !== 'front-cut') cancelFrontCut();
+      if (nextTool !== 'measure') setMeasurePoints([]);
       if (nextTool === 'move') setSelectionMode('single');
       setTool(nextTool);
     },
@@ -2863,6 +2867,7 @@ export default function App() {
   const hintText = useMemo(() => {
     const map: Record<ToolId, string> = {
       select: 'برای انتخاب روی قطعه کلیک کنید',
+      measure: 'خط‌کش: دو نقطه را مشخص کنید؛ عدد را برای تغییر اندازه انتخاب کنید',
       move: 'قطعه یا دستگیرهٔ تغییر اندازه را بکشید. Shift هنگام کشیدن دیوار، کل مجموعهٔ متصل را حرکت می‌دهد.',
       wall: 'رسم دیوار: کلیک و ادامه دهید (راست‌کلیک = لغو و بازگشت به انتخاب)',
       'cab-draw': 'کشیدن کابینت: نوع باکس را انتخاب کرده و روی دیوار بکشید (راست‌کلیک = انتخاب)',
@@ -3551,6 +3556,7 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
+              onMeasurePoint={captureMeasure} measurePoints={tool==='measure'?measurePoints:[]}
               onFrontCutPreview={updateFrontCutPreview}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
@@ -3809,6 +3815,7 @@ export default function App() {
             <>
               <div style={{ height: `${topHeightPct}%` }} className="min-h-[110px] shrink-0">
                 <PlanCanvas
+                  onMeasurePoint={captureMeasure} measurePoints={tool==='measure'?measurePoints:[]}
                   arCalibration={project.arCalibration}
                   onSetARReference={reference=>commitState(prev=>({...prev,arCalibration:reference}),true)}
                   onDiningSeatsChange={setDiningSeats}
@@ -4019,6 +4026,7 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
+              onMeasurePoint={captureMeasure} measurePoints={tool==='measure'?measurePoints:[]}
               onFrontCutPreview={updateFrontCutPreview}
                 onConfirmOpeningMove={openingId => activeWall && handleMoveOpening(activeWall.id, openingId, -1, true)}
                 onResizeCabinet={(boxId, side, dx, dy, commit) => activeWall && resizeCabinetFromHandle(activeWall.id, boxId, side, dx, dy, commit)}
@@ -4329,6 +4337,7 @@ export default function App() {
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
+      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg"><span className="text-sm font-bold">{measurePoints.length===0?'نقطه اول':measurePoints.length===1?'نقطه دوم':`${measureDistance(measurePoints[0],measurePoints[1]).toFixed(1)} cm`}</span>{measurePoints.length===2&&rulerEditable(measurePoints[0],measurePoints[1])&&<button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{const base=getProject(),[a,b]=measurePoints;setMeasurement({label:'فاصله',initial:measureDistance(a,b),min:0,max:10000,base,resolve:v=>applyRulerDistance(base,a,b,v),onApplied:()=>setMeasurePoints([])});}}>تغییر</button>}<button type="button" className="border rounded px-2 py-1" onClick={()=>setMeasurePoints([])}>پاک کردن</button></div>}
       {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
