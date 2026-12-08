@@ -770,6 +770,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       render: requestRender,
       toast: text => propsRef.current.onToast(text),
       calibration: (a,b,cm) => propsRef.current.onARCalibration?.(a,b,cm),
+      readCalibration: () => propsRef.current.project.arCalibration,
     });
     arSessionRef.current=arSession;
 
