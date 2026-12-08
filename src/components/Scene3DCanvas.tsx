@@ -149,6 +149,7 @@ interface Scene3DCanvasProps {
   drawBoxKind: BoxKind;
   onSelectDrawBoxKind?: (kind: BoxKind) => void;
   onAddWall?: (wall: Wall) => void;
+  onFinalizeArWalls?: (walls: Wall[]) => void;
   doorOrient: Orientation;
   doorTargetWidth: number;
   doorVertCount: number;
@@ -608,6 +609,10 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     wallStartPin.visible = false;
     floorWallGroup.add(wallStartPin);
 
+    const arWallDraft: Wall[] = [];
+    const arWallLines = new THREE.Group();
+    floorWallGroup.add(arWallLines);
+    const clearArWallDraft = () => { arWallDraft.length=0; while(arWallLines.children.length){const line=arWallLines.children[0] as THREE.Line; arWallLines.remove(line); line.geometry.dispose(); (line.material as THREE.Material).dispose();} };
     const wallPreviewGroup = new THREE.Group();
     wallPreviewGroup.visible = false;
     floorWallGroup.add(wallPreviewGroup);
@@ -865,6 +870,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const cur = propsRef.current;
 
       if (cur.tool !== 'wall') return { xCm, yCm };
+      if (arSession.active && arSession.locked) return {xCm:scratchHit.x/CM,yCm:scratchHit.z/CM};
       const start = pendingWallStart3DRef.current;
       const snapped = snapWallDrawingPoint({ x: scratchHit.x / CM, y: scratchHit.z / CM }, cur.project.walls,
         start ? { x: start.xCm, y: start.yCm } : null);
@@ -901,12 +907,16 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const dxM = (pt.xCm - start.xCm) * CM;
         const dzM = (pt.yCm - start.yCm) * CM;
         const lenM = Math.hypot(dxM, dzM);
-        if (lenM >= 0.05) {
+        if (arSession.active && arSession.locked && lenM > 0.0001) {
+          const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(start.xCm*CM,.004,start.yCm*CM),new THREE.Vector3(pt.xCm*CM,.004,pt.yCm*CM)]);
+          wallPreviewGroup.add(new THREE.Line(geometry,ghostMatWire));
+          wallPreviewGroup.visible=true;
+        } else if (lenM >= 0.0001) {
           const wallHM = (cur.project.settings?.wallHeightCm || 265) * CM;
           const prevGeo = new THREE.BoxGeometry(lenM, wallHM, 0.14);
           const prevMesh = new THREE.Mesh(
             prevGeo,
-            lenM >= 0.4 ? ghostMatTeal : ghostMatDanger
+            ghostMatTeal
           );
           const angle = Math.atan2(-dzM, dxM);
           prevMesh.rotation.y = angle;
@@ -2179,9 +2189,9 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           cur.onToast('نقطه شروع دیوار ثبت شد — نقطه بعدی را روی زمین کلیک کنید');
           return;
         }
-        const lenCm = Math.round(Math.hypot(pt.xCm - start.xCm, pt.yCm - start.yCm));
-        if (lenCm < 40) {
-          cur.onToast('طول دیوار باید حداقل ۴۰ سانتی‌متر باشد');
+        const lenCm = Math.round(Math.hypot(pt.xCm - start.xCm, pt.yCm - start.yCm)*100)/100;
+        if (lenCm < 0.01) {
+          cur.onToast('دو نقطه متفاوت مشخص کنید');
           return;
         }
         const newWall = createWall(
@@ -2191,8 +2201,14 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           pt.xCm,
           pt.yCm
         );
-        if (hasWallSegment(cur.project.walls, newWall)) return cur.onToast('این دیوار از قبل رسم شده است');
-        cur.onAddWall?.(newWall);
+        if (hasWallSegment([...cur.project.walls,...arWallDraft], newWall)) return cur.onToast('این دیوار از قبل رسم شده است');
+        if (arSession.active && arSession.locked) {
+          const pos=camera.getWorldPosition(new THREE.Vector3());
+          const dx=pt.xCm-start.xCm, dy=pt.yCm-start.yCm;
+          newWall.flipSide=(-dy*(pos.x/CM-start.xCm)+dx*(pos.z/CM-start.yCm))>=0?1:-1;
+          arWallDraft.push(newWall);
+          arWallLines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(start.xCm*CM,.004,start.yCm*CM),new THREE.Vector3(pt.xCm*CM,.004,pt.yCm*CM)]),new THREE.LineBasicMaterial({color:0x10b981})));
+        } else cur.onAddWall?.(newWall);
         pendingWallStart3DRef.current = pt;
         updateWallFloorPreview(actionX, actionY);
         cur.onToast(`دیوار (${lenCm}cm) رسم شد — نقطه بعدی یا راست‌کلیک برای پایان`);
@@ -2777,6 +2793,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     };
 
     cancelPlacementRef.current = () => {
+      if (propsRef.current.tool === 'wall' && arWallDraft.length) {const walls=arWallDraft.slice();clearArWallDraft();propsRef.current.onFinalizeArWalls?.(walls);}
       pendingCabDraw3DRef.current = null;
       pendingWallStart3DRef.current = null;
       surfaceCursorRef.current.clear();
@@ -2958,6 +2975,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       rightDownClientRef.current = null;
 
       if (pendingWallStart3DRef.current) {
+        if(arWallDraft.length){const walls=arWallDraft.slice();clearArWallDraft();propsRef.current.onFinalizeArWalls?.(walls);}
         pendingWallStart3DRef.current = null;
         clearWallFloorPreview();
         requestRender();

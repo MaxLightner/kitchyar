@@ -336,6 +336,7 @@ export default function App() {
     return 'welcome';
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
+  const [applyAll, setApplyAll] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; address: string; sourceId: string} | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -745,11 +746,13 @@ export default function App() {
       const next = cloneProject(base);
       const w = next.walls.find(w => w.id === wallId)!;
       const selected = w.boxes.find(b => b.id === boxId)!;
-      if (field === 'height' && isCabinetCrown(w, selected) && next.walls.some(wall => wall.boxes.some(box => box.type === 'wall' || box.type === 'wall-deep'))) {
+      if (applyAll && field === 'height' && isCabinetCrown(w, selected) && next.walls.some(wall => wall.boxes.some(box => box.type === 'wall' || box.type === 'wall-deep'))) {
         return setCabinetCrownHeight(next.walls, selected.elevY + Math.round(value * 10) / 10) ? next : null;
       }
       const peers = [selected];
-      if (row && upper && field !== 'width') {
+      if (applyAll && field !== 'width' && (upper || selected.type === 'tall')) {
+        for (const otherWall of next.walls) for (const b of otherWall.boxes) if (b !== selected && b.type === selected.type && !b.linkedToBoxId) peers.push(b);
+      } else if (row && upper && field !== 'width') {
         for (let i = 0; i < peers.length; i++) {
           const a = peers[i];
           for (const b of w.boxes) {
@@ -760,22 +763,29 @@ export default function App() {
         }
       }
       for (const b of peers) {
+        const owner = next.walls.find(item => item.boxes.includes(b)) || w;
         const before = { offsetX: b.offsetX, width: b.width, elevY: b.elevY, height: b.height };
         b[field] = Math.round(value * 10) / 10;
         if (field === 'width' && keepRight) b.offsetX = before.offsetX + before.width - b.width;
         if (field === 'elevY' && keepTop) b.height = before.elevY + before.height - b.elevY;
-        if (b.height < 25 || b.elevY + b.height > w.height) return null;
-        if (w.openings?.some(op => b.offsetX < op.offsetX + op.width - 0.1 &&
+        if (b.height < 25 || b.elevY + b.height > owner.height) return null;
+        if (owner.openings?.some(op => b.offsetX < op.offsetX + op.width - 0.1 &&
           b.offsetX + b.width > op.offsetX + 0.1 && b.elevY < op.elevY + op.height - 0.1 &&
           b.elevY + b.height > op.elevY + 0.1)) return null;
         const overlaps = (v: typeof before, other: typeof b) =>
           v.offsetX < other.offsetX + other.width - 0.1 && v.offsetX + v.width > other.offsetX + 0.1 &&
           v.elevY < other.elevY + other.height - 0.1 && v.elevY + v.height > other.elevY + 0.1;
-        if (w.boxes.some(other => !peers.includes(other) && overlaps(b, other) && !overlaps(before, other))) return null;
+        if (owner.boxes.some(other => !peers.includes(other) && overlaps(b, other) && !overlaps(before, other))) return null;
         clampBoxInternalsAfterResize(b);
       }
       return next;
     };
+    if ((upper || box.type === 'tall') && field !== 'width') {
+      const edges = base.walls.flatMap(w => w.boxes).filter(b => b.id !== boxId && (b.type === 'wall' || b.type === 'wall-deep' || b.type === 'tall')).flatMap(b => [b.elevY, b.elevY + b.height]);
+      const edge = field === 'height' ? box.elevY + requested : requested;
+      const nearest = edges.sort((a,b) => Math.abs(a-edge)-Math.abs(b-edge))[0];
+      if (nearest !== undefined && Math.abs(nearest-edge) <= 2) requested += nearest-edge;
+    }
     const draft = Math.max(min, Math.min(max, requested));
     const next = resolve(draft, false);
     if (!commit) {
@@ -786,12 +796,12 @@ export default function App() {
     if (dragCheckpointRef.current && (Math.abs(shown - box[field]) > 0.05 || Math.abs(draft - box[field]) > 0.05)) {
       setMeasurement({
         label: field === 'height' ? 'ارتفاع کابینت' : field === 'width' ? 'عرض کابینت' : 'ارتفاع پایین کابینت از کف',
-        initial: next ? draft : shown, min, max, allowRow: upper && field !== 'width', base, resolve,
+        initial: next ? draft : shown, min, max, allowRow: false, base, resolve,
       });
       return;
     }
     if (next && Math.abs(draft - box[field]) > 0.05) commitState(next, true);
-  }, [commitState, getProject]);
+  }, [commitState, getProject, applyAll]);
 
   const handleResizeWallCabinetsSynced = useCallback((
     wallId: string, boxId: string, elev: number, height: number, commit: boolean
@@ -1753,8 +1763,8 @@ export default function App() {
       if (persistSkip) next.skipStylePrompt = true;
 
       let applied = 0;
-      if (scope === 'all-neoclassic') {
-        next.designStyle = 'neoclassic';
+      if (scope === 'all-neoclassic' || applyAll) {
+        if (scope === 'all-neoclassic') next.designStyle = 'neoclassic';
         for (const w of next.walls) {
           for (const b of w.boxes) {
             applied += applyDoorStyleToDoors(b, null, style);
@@ -1792,7 +1802,7 @@ export default function App() {
           : `${applied} درب به مدل ${metaLabel} تغییر یافت`
       );
     },
-    [activeWall, project, commitState, showToast]
+    [activeWall, project, commitState, showToast, applyAll]
   );
 
   const handleApplyDoorStyle = useCallback(
@@ -2095,7 +2105,13 @@ export default function App() {
       let applied = 0;
       let highlighted = false;
 
-      if (mode === 'selected' && targetIds) {
+      if (applyAll) {
+        for (const w of next.walls) for (const b of w.boxes) {
+          if (b.type === 'fridge') continue;
+          const blocked = getCornerBlockedZonesForWall(w, next.walls, next.cornerOwners);
+          applied += applyHandlesToBoxDoors(b, null, handleStyle, handleOrient, undefined, blocked);
+        }
+      } else if (mode === 'selected' && targetIds) {
         for (const w of next.walls) {
           const blocked = getCornerBlockedZonesForWall(w, next.walls, next.cornerOwners);
           for (const b of w.boxes) {
@@ -2448,7 +2464,7 @@ export default function App() {
         return;
       }
       const cabId = (overrideId as CabinetFinishId) || cabinetFinishBrush;
-      if (target === 'all-cabinets') {
+      if (target === 'all-cabinets' || applyAll) {
         next.cabinetFinish = cabId;
         for (const w of next.walls) {
           for (const b of w.boxes) {
@@ -2487,7 +2503,7 @@ export default function App() {
       commitState(next, true);
       showToast(`رنگ باکس «${box.name}»: ${CABINET_FINISHES[cabId].label}`);
     },
-    [getProject, cabinetFinishBrush, backsplashBrush, countertopBrush, commitState, showToast]
+    [getProject, cabinetFinishBrush, backsplashBrush, countertopBrush, commitState, showToast, applyAll]
   );
 
   const handleBulkDelete = useCallback(() => {
@@ -2985,14 +3001,15 @@ export default function App() {
 
   const handleApplyStylePreset = useCallback(
     (preset: KitchenStylePreset, applyCabinetModel: boolean) => {
-      const applied = applyKitchenStylePreset(project, preset, applyCabinetModel);
+      if (!applyAll && !project.activeBoxId) { showToast('ابتدا باکس انتخاب کنید یا اعمال سراسری را روشن کنید'); return; }
+      const applied = applyKitchenStylePreset(project, preset, applyCabinetModel, applyAll ? undefined : project.activeBoxId || undefined);
       if (!applied) return;
       commitState(applied.next, true);
-      if (applyCabinetModel) setHoodKind(preset.defaultHoodKind);
+      if (applyCabinetModel && applyAll) setHoodKind(preset.defaultHoodKind);
       setStyleGalleryOpen(false);
       showToast(`استایل «${preset.title}» روی پروژه اعمال شد`);
     },
-    [project, commitState, showToast]
+    [project, commitState, showToast, applyAll]
   );
 
   const handleSmartDesign = useCallback(() => {
@@ -3178,10 +3195,7 @@ export default function App() {
   const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || auditOpen);
   const setBoxAppearance = (patch: { color?: string; texture?: CabinetTextureId } & SurfaceFinishPatch) => {
     if (!activeBox || activeBox.type === 'fridge') return;
-    mutateActiveWall(w => {
-      const box = w.boxes.find(b => b.id === activeBox.id);
-      if (box) Object.assign(box, patch);
-    }, true);
+    commitState(prev => ({...prev, walls: prev.walls.map(w => ({...w, boxes: w.boxes.map(b => b.type !== 'fridge' && (applyAll || b.id === activeBox.id) ? {...b,...patch} : b)}))}), true);
   };
   const setSelectedCabinetDimension = (field: 'height' | 'elevY' | 'plinth', value: number) => {
     if (!activeWall || !activeBox || !Number.isFinite(value)) return;
@@ -3331,6 +3345,8 @@ export default function App() {
               }), true)}
               onRotateDining={rotateDining}
               onSelectTool={handleSelectTool}
+              applyAll={applyAll}
+              onToggleApplyAll={()=>setApplyAll(v=>!v)}
               selectionWheelEnabled={selectionWheelEnabled}
               onToggleSelectionWheel={() => {
                 setSelectionWheelEnabled(v => !v);
@@ -3537,6 +3553,11 @@ export default function App() {
               selectionMode={selectionMode}
               drawBoxKind={drawBoxKind}
               onSelectDrawBoxKind={setDrawBoxKind}
+              onFinalizeArWalls={(walls) => {
+                const base = getProject();
+                setMeasurement({label:'ارتفاع دیوار',initial:base.settings?.wallHeightCm||265,min:1,max:1000,base,resolve:height=>{const next=cloneProject(base);for(const wall of walls) if(!hasWallSegment(next.walls,wall)) next.walls.push({...wall,height});next.activeWallId=next.walls[next.walls.length-1]?.id||null;return next;}});
+                setTool('select');
+              }}
               onAddWall={(wall) => {
                 const next = cloneProject(project);
                 const st = next.settings || DEFAULT_PROJECT_SETTINGS;

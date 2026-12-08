@@ -165,8 +165,8 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
 ];
 
-function applyTwoTierWallCabinets(wall: Wall) {
-  const lowers = wall.boxes.filter(box => box.type === 'wall' && !box.linkedToBoxId);
+function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
+  const lowers = wall.boxes.filter(box => box.type === 'wall' && !box.linkedToBoxId && (!selectedId || box.id === selectedId));
   const uppers = wall.boxes.filter(box => box.type === 'wall-deep');
   for (const lower of lowers) {
     const overlapsWidth = (x: number, width: number) =>
@@ -205,9 +205,23 @@ function applyTwoTierWallCabinets(wall: Wall) {
       if (source < 0 || (handle.rowIndex ?? 0) > 0) return [];
       return [{ ...handle, id: uid('handle'), doorId: upper.doors[source].id, rowIndex: 0 }];
     });
+    lower.tierGroupId = upper.tierGroupId = lower.id;
+    lower.tierOriginalDepth = lower.depth;
     lower.height = height;
     wall.boxes.push(upper);
     uppers.push(upper);
+  }
+}
+
+function restoreSingleTier(wall: Wall, selectedId?: string) {
+  for (const lower of wall.boxes.filter(b => b.type === 'wall' && b.tierGroupId && (!selectedId || b.id === selectedId || wall.boxes.some(u => u.id === selectedId && u.tierGroupId === b.tierGroupId)))) {
+    const upper = wall.boxes.find(b => b.type === 'wall-deep' && b.tierGroupId === lower.tierGroupId);
+    if (!upper || Math.abs(lower.offsetX - upper.offsetX) > .1 || Math.abs(lower.width - upper.width) > .1 || Math.abs(lower.elevY + lower.height - upper.elevY) > .1) continue;
+    lower.height += upper.height;
+    lower.depth = lower.tierOriginalDepth ?? lower.depth;
+    delete lower.tierGroupId;
+    delete lower.tierOriginalDepth;
+    wall.boxes = wall.boxes.filter(b => b.id !== upper.id);
   }
 }
 
@@ -215,6 +229,7 @@ export function applyKitchenStylePreset(
   project: ProjectState,
   presetOrId: string | KitchenStylePreset,
   applyCabinetModel = true,
+  selectedId?: string,
 ): { next: ProjectState; preset: KitchenStylePreset } | null {
   const preset =
     typeof presetOrId === 'string'
@@ -223,6 +238,7 @@ export function applyKitchenStylePreset(
   if (!preset) return null;
 
   const next: ProjectState = JSON.parse(JSON.stringify(project));
+  if (!selectedId) {
   if (applyCabinetModel) next.designStyle = preset.designStyle;
   next.cabinetFinish = preset.cabinetFinish;
   next.cabinetTexture = preset.cabinetFinish === 'natural-oak' ? 'oak' : preset.cabinetFinish === 'walnut' ? 'walnut' : 'smooth';
@@ -242,11 +258,17 @@ export function applyKitchenStylePreset(
     next.settings.defaultHoodKind = preset.defaultHoodKind;
   }
 
+  }
+  const selectedGroup = selectedId ? next.walls.flatMap(w => w.boxes).find(b => b.id === selectedId)?.tierGroupId : undefined;
+  const targetId = selectedGroup || selectedId;
   for (const wall of next.walls) {
     // Two-tier reshaping remains explicit; simple visual presets keep countertops and cabinet geometry.
-    if (applyCabinetModel && preset.twoTierWallCabinets) applyTwoTierWallCabinets(wall);
+    if (applyCabinetModel) {
+      if (preset.twoTierWallCabinets) applyTwoTierWallCabinets(wall, targetId);
+      else restoreSingleTier(wall, targetId);
+    }
     for (const box of wall.boxes) {
-      if (box.type === 'fridge') continue;
+      if (box.type === 'fridge' || (targetId && box.id !== targetId && box.tierGroupId !== targetId)) continue;
       if (box.type === 'wall' && preset.upperCabinetFinish) {
         box.finish = preset.upperCabinetFinish;
       } else if (box.type === 'wall-deep') {
@@ -255,10 +277,12 @@ export function applyKitchenStylePreset(
         } else if (preset.upperCabinetFinish) {
           box.finish = preset.upperCabinetFinish;
         } else {
-          delete box.finish;
+          if (selectedId) box.finish = preset.cabinetFinish;
+          else delete box.finish;
         }
       } else {
-        delete box.finish;
+        if (selectedId) box.finish = preset.cabinetFinish;
+        else delete box.finish;
       }
 
       delete box.color;
@@ -283,7 +307,7 @@ export function applyKitchenStylePreset(
         preset.handleStyle, 'vertical');
 
     }
-    if (!applyCabinetModel) continue;
+    if (!applyCabinetModel || selectedId) continue;
     for (const app of wall.appliances) {
       if (app.kind === 'gas') {
         clearHoodUnitForGas(wall, app.offsetX, app.offsetX + app.width, app.id);
