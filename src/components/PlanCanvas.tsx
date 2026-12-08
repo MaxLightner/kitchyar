@@ -1,6 +1,6 @@
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/diningLayout';
-import type { DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
+import type { ArCalibrationState, DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
 import { TV_SET_DEPTH_CM, TV_SET_WIDTH_CM } from '../cad/dining3d';
 import { isPlanPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
 import { cabinetStarterSegment, previewCabinetRow, resolveCabinetPlacement, startCabinetRow, type CabinetRowDraft } from '../cad/cabinetPlacement';
@@ -89,6 +89,8 @@ function DiningPlanSymbol({ item, scale, selected, ghost }: { item: FloorFurnitu
 }
 
 interface PlanCanvasProps {
+  arCalibration?: ArCalibrationState;
+  onSetARReference?: (reference: ArCalibrationState) => void;
   offerSelection: OfferSelection;
   diningSets: FloorFurniture[];
   selectedDiningId?: string | null;
@@ -191,6 +193,7 @@ interface PlanCanvasProps {
 }
 
 export const PlanCanvas: React.FC<PlanCanvasProps> = ({
+  arCalibration, onSetARReference,
   offerSelection,
   onBeginDrag,
   onResizeCabinet,
@@ -253,6 +256,8 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   const paneRef = useRef<HTMLElement | null>(null);
 
   const [planScale, setPlanScale] = useState(0.6);
+  const [abEditing,setABEditing]=useState(false);
+  const [abDraft,setABDraft]=useState<{x:number;z:number}|null>(null);
   const [planSize, setPlanSize] = useState({ width: 900, height: 240 });
   useEffect(() => {
     const pane = paneRef.current;
@@ -498,6 +503,16 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(abEditing && onSetARReference && e.button===0){
+      e.preventDefault();e.stopPropagation();
+      const cm=clientToCm(e.clientX,e.clientY);
+      const point={x:Math.round(cm.x)/100,z:Math.round(cm.y)/100};
+      if(!abDraft){setABDraft(point);return;}
+      const distance=Math.round(Math.hypot(point.x-abDraft.x,point.z-abDraft.z)*100);
+      if(distance<10||distance>1000){onToast('فاصلهٔ A و B باید بین ۱۰ و ۱۰۰۰ سانتی‌متر باشد');return;}
+      onSetARReference({a:abDraft,b:point,realDistanceCm:distance});
+      setABDraft(null);setABEditing(false);return;
+    }
     touchPointerMode.current = e.pointerType === 'touch';
     if (e.button === 2) return;
     activePointersRef.current.add(e.pointerId);
@@ -1423,10 +1438,16 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     >
       <div className="absolute top-2 inset-x-2.5 z-15 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
         <div className="pointer-events-auto bg-white/95 border border-slate-300 rounded-lg px-2.5 py-1 text-[13px] font-bold text-slate-700 max-w-full sm:max-w-[58%] truncate">
-          {hintText}
+          {abEditing ? (abDraft ? 'نقطهٔ B را روی پلان تعیین کنید' : 'نقطهٔ A، مبدأ مرجع پروژه را تعیین کنید') : hintText}
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1 mr-auto">
+          {onSetARReference && <button type="button" data-testid="plan-ab-reference" aria-pressed={abEditing}
+            title="مرجع مقیاس و موقعیت A/B برای واقعیت افزوده"
+            onClick={()=>{cancelCurrentDrag();onExitToSelect();setABDraft(null);setABEditing(v=>!v);}}
+            className="h-8 px-2 rounded-md bg-white border border-slate-300 text-xs font-bold aria-pressed:bg-indigo-600 aria-pressed:text-white">
+            {abEditing?'لغو A/B':'مرجع A/B'}
+          </button>}
           <button
             type="button"
             onClick={onFlipActiveWallSide}
@@ -2470,6 +2491,20 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             ))}
           </g>
         )}
+        {/* Saved reference shared by the plan and the XR camera alignment. */}
+        {(abDraft || arCalibration?.a) && (() => {
+          const a=abDraft??arCalibration!.a;
+          const b=abEditing?null:arCalibration?.b;
+          const ax=a.x*100*s,ay=a.z*100*s;
+          return <g pointerEvents="none" data-testid="plan-ab-markers">
+            {b&&<><line x1={ax} y1={ay} x2={b.x*100*s} y2={b.z*100*s} stroke="#2563eb" strokeWidth={2.5} strokeDasharray="6 3"/>
+              <circle cx={b.x*100*s} cy={b.z*100*s} r={6} fill="#059669" stroke="white" strokeWidth={1.5}/>
+              <text x={b.x*100*s+9} y={b.z*100*s-8} fontSize={12} fontWeight={800} fill="#047857">B</text>
+              <text x={(ax+b.x*100*s)/2} y={(ay+b.z*100*s)/2-8} textAnchor="middle" fontSize={11} fontWeight={700} fill="#1d4ed8" stroke="white" strokeWidth={3} paintOrder="stroke">{arCalibration?.realDistanceCm??Math.round(Math.hypot(b.x-a.x,b.z-a.z)*100)} cm</text></>}
+            <circle cx={ax} cy={ay} r={6} fill="#4f46e5" stroke="white" strokeWidth={1.5}/>
+            <text x={ax+9} y={ay-8} fontSize={12} fontWeight={800} fill="#4338ca" stroke="white" strokeWidth={3} paintOrder="stroke">A (0,0)</text>
+          </g>;
+        })()}
       </svg>
 
       {touchTarget && isPlanPlacement(tool) && (

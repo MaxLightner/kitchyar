@@ -36,6 +36,7 @@ import { getWallColumnSpans } from './openingRules';
 import { createKitchenMaterialPack, getEquipmentEdgeNormalMap, KitchenMaterialPack, isSharedKitchenTexture } from './materials3d';
 import { fitAppliance, makeFridge, makeHood, makeCooktop, makeSink, makeWashingMachine, makeDishwasher, toneApplianceMetal } from './applianceModels';
 import { fridgeDepthCm, fridgeFrontCm } from './fridgePlacement';
+import { createWallVisibilityGeometry, type WallRect } from './wallVisibility';
 import {
   createCountertopSectionGeometry,
   createSinkCountertopGeometry,
@@ -204,7 +205,7 @@ const LIGHTING_ONLY_KEYS = new Set([
   'lighting', 'underCabinetLight', 'ovenLightOn', 'flameOn', 'underCabinetLightMode',
   'linearLightIntensity', 'halogenLightIntensity', 'facadeLightIntensity', 'facadeLightEnabled',
   'ceilingAreaIntensity', 'ceilingLightIntensities', 'hdrIntensity', 'cameraLightIntensity',
-  'ambientLightIntensity', 'enableAmbientLight', 'enableReflections',
+  'ambientLightIntensity', 'enableAmbientLight', 'enableReflections', 'arCalibration',
 ]);
 export function kitchenGeometryKey(project: ProjectState): string {
   return JSON.stringify(project, (key, value) => LIGHTING_ONLY_KEYS.has(key) ? undefined : value);
@@ -741,11 +742,15 @@ export function buildKitchen3DScene(
     color: 0xf4f1ec,
     roughness: 0.9,
     metalness: 0.02,
+    transparent: true, opacity: 0.8, depthWrite: false,
   });
+  const matColumn=matWall.clone();
+  matColumn.transparent=false;matColumn.opacity=1;matColumn.depthWrite=true;
   const matWallActive = new THREE.MeshStandardMaterial({
     color: 0xe6eefc,
     roughness: 0.85,
     metalness: 0.03,
+    transparent: true, opacity: 0.8, depthWrite: false,
   });
   const matActiveWallAccent = new THREE.MeshStandardMaterial({
     color: 0x4f46e5,
@@ -933,6 +938,9 @@ export function buildKitchen3DScene(
     const wallThick = 0.14;
     const isWallActive = wall.id === project.activeWallId;
 
+    const bsSpans=computeWallBacksplashSpans(wall,project.walls,project.cornerOwners);
+    const bareBacksplash=project.backsplashFinish==='transparent';
+    const wallCuts:WallRect[]=[];
     // Extrude wall face with rectangular cutouts for windows & room doors!
     const wallShape = new THREE.Shape();
     wallShape.moveTo(0, 0);
@@ -955,13 +963,19 @@ export function buildKitchen3DScene(
         hole.lineTo(ox1, oy2);
         hole.closePath();
         wallShape.holes.push(hole);
+        wallCuts.push({x1:ox1,x2:ox2,y1:oy1,y2:oy2});
       }
     }
 
-    const wallGeo = new THREE.ExtrudeGeometry(wallShape, {
-      depth: wallThick,
-      bevelEnabled: false,
-    });
+    if(bareBacksplash){
+      for(const sp of bsSpans){
+        if((sp.endCm-sp.startCm)*CM<.04||(sp.topY-sp.botY)*CM<.06)continue;
+        wallCuts.push({x1:sp.startCm*CM,x2:sp.endCm*CM,y1:sp.botY*CM,y2:sp.topY*CM});
+      }
+    }
+    const wallGeo = bareBacksplash
+      ? createWallVisibilityGeometry(wallLenM,wallHM,wallThick,wallCuts)
+      : new THREE.ExtrudeGeometry(wallShape,{depth:wallThick,bevelEnabled:false});
     // Position extrusion strictly behind z=0 relative to normalSign!
     wallGeo.translate(0, 0, normalSign > 0 ? -wallThick : 0);
     const wallMesh = new THREE.Mesh(wallGeo, isWallActive ? matWallActive : matWall);
@@ -997,7 +1011,7 @@ export function buildKitchen3DScene(
         matWindowGlass,
         matCarcass,
         matDarkChrome,
-        matWall
+        matColumn
       );
       const opHitData = { kind: 'opening', wallId: wall.id, openingId: op.id } as Scene3DHitData;
       opGrp.userData = opHitData;
@@ -1011,23 +1025,25 @@ export function buildKitchen3DScene(
     }
 
     // Backsplash tile zones above base countertops (between base top and wall cabinets / hood)
-    const bsSpans = computeWallBacksplashSpans(wall, project.walls, project.cornerOwners);
     for (const sp of bsSpans) {
       const spanW = (sp.endCm - sp.startCm) * CM;
       const spanH = (sp.topY - sp.botY) * CM;
       if (spanW < 0.04 || spanH < 0.06) continue;
-      const bsMat = matPack.createBacksplashSpanMaterial(sp.endCm - sp.startCm, sp.topY - sp.botY);
+      // Raycast-only editing target; it cannot write depth or hide the camera feed.
+      const bsMat = bareBacksplash ? new THREE.MeshBasicMaterial({visible:false,depthWrite:false})
+        : matPack.createBacksplashSpanMaterial(sp.endCm - sp.startCm, sp.topY - sp.botY);
       const bsMesh = new THREE.Mesh(new THREE.BoxGeometry(spanW, spanH, 0.015), bsMat);
       bsMesh.position.set(
         (sp.startCm + (sp.endCm - sp.startCm) / 2) * CM,
         (sp.botY + (sp.topY - sp.botY) / 2) * CM,
         normalSign * 0.008
       );
-      bsMesh.receiveShadow = true;
+      bsMesh.receiveShadow = !bareBacksplash;
+      bsMesh.castShadow = false;
       bsMesh.userData = { kind: 'backsplash', wallId: wall.id } as Scene3DHitData;
       wallGrp.add(bsMesh);
       interactables.push(bsMesh);
-      if (project.selectedSurface === 'backsplash') {
+      if (!bareBacksplash && project.selectedSurface === 'backsplash') {
         addOutlineHighlight(wallGrp, spanW, spanH, 0.02, bsMesh.position.x, bsMesh.position.y, bsMesh.position.z);
       }
     }
@@ -1225,7 +1241,7 @@ export function buildKitchen3DScene(
     const cd = Math.max(0.1, col.depthCm * CM);
     const ch = Math.max(0.4, col.heightCm * CM);
     const colGrp = new THREE.Group();
-    const colMesh = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), matWall);
+    const colMesh = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), matColumn);
     colMesh.position.set(col.xCm * CM, ch / 2, col.yCm * CM);
     colMesh.castShadow = true;
     colMesh.receiveShadow = true;

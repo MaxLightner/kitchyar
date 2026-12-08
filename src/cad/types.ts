@@ -34,6 +34,7 @@ export type CabinetFinishId =
   | 'walnut';
 
 export type BacksplashFinishId =
+  | 'transparent'
   | 'calacatta-marble'
   | 'subway-white'
   | 'warm-travertine'

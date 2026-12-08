@@ -3739,6 +3739,8 @@ export default function App() {
             <>
               <div style={{ height: `${topHeightPct}%` }} className="min-h-[110px] shrink-0">
                 <PlanCanvas
+                  arCalibration={project.arCalibration}
+                  onSetARReference={reference=>commitState(prev=>({...prev,arCalibration:reference}),true)}
                   onDiningSeatsChange={setDiningSeats}
                   diningShape={diningShape}
                   offerSelection={offerSelection}

@@ -1,0 +1,23 @@
+name: Metric AB and transparent wall regression
+on:
+  push:
+    branches: [fix/metric-ab-wall-visibility]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - name: TypeScript
+        run: bun run lint
+      - name: Metric reference and wall visibility
+        run: bunx tsx --test src/ar/metricAB.test.ts src/ar/unifiedARSession.test.ts src/cad/wallVisibility.test.ts src/cad/kitchenOcclusion.test.ts src/cad/sceneEquipmentSwap.test.ts
+      - name: Production build
+        run: bun run build

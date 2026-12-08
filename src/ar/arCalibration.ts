@@ -1,7 +1,7 @@
 import { snapWallEndpoint } from '../cad/wallSnap';
 import { autoOrientWallsOnAdd, getWallVectors } from '../cad/cornerLogic';
 import { createWall } from '../cad/doorRules';
-import { Wall } from '../cad/types';
+import { Wall, type ArCalibrationState } from '../cad/types';
 
 export interface XZPoint {
   x: number;
@@ -91,6 +91,28 @@ export function fitCalibrationDragABWithScale(
     x: anchorA.x - scale * (a.x * cosine + a.z * sine),
     z: anchorA.z - scale * (-a.x * sine + a.z * cosine),
   };
+}
+
+/** The persistent datum uses CAD metres, not ephemeral tracking coordinates. */
+export function validProjectAB(reference?: ArCalibrationState): reference is ArCalibrationState {
+  if (!reference?.a || !reference?.b) return false;
+  const {a,b}=reference;
+  return [a.x,a.z,b.x,b.z].every(Number.isFinite) && Math.hypot(b.x-a.x,b.z-a.z)>=.10;
+}
+
+/** The measured AB length is authoritative. Fit XR tracking units per real
+ * metre; retain the CAD datum A and its direction, without resizing geometry. */
+export function fitMeasuredAB(a:XZPoint,b:XZPoint,trackedA:XZPoint,trackedB:XZPoint,realCm:number):
+  (CalibrationScaledFitResult & {b:XZPoint}) | null {
+  const dx=b.x-a.x,dz=b.z-a.z,tx=trackedB.x-trackedA.x,tz=trackedB.z-trackedA.z;
+  const designLength=Math.hypot(dx,dz),trackedLength=Math.hypot(tx,tz);
+  if(![a.x,a.z,b.x,b.z,trackedA.x,trackedA.z,trackedB.x,trackedB.z,realCm].every(Number.isFinite)||
+    realCm<10||realCm>1000||designLength<.08||trackedLength<.08)return null;
+  const realM=realCm/100,scale=trackedLength/realM;
+  const yaw=Math.atan2(dz,dx)-Math.atan2(tz,tx);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return {scale,yaw,x:trackedA.x-scale*(a.x*c+a.z*s),z:trackedA.z-scale*(-a.x*s+a.z*c),
+    b:{x:a.x+dx/designLength*realM,z:a.z+dz/designLength*realM}};
 }
 
 /**

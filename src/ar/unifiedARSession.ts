@@ -6,7 +6,8 @@ import { ChidoFloorTracking } from './chidoFloorTracking';
 import { AnchorStabilizer, type AnchorSample, type ChidoVec3, transformPoint } from './chidoAnchorRig';
 import { CHIDO_REFERENCE_SPACE, requestChidoSession, xrLaunchError } from './chidoSession';
 import { calibrationPinsAtView } from './centerAim';
-import { fitCalibrationDragABWithScale, type XZPoint } from './arCalibration';
+import { fitCalibrationDragABWithScale, fitCalibrationDragB, fitMeasuredAB, validProjectAB, type XZPoint } from './arCalibration';
+import type { ArCalibrationState } from '../cad/types';
 import { wideViewVerticalFov, type WideViewMode } from './wideView';
 import {createFloorNetMesh,createCrossMarker} from './scanVisuals';
 import {NearRealOcclusion} from './nearOcclusion';
@@ -52,8 +53,9 @@ export class UnifiedARSession {
   private baseOrigin: { x: number; y: number; z: number; yaw: number } | null = null;
   private alignment = new THREE.Object3D();
   private modelToXR = new THREE.Matrix4();
-  private a = new THREE.Vector3(-.3, 0, 0);
-  private b = new THREE.Vector3(.3, 0, 0);
+  private a = new THREE.Vector3(0, 0, 0);
+  private b = new THREE.Vector3(.6, 0, 0);
+  private referenceDistanceCm: number | null = null;
   private pins = new THREE.Group();
   private pinA = this.makePin(0x4f46e5, 'A');
   private pinB = this.makePin(0x059669, 'B');
@@ -79,7 +81,8 @@ export class UnifiedARSession {
     private camera: THREE.PerspectiveCamera, private controls: OrbitControls,
     private events: { change:(s:ARSessionState)=>void; ended:()=>void; confirmed:()=>void;
       frame:(time:number)=>void; render:()=>void; toast:(text:string)=>void;
-      calibration:(a:XZPoint,b:XZPoint,realDistanceCm:number)=>void }) {
+      calibration:(a:XZPoint,b:XZPoint,realDistanceCm:number)=>void;
+      readCalibration?:()=>ArCalibrationState|undefined }) {
     this.rig.matrixAutoUpdate=false;
     this.scanMarker.rotation.x = -Math.PI/2;
     this.scanMarker.visible = false;
@@ -105,8 +108,11 @@ export class UnifiedARSession {
   private makePin(color:number,label:string) {
     const group=new THREE.Group();
     const material=new THREE.MeshBasicMaterial({color,depthTest:false});
-    const ring=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.08,20),material);
-    ring.position.y=.04;ring.renderOrder=101;group.add(ring);
+    // Inverted cone: its tip is exactly at the selected floor reference.
+    const pinHeight=.12;
+    const marker=new THREE.Mesh(new THREE.ConeGeometry(.055,pinHeight,32),material);
+    marker.rotation.z=Math.PI;
+    marker.position.y=pinHeight/2;marker.renderOrder=101;group.add(marker);
     const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
     const ctx=canvas.getContext('2d')!;ctx.fillStyle='#ffffff';ctx.font='bold 48px sans-serif';
     ctx.textAlign='center';ctx.fillText(label,32,50);
@@ -250,14 +256,26 @@ export class UnifiedARSession {
   confirmFloor() {
     const evidence=this.confirmation.current(performance.now());
     if(!this.active||!evidence||performance.now()-this.lastPoseTime>600){this.events.toast('کف هنوز پایدار نیست؛ دستگاه را آرام به سمت کف حرکت دهید.');return;}
-    // Rescanning preserves horizontal placement, orientation and metric scale.
+    // Re-locking a floor preserves the horizontal fit. A fresh session reads
+    // the saved CAD reference instead of inventing new reference coordinates.
+    const fresh=!this.baseOrigin;
     if(!this.baseOrigin){this.origin.position.copy(evidence.point);this.baseOrigin={x:evidence.point.x,y:evidence.point.y,z:evidence.point.z,yaw:0};}
     else {this.origin.position.y=evidence.point.y;this.baseOrigin.y=evidence.point.y;}
     this.clearAnchors();this.candidates=evidence.observations.map(p=>p.clone());
     this.scanMarker.visible=false;
     this.updateRig();this.renderer.xr.updateCamera(this.camera);
-    const floor=new THREE.Object3D();floor.updateMatrixWorld(true);
-    const pins=calibrationPinsAtView(this.camera,floor);this.a.copy(pins.a);this.b.copy(pins.b);
+    if(fresh){
+      if(!this.loadProjectReference()){
+        this.a.set(0,0,0);this.b.set(.6,0,0);this.referenceDistanceCm=null;
+      }
+      const floor=new THREE.Object3D();floor.updateMatrixWorld(true);
+      const pins=calibrationPinsAtView(this.camera,floor);
+      // The provisional 60cm on-screen pin spacing determines direction only,
+      // never the scale of a previously measured kitchen.
+      const fit=fitCalibrationDragB(this.a,this.b,pins.a,pins.b,1);
+      if(fit){this.alignment.position.set(fit.x,0,fit.z);this.alignment.rotation.y=fit.yaw;this.alignment.scale.setScalar(1);}
+      this.updateRig();this.renderer.xr.updateCamera(this.camera);
+    }
     this.publish({floorLocked:true,ready:false,calibrating:true,selectedPin:null,kitchenHidden:true});
     this.crosses.forEach(c=>c.visible=false);this.floorNet.mesh.position.set(0,.004,0);this.revealStart=performance.now();
     this.refreshPins();this.events.confirmed();
@@ -272,8 +290,19 @@ export class UnifiedARSession {
     this.publish({floorLocked:false,ready:false,calibrating:false,selectedPin:null});
   }
 
+  private loadProjectReference(): boolean {
+    const reference=this.events.readCalibration?.();
+    if(!validProjectAB(reference))return false;
+    this.a.set(reference.a.x,0,reference.a.z);
+    this.b.set(reference.b.x,0,reference.b.z);
+    this.referenceDistanceCm=Number.isFinite(reference.realDistanceCm) &&
+      reference.realDistanceCm!>=10 && reference.realDistanceCm!<=1000
+      ? reference.realDistanceCm! : Math.round(this.a.distanceTo(this.b)*100);
+    return true;
+  }
   calibrate(enabled=true) {
     if(!this.locked)return;
+    if(enabled&&!this.state.calibrating)this.loadProjectReference();
     this.publish({calibrating:enabled,selectedPin:null,kitchenHidden:enabled});this.pins.visible=enabled;this.refreshPins();
   }
   toggleKitchen() {this.publish({kitchenHidden:!this.state.kitchenHidden});}
@@ -288,19 +317,22 @@ export class UnifiedARSession {
     this.pinA.scale.setScalar(inverseScale);
     this.pinB.scale.setScalar(inverseScale);
     this.pins.visible=this.locked&&this.state.calibrating;
-    this.publish({distanceCm:Math.round(this.a.distanceTo(this.b)*100)});
+    this.publish({distanceCm:this.referenceDistanceCm??Math.round(this.a.distanceTo(this.b)*this.alignment.scale.x*100)});
     this.events.render();
   }
 
   applyDistance(cm:number) {
     if(!this.locked||!Number.isFinite(cm)||cm<10||cm>1000||this.a.distanceTo(this.b)<.08)return;
-    const physicalA=this.a.clone().applyMatrix4(this.alignment.matrix);
-    const direction=this.b.clone().sub(this.a).normalize();
-    const scale=this.a.distanceTo(this.b)*this.alignment.scale.x/(cm/100);
-    this.alignment.scale.setScalar(scale);
-    this.alignment.position.set(0,0,0);this.alignment.updateMatrix();
-    this.alignment.position.copy(physicalA.sub(this.a.clone().applyMatrix4(this.alignment.matrix)));
-    this.b.copy(this.a).addScaledVector(direction,cm/100);
+    this.alignment.updateMatrix();
+    const trackedA=this.a.clone().applyMatrix4(this.alignment.matrix);
+    const trackedB=this.b.clone().applyMatrix4(this.alignment.matrix);
+    const fit=fitMeasuredAB(this.a,this.b,trackedA,trackedB,cm);
+    if(!fit){this.events.toast('فاصلهٔ نقاط A و B برای تنظیم مقیاس کافی نیست');return;}
+    this.b.set(fit.b.x,0,fit.b.z);
+    this.alignment.scale.setScalar(fit.scale);
+    this.alignment.rotation.y=fit.yaw;
+    this.alignment.position.set(fit.x,0,fit.z);
+    this.referenceDistanceCm=cm;
     this.updateRig();this.calibrate(false);
     this.events.calibration({x:this.a.x,z:this.a.z},{x:this.b.x,z:this.b.z},cm);
   }
@@ -427,6 +459,7 @@ export class UnifiedARSession {
     this.floorNet.mesh.visible=false;this.crosses.forEach(c=>c.visible=false);this.currentFrame=null;this.occlusion.hide('idle');
     this.baseOrigin=null;this.origin.position.set(0,0,0);this.origin.rotation.set(0,0,0);
     this.alignment.position.set(0,0,0);this.alignment.rotation.set(0,0,0);this.alignment.scale.setScalar(1);
+    this.referenceDistanceCm=null;
     this.pinA.scale.setScalar(1);this.pinB.scale.setScalar(1);
     this.events.render();
   }

@@ -31,7 +31,7 @@ export function ARControls({state,session,onRetry,dialogOpen=false}: {
     </section>:<section data-testid="ar-scale-controls"
       className="pointer-events-auto absolute top-3 right-3 max-w-[calc(100%-24px)] rounded-xl bg-white/95 border border-slate-200 shadow-md p-2 text-sm">
       <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" data-testid="ar-calibrate-toggle" onClick={()=>session?.calibrate(!state.calibrating)}
+        <button type="button" data-testid="ar-calibrate-toggle" onClick={()=>state.calibrating?session?.applyDistance(state.distanceCm):session?.calibrate(true)}
           aria-pressed={state.calibrating} className={button}>مقیاس A / B</button>
         <button type="button" data-testid="ar-rescan" onClick={()=>session?.rescan()} className={button}>اسکن مجدد کف</button>
         <button type="button" data-testid="ar-toggle-kitchen" onClick={()=>session?.toggleKitchen()} className={button}>
@@ -42,7 +42,7 @@ export function ARControls({state,session,onRetry,dialogOpen=false}: {
         </button>
       </div>
       {state.calibrating&&<div className="mt-2 space-y-2" data-testid="ar-calibration-panel">
-        <p>نقطهٔ A را جابه‌جا کنید؛ با B جهت و اندازه را تنظیم کنید.</p>
+        <p>A را روی مبدأ واقعی و B را روی نقطهٔ مرجع بگذارید؛ سپس فاصلهٔ واقعی بین آن‌ها را با متر وارد کنید.</p>
         <div className="flex items-center gap-2 flex-wrap">
           {(['a','b'] as const).map(pin=><button type="button" key={pin} data-testid={'ar-calibrate-'+pin}
             aria-pressed={state.selectedPin===pin} onClick={()=>session?.selectPin(pin)}
@@ -50,7 +50,7 @@ export function ARControls({state,session,onRetry,dialogOpen=false}: {
           <button type="button" data-testid="ar-real-distance" onClick={()=>setDistanceOpen(true)} className={button}>
             فاصلهٔ واقعی: {state.distanceCm.toLocaleString('fa-IR')} سانتی‌متر
           </button>
-          <button type="button" data-testid="ar-calibration-done" onClick={()=>session?.calibrate(false)}
+          <button type="button" data-testid="ar-calibration-done" onClick={()=>session?.applyDistance(state.distanceCm)}
             className={button+' !bg-emerald-700 !text-white'}>پایان تنظیم</button>
         </div>
       </div>}
