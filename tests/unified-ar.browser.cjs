@@ -35,6 +35,8 @@ const mock=()=>{
     await page.addInitScript(mock);
     await page.goto('http://127.0.0.1:5189/kitchyar/',{timeout:60000});
     await page.getByRole('button',{name:'اسکن کف AR',exact:true}).click();
+    await page.getByLabel('نام مالک / مشتری').fill('XR regression test');
+    await page.getByRole('button',{name:'ایجاد',exact:true}).click();
     await page.waitForSelector('[data-testid="scene-3d-root"][data-xr-active="1"]');
     assert.equal(await page.getByTestId('ar-scale-controls').count(),0);
     assert.equal(await page.locator('canvas').count(),1);
@@ -56,6 +58,9 @@ const mock=()=>{
     await page.evaluate(()=>{window.__xrPose.position.x=1.2;window.__xrPose.matrix[12]=1.2;});
     await page.waitForFunction(()=>Number(document.querySelector('[data-testid="scene-3d-root"]').dataset.cursorX)>.8);
     await page.getByTestId('scene-confirm-placement').click();
+    await page.getByRole('button',{name:'لغو',exact:true}).click();
+    await page.getByRole('dialog').locator('input').fill('265');
+    await page.getByRole('dialog').locator('button[type="submit"]').click();
     await page.waitForFunction(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.walls.length===1;});
     result.checks.push({phase:'wall drawn in AR'});
     await page.locator('button').filter({hasText:/^2D$/}).click();
