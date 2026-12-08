@@ -108,8 +108,11 @@ export class UnifiedARSession {
   private makePin(color:number,label:string) {
     const group=new THREE.Group();
     const material=new THREE.MeshBasicMaterial({color,depthTest:false});
-    const ring=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.08,20),material);
-    ring.position.y=.04;ring.renderOrder=101;group.add(ring);
+    // Inverted cone: its tip is exactly at the selected floor reference.
+    const pinHeight=.12;
+    const marker=new THREE.Mesh(new THREE.ConeGeometry(.055,pinHeight,32),material);
+    marker.rotation.z=Math.PI;
+    marker.position.y=pinHeight/2;marker.renderOrder=101;group.add(marker);
     const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
     const ctx=canvas.getContext('2d')!;ctx.fillStyle='#ffffff';ctx.font='bold 48px sans-serif';
     ctx.textAlign='center';ctx.fillText(label,32,50);
