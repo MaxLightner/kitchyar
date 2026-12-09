@@ -128,7 +128,7 @@ export function createEmptyBox(
     depth = fm.depth;
   }
 
-  const w = Math.max(30, Math.round(width));
+  const w = Math.max(30, +width.toFixed(2));
   const doors: DoorUnit[] =
     kind === 'fridge'
       ? [{ id: uid('door'), startCm: 0, widthCm: w, kind: 'fridge', drawerRatios: [] }]
@@ -147,7 +147,7 @@ export function createEmptyBox(
     id: uid('box'),
     name: kind === 'fridge' ? `یخچال ${FRIDGE_MODELS[opts?.fridgeModel || 'fridge-sbs-homebar'].shortLabel}` : p.name,
     type: kind,
-    offsetX: Math.round(offsetX),
+    offsetX: +offsetX.toFixed(2),
     elevY,
     width: w,
     height,
@@ -168,6 +168,12 @@ export function createEmptyBox(
  * Returns contiguous unobstructed [startCm, endCm] intervals inside a box (in box-local coordinates)
  * after subtracting existing doors AND any blocked corner zones.
  */
+export function splitAtUnitDividers(box: CabinetBox, startCm: number, endCm: number) {
+  const edges = [startCm, ...new Set(box.unitDividers.filter(x => x > startCm && x < endCm)), endCm]
+    .sort((a, b) => a - b);
+  return edges.slice(1).map((endCm, i) => ({ startCm: edges[i], endCm }));
+}
+
 export function getFreeSpansInBox(
   box: CabinetBox,
   blockedZones: BlockedZone[]
@@ -219,7 +225,7 @@ export function getFreeSpansInBox(
   if (box.width - cursor >= MIN_DOOR_CM - 0.1) {
     free.push({ startCm: +cursor.toFixed(1), endCm: +box.width.toFixed(1) });
   }
-  return free;
+  return free.flatMap(span => splitAtUnitDividers(box, span.startCm, span.endCm));
 }
 
 /**
@@ -276,6 +282,7 @@ export function getWallHorizontalDrawerRatios(box: CabinetBox): number[] {
 export interface DoorPreviewResult {
   ok: boolean;
   reason?: string;
+  compartment?: { key: string; doorId?: string };
   replaceSpan?: { startCm: number; endCm: number };
   items: Array<{
     startCm: number;
@@ -482,8 +489,7 @@ export function getUnitsInBox(
 
     const unitDoors = box.doors
       .filter((d) => {
-        const mid = d.startCm + d.widthCm / 2;
-        return mid >= uStart - 0.5 && mid <= uEnd + 0.5;
+        return d.startCm >= uStart - 0.1 && d.startCm + d.widthCm <= uEnd + 0.1;
       })
       .sort((a, b) => a.startCm - b.startCm);
 
@@ -565,6 +571,50 @@ function getBaySpanContainingCursor(
   return { bayStart: 0, bayEnd: box.width };
 }
 
+/** Refit contiguous hinged leaves from older layouts to their existing carcass bays. */
+export function refitCrossingHingedDoors(box: CabinetBox) {
+  const runs: DoorUnit[][] = [];
+  for (const door of [...box.doors].sort((a,b) => a.startCm - b.startCm)) {
+    if (door.kind !== 'door' || door.hardwareKind === 'pantry-pullout') continue;
+    const run = runs.at(-1);
+    const prev = run?.at(-1);
+    if (prev && Math.abs(prev.startCm + prev.widthCm - door.startCm) < 0.1) run!.push(door);
+    else runs.push([door]);
+  }
+  for (const run of runs) {
+    if (!run.some(d => box.unitDividers.some(x => x > d.startCm + 0.1 && x < d.startCm + d.widthCm - 0.1))) continue;
+    const last = run[run.length - 1];
+    const bays = splitAtUnitDividers(box, run[0].startCm, last.startCm + last.widthCm);
+    const counts = bays.map(b => Math.ceil((b.endCm - b.startCm) / MAX_DOOR_CM));
+    const max = bays.map(b => Math.floor((b.endCm - b.startCm + 0.01) / MIN_DOOR_CM));
+    if (counts.some((n,i) => n > max[i])) continue;
+    while (counts.reduce((a,b) => a+b, 0) < run.length) {
+      let best = -1;
+      let widest = 0;
+      bays.forEach((b,i) => {
+        const width = (b.endCm - b.startCm) / counts[i];
+        if (counts[i] < max[i] && width > widest) { best = i; widest = width; }
+      });
+      if (best < 0) break;
+      counts[best]++;
+    }
+    let index = 0;
+    bays.forEach((b,i) => {
+      const step = (b.endCm - b.startCm) / counts[i];
+      for (let j = 0; j < counts[i]; j++) {
+        const existing = run[index++];
+        const d = existing ?? { ...last, id: uid('door') };
+        d.startCm = +(b.startCm + step*j).toFixed(1);
+        d.widthCm = +(+(b.startCm + step*(j+1)).toFixed(1) - d.startCm).toFixed(1);
+        if (!existing) box.doors.push(d);
+      }
+    });
+    const removed = new Set(run.slice(index).map(d => d.id));
+    box.doors = box.doors.filter(d => !removed.has(d.id)).sort((a,b) => a.startCm - b.startCm);
+    box.handles = box.handles.filter(h => !removed.has(h.doorId));
+  }
+}
+
 function isStructuralDivider(box: CabinetBox, seamCm: number): boolean {
   return box.doors.some(
     (d) =>
@@ -588,6 +638,9 @@ export function equalizeSpanDoors(
   const spanW = +(e - s).toFixed(1);
   if (spanW < MIN_DOOR_CM - 0.1) return [];
 
+  const bays = splitAtUnitDividers(box, s, e);
+  if (bays.length > 1) return bays.flatMap(bay => equalizeSpanDoors(box, bay.startCm, bay.endCm, opts));
+
   const inside = box.doors
     .filter((d) => {
       const mid = d.startCm + d.widthCm / 2;
@@ -597,12 +650,6 @@ export function equalizeSpanDoors(
 
   const removedIds = new Set(inside.map((d) => d.id));
   box.doors = box.doors.filter((d) => !removedIds.has(d.id));
-  box.handles = box.handles.filter((h) => !removedIds.has(h.doorId));
-  // Strip any stale interior non-structural dividers inside (s..e)
-  box.unitDividers = box.unitDividers.filter(
-    (u) => u <= s + 1.5 || u >= e - 1.5 || isStructuralDivider(box, u)
-  );
-
   const minN = Math.max(1, Math.ceil((spanW - 0.1) / MAX_DOOR_CM));
   const maxN = Math.max(minN, Math.floor((spanW + 0.1) / MIN_DOOR_CM));
   let n = Math.max(
@@ -632,6 +679,7 @@ export function equalizeSpanDoors(
     const w = i === n - 1 ? +(e - cur).toFixed(1) : eachW;
     const prevDoor = inside[i];
     const d: DoorUnit = {
+      ...prevDoor,
       id: prevDoor?.id ?? uid('door'),
       startCm: +cur.toFixed(1),
       widthCm: w,
@@ -642,6 +690,8 @@ export function equalizeSpanDoors(
     created.push(d);
     cur += w;
   }
+  const kept = new Set(created.map(d => d.id));
+  box.handles = box.handles.filter(h => !removedIds.has(h.doorId) || kept.has(h.doorId));
   box.doors.push(...created);
   box.doors.sort((a, b) => a.startCm - b.startCm);
   return created;
@@ -903,7 +953,8 @@ export function computeDoorBrushPreview(
   drawerPatternIdx: number,
   liftPatternIdx: number,
   blockedZones: BlockedZone[],
-  targetDoorWidthCm: number = DEFAULT_DOOR_CM
+  targetDoorWidthCm: number = DEFAULT_DOOR_CM,
+  hit?: { wall: Wall; elevation: number }
 ): DoorPreviewResult {
   if (box.type === 'fridge') {
     return { ok: false, reason: 'روی یخچال درب جداگانه قرار نمی‌گیرد', items: [] };
@@ -931,6 +982,38 @@ export function computeDoorBrushPreview(
   const existingDoor = box.doors.find(
     (d) => cursorCmInBox >= d.startCm && cursorCmInBox <= d.startCm + d.widthCm
   );
+
+  if (hit && box.type === 'tall') {
+    const frame = getBoxFrameInsets(box);
+    const scale = Math.max(0.2, (box.width - frame.left - frame.right) / box.width);
+    const worldX = box.offsetX + frame.left + cursorCmInBox * scale;
+    const appliance = hit.wall.appliances.find(app =>
+      (app.kind === 'builtin-oven' || app.kind === 'microwave') &&
+      findParentBoxForAppliance(hit.wall, app)?.id === box.id &&
+      worldX >= app.offsetX && worldX < app.offsetX + app.width);
+    if (appliance) {
+      const free = !existingDoor && getFreeSpansInBox(box, blockedZones)
+        .find(span => cursorCmInBox >= span.startCm && cursorCmInBox <= span.endCm);
+      if (!existingDoor && !free) return { ok: false, items: [], reason: 'دهانهٔ آزاد کافی نیست' };
+      const start = Math.max(free ? free.startCm : 0, (appliance.offsetX - (box.offsetX + frame.left)) / scale);
+      const end = Math.min(free ? free.endCm : box.width, (appliance.offsetX + appliance.width - (box.offsetX + frame.left)) / scale);
+      if (!existingDoor && end - start < MIN_DOOR_CM) return { ok: false, items: [], reason: 'عرض دهانه کمتر از حداقل درب است' };
+      const source = existingDoor ?? { id: '', kind: 'door', startCm: start, widthCm: end - start, drawerRatios: [] };
+      const panels = getDoorFrontPanels(box, source, hit.wall);
+      const selected = panels.find(p => p.compartmentKey &&
+        cursorCmInBox >= p.door.startCm && cursorCmInBox < p.door.startCm + p.door.widthCm &&
+        hit.elevation >= box.elevY + box.plinth + frame.bottom + p.trimBottom &&
+        hit.elevation <= box.elevY + box.height - box.countertopCm - frame.top - p.trimTop);
+      if (!selected) return { ok: false, items: [], reason: 'این قسمت دهانهٔ تجهیز است' };
+      if (orient === 'horizontal' || verticalCount === 1) {
+        const pattern = orient === 'horizontal' ? DRAWER_PATTERNS[drawerPatternIdx % DRAWER_PATTERNS.length] : undefined;
+        return { ok: true, compartment: {key: selected.compartmentKey!, doorId: existingDoor?.id}, items: [{
+          startCm: source.startCm, widthCm: source.widthCm, kind: pattern && !pattern.drawerBand ? 'drawer' : 'door',
+          drawerRatios: pattern && !pattern.drawerBand ? [...pattern.ratios] : [], drawerBand: pattern?.drawerBand,
+        }] };
+      }
+    }
+  }
 
   if (existingDoor) {
     if (orient === 'horizontal') {
@@ -1319,6 +1402,17 @@ export function applyDoorBrushPreview(
     return { ok: false, selectedDoorId: null, message: preview.reason };
   }
 
+  if (preview.compartment) {
+    const { key, doorId } = preview.compartment;
+    const { startCm, widthCm, kind, drawerRatios, drawerBand } = preview.items[0];
+    const existing = box.doors.find(d => d.id === doorId);
+    const door: DoorUnit = existing ?? { id: uid('door'), kind: 'door', drawerRatios: [], startCm, widthCm };
+    door.compartmentFronts = { ...door.compartmentFronts, [key]: { kind, drawerRatios: [...drawerRatios], drawerBand } };
+    if (!existing) box.doors.push(door);
+    box.doors.sort((a,b) => a.startCm - b.startCm);
+    return { ok: true, selectedDoorId: door.id };
+  }
+
   // Empty tall / pantry wardrobes: create two manageable hinged leaves automatically.
   // A full-height door must never exceed the refrigerator height (185 cm).
   const autoSplitTall = (box.type === 'tall' || box.type === 'closet')
@@ -1370,6 +1464,7 @@ export function applyDoorBrushPreview(
       preview.items.length === 1 &&
       (first.kind === 'drawer' || first.kind === 'lift' || Boolean(first.drawerBand))
     ) {
+      delete existingDoor.tallDoorSplit;
       existingDoor.kind = first.kind;
       existingDoor.drawerRatios = [...first.drawerRatios];
       if (first.drawerBand) {
@@ -1422,8 +1517,15 @@ export function eraseDoorWithRule(box: CabinetBox, doorId: string): string {
   const next = idx < box.doors.length - 1 ? box.doors[idx + 1] : null;
   let msg = '';
 
+  const compatible = (other: DoorUnit, seam: number) =>
+    door.kind === 'door' && other.kind === 'door' &&
+    !door.drawerBand && !other.drawerBand &&
+    (door.hardwareKind ?? 'hinged') === (other.hardwareKind ?? 'hinged') &&
+    ['hinged', 'push-to-open'].includes(door.hardwareKind ?? 'hinged') &&
+    !box.unitDividers.some(x => Math.abs(x - seam) < 1);
+
   if (
-    prev &&
+    prev && compatible(prev, door.startCm) &&
     Math.abs(prev.startCm + prev.widthCm - door.startCm) < 1 &&
     prev.widthCm + door.widthCm <= MAX_DOOR_CM
   ) {
@@ -1431,7 +1533,7 @@ export function eraseDoorWithRule(box: CabinetBox, doorId: string): string {
     box.doors.splice(idx, 1);
     msg = `درب با درب کناری ادغام شد (${prev.widthCm} cm)`;
   } else if (
-    next &&
+    next && compatible(next, next.startCm) &&
     Math.abs(door.startCm + door.widthCm - next.startCm) < 1 &&
     next.widthCm + door.widthCm <= MAX_DOOR_CM
   ) {
@@ -1441,7 +1543,7 @@ export function eraseDoorWithRule(box: CabinetBox, doorId: string): string {
     msg = `درب با درب کناری ادغام شد (${next.widthCm} cm)`;
   } else {
     box.doors.splice(idx, 1);
-    msg = 'درب حذف شد (ادغام بیش از ۶۰cm می‌شد؛ فضا خالی ماند)';
+    msg = 'درب حذف شد؛ فضا خالی ماند';
   }
 
   box.handles = box.handles.filter((h) => h.doorId !== door.id);
@@ -1499,7 +1601,7 @@ function tryEqualizeVerticalWithMovableAppliance(
   for (const d of hinged) {
     const lastRun = runs[runs.length - 1];
     if (
-      lastRun &&
+      lastRun && !box.unitDividers.some(x => Math.abs(x - d.startCm) < 1) &&
       Math.abs(lastRun[lastRun.length - 1].startCm + lastRun[lastRun.length - 1].widthCm - d.startCm) <= 1.5
     ) {
       lastRun.push(d);
@@ -2352,8 +2454,8 @@ export function placeApplianceWithCabinetRules(
   let elevY: number | undefined;
   if (isBuiltIn && targetBox.type === 'tall') {
     const appH = cfg.heightCm ?? (kind === 'microwave' ? 38 : 60);
-    const minElev = targetBox.plinth + 15;
-    const maxElev = Math.max(minElev, targetBox.height - appH - 12);
+    const minElev = targetBox.elevY + targetBox.plinth + 15;
+    const maxElev = Math.max(minElev, targetBox.elevY + targetBox.height - appH - 12);
     const defaultElev = kind === 'microwave' ? Math.min(maxElev, 146) : Math.min(maxElev, 82);
     const requested = opts?.desiredElevY ?? defaultElev;
     elevY = Math.round(Math.max(minElev, Math.min(maxElev, requested)) / 5) * 5;
@@ -2450,7 +2552,7 @@ export function placeApplianceWithCabinetRules(
     const otherIsBuiltIn = other.kind === 'builtin-oven' || other.kind === 'microwave';
     if (isBuiltIn) {
       if (targetBox.type === 'tall') {
-        if (other.boxId !== targetBox.id && !otherIsBuiltIn) return false;
+        if (findParentBoxForAppliance(wall, other)?.id !== targetBox.id) return false;
         const oElev = other.elevY ?? (other.kind === 'microwave' ? 146 : 82);
         return verticalOverlap(candElevY ?? 82, appHeightCm(kind), oElev, appHeightCm(other.kind));
       }
@@ -2472,7 +2574,7 @@ export function placeApplianceWithCabinetRules(
     const myH = appHeightCm(kind);
     const sameColApps = wall.appliances.filter(
       (a) =>
-        (a.boxId === targetBox.id || (a.offsetX >= targetBox.offsetX - 2 && a.offsetX + a.width <= targetBox.offsetX + targetBox.width + 2)) &&
+        findParentBoxForAppliance(wall, a)?.id === targetBox.id &&
         desiredClamped < a.offsetX + a.width - 5 &&
         desiredClamped + width > a.offsetX + 5
     );
@@ -2482,8 +2584,8 @@ export function placeApplianceWithCabinetRules(
       if (verticalOverlap(elevY, myH, oElev, oH) && other.kind !== kind) {
         const above = oElev + oH + 4;
         const below = oElev - myH - 4;
-        const maxE = targetBox.height - myH - 8;
-        const minE = targetBox.plinth + 10;
+        const maxE = targetBox.elevY + targetBox.height - myH - 8;
+        const minE = targetBox.elevY + targetBox.plinth + 10;
         if (above <= maxE) elevY = above;
         else if (below >= minE) elevY = below;
       }
@@ -2491,6 +2593,7 @@ export function placeApplianceWithCabinetRules(
   }
 
   const directHit = wall.appliances.find((other) => {
+    if (findParentBoxForAppliance(wall, other)?.id !== targetBox.id) return false;
     if (clickCenter < other.offsetX || clickCenter > other.offsetX + other.width) return false;
     if (isMachine) return other.kind === 'dishwasher' || other.kind === 'washing';
     if(support.hasTray&&(other.kind==='washing'||other.kind==='dishwasher'))return false;
@@ -2513,32 +2616,8 @@ export function placeApplianceWithCabinetRules(
     return { ok: false, message: 'برای نصب تجهیز با فاصلهٔ ۱ سانتی‌متر از یونیت سینک جا نیست' };
   }
 
-  let replaced = false;
-  if (directHit) {
-    replaced = true;
-    const oldStart = +(directHit.offsetX - targetBox.offsetX).toFixed(1);
-    const oldEnd = +(oldStart + directHit.width).toFixed(1);
-    if (directHit.kind === 'gas') {
-      clearHoodUnitForGas(wall, directHit.offsetX, directHit.offsetX + directHit.width, directHit.id);
-    } else if (directHit.kind === 'sink') {
-      clearDishRackUnitAboveSink(wall, directHit.offsetX, directHit.offsetX + directHit.width, directHit.id);
-    }
-    wall.appliances = wall.appliances.filter((a) => a.id !== directHit.id);
-    if (targetBox.type !== 'tall') {
-      const removedDoorIds = new Set(
-        targetBox.doors
-          .filter((d) => !(d.startCm + d.widthCm <= oldStart + 1 || d.startCm >= oldEnd - 1))
-          .map((d) => d.id)
-      );
-      targetBox.doors = targetBox.doors.filter((d) => !removedDoorIds.has(d.id));
-      targetBox.handles = targetBox.handles.filter((h) => !removedDoorIds.has(h.doorId));
-      targetBox.unitDividers = targetBox.unitDividers.filter(
-        (u) => Math.abs(u - oldStart) > 1.5 && Math.abs(u - oldEnd) > 1.5
-      );
-    }
-  }
-
-  const overlapsAny=(x:number)=>{if(support.hasTray&&!trayDeckSupported(wall,targetBox,x-support.start,deckWidth))return true;return wall.appliances.some(other=>{if(!conflictsWithOther(other,elevY))return false;const full=support.hasTray&&other.kind!=='washing'&&other.kind!=='dishwasher';const left=full?x-support.start:x,right=full?left+deckWidth:x+width;return left<other.offsetX+other.width-1&&right>other.offsetX+1;});};
+  const replaced=Boolean(directHit);
+  const overlapsAny=(x:number)=>{if(support.hasTray&&!trayDeckSupported(wall,targetBox,x-support.start,deckWidth))return true;return wall.appliances.some(other=>{if(other===directHit || !conflictsWithOther(other,elevY))return false;const full=support.hasTray&&other.kind!=='washing'&&other.kind!=='dishwasher';const left=full?x-support.start:x,right=full?left+deckWidth:x+width;return left<other.offsetX+other.width-1&&right>other.offsetX+1;});};
 
   let offsetX = safeMachineX ?? desiredClamped;
 
@@ -2631,9 +2710,32 @@ export function placeApplianceWithCabinetRules(
     offsetX = found;
   }
 
-  // When replacing a 90cm sink with 80cm gas (etc.), keep aligned cleanly if flush
-  if (!support.hasTray && !isMachine && replaced && directHit && directHit.offsetX >= minX && directHit.offsetX + width <= maxX + width) {
-    offsetX = Math.max(minX, Math.min(maxX, directHit.offsetX));
+  if (!support.hasTray && !isMachine && directHit) {
+    const aligned=Math.max(minX,Math.min(maxX,directHit.offsetX));
+    if(!overlapsAny(aligned))offsetX=aligned;
+  }
+  if (directHit) {
+    const oldSpan=applianceSupport(directHit,wall);
+    const oldStart=oldSpan.start-targetBox.offsetX;
+    const oldEnd=oldSpan.end-targetBox.offsetX;
+    if (directHit.kind === 'gas') {
+      clearHoodUnitForGas(wall, directHit.offsetX, directHit.offsetX + directHit.width, directHit.id);
+    } else if (directHit.kind === 'sink') {
+      clearDishRackUnitAboveSink(wall, directHit.offsetX, directHit.offsetX + directHit.width, directHit.id);
+    }
+    wall.appliances = wall.appliances.filter((a) => a.id !== directHit.id);
+    if (targetBox.type !== 'tall') {
+      const removedDoorIds = new Set(
+        targetBox.doors
+          .filter((d) => !(d.startCm + d.widthCm <= oldStart + 1 || d.startCm >= oldEnd - 1))
+          .map((d) => d.id)
+      );
+      targetBox.doors = targetBox.doors.filter((d) => !removedDoorIds.has(d.id));
+      targetBox.handles = targetBox.handles.filter((h) => !removedDoorIds.has(h.doorId));
+      targetBox.unitDividers = targetBox.unitDividers.filter(
+        (u) => Math.abs(u - oldStart) > 1.5 && Math.abs(u - oldEnd) > 1.5
+      );
+    }
   }
 
   const localStart = +(offsetX - targetBox.offsetX).toFixed(1);
@@ -2646,7 +2748,7 @@ export function placeApplianceWithCabinetRules(
   const hadLeftOverlap = overlappedDoors.some((d) => d.startCm < localStart - 0.5);
   const hadRightOverlap = overlappedDoors.some((d) => d.startCm + d.widthCm > localEnd + 0.5);
 
-  if (targetBox.type !== 'tall' || targetBox.doors.some((d) => overlappedDoorIds.has(d.id))) {
+  if (targetBox.type !== 'tall') {
     targetBox.doors = targetBox.doors.filter((d) => !overlappedDoorIds.has(d.id));
     targetBox.handles = targetBox.handles.filter((h) => !overlappedDoorIds.has(h.doorId));
   }
@@ -3251,10 +3353,10 @@ export function resizeDoorSafely(
   if (idx === -1) return newWidthCm;
 
   const door = sorted[idx];
-  const oldRightEdge = +(door.startCm + door.widthCm).toFixed(1);
   const nextDoor = idx < sorted.length - 1 ? sorted[idx + 1] : null;
 
-  let maxRight = box.width;
+  let maxRight = box.unitDividers.reduce((edge, seam) =>
+    seam > door.startCm + 0.1 ? Math.min(edge, seam) : edge, box.width);
   if (nextDoor) maxRight = Math.min(maxRight, nextDoor.startCm);
 
   const boxTier =
@@ -3287,11 +3389,6 @@ export function resizeDoorSafely(
   );
   const clamped = Math.max(minDoor, Math.min(maxAllowedW, Math.round(newWidthCm)));
   door.widthCm = clamped;
-
-  const newRightEdge = +(door.startCm + clamped).toFixed(1);
-  box.unitDividers = box.unitDividers
-    .map((u) => (Math.abs(u - oldRightEdge) < 2 ? newRightEdge : u))
-    .filter((u) => u > 2 && u < box.width - 2);
 
   return clamped;
 }
@@ -3414,8 +3511,8 @@ export function resizeDoorSeamCoupled(
   if (Math.abs(right.startCm - seamOld) > 1.5) return 0;
 
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
-  const leftMin = left.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
-  const rightMin = right.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
+  const leftMin = left.kind === 'drawer' ? DRAWER_MIN_CM : left.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
+  const rightMin = right.kind === 'drawer' ? DRAWER_MIN_CM : right.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
   const leftMax = left.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : left.kind === 'drawer' ? 110 : MAX_DOOR_CM;
   const rightMax = right.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : right.kind === 'drawer' ? 110 : MAX_DOOR_CM;
 
@@ -3520,31 +3617,29 @@ export function divideBoxEvenlyRespectingCorners(
   const spans = getFreeSpansInBox({ ...box, doors: [] }, blockedZones);
   if (!spans.length) return { ok: false, message: 'فضای مجاز برای درب‌گذاری وجود ندارد' };
 
-  const mainSpan = spans.reduce((best, cur) =>
-    cur.endCm - cur.startCm > best.endCm - best.startCm ? cur : best
-  );
-  const avail = +(mainSpan.endCm - mainSpan.startCm).toFixed(1);
-  const w = +(avail / count).toFixed(1);
-
-  if (w < MIN_DOOR_CM || w > MAX_DOOR_CM) {
-    return {
-      ok: false,
-      message: `با ${count} بخش، عرض هر درب ${w}cm می‌شود (باید بین ۳۰ تا ۶۰cm باشد)`,
-    };
+  const lengths = spans.map(bay => bay.endCm - bay.startCm);
+  const counts = lengths.map(width => Math.ceil(width / MAX_DOOR_CM));
+  const capacities = lengths.map(width => Math.floor(width / MIN_DOOR_CM));
+  let total = counts.reduce((sum, n) => sum + n, 0);
+  if (!Number.isInteger(count) || count < total || count > capacities.reduce((sum, n) => sum + n, 0) ||
+      counts.some((n, i) => n > capacities[i])) {
+    return { ok: false, message: 'تعداد انتخابی با عرض یونیت‌ها و بازهٔ ۳۰ تا ۶۰ سانتی‌متر سازگار نیست' };
   }
-
-  box.doors = [];
-  for (let i = 0; i < count; i++) {
-    box.doors.push({
-      id: uid('door'),
-      startCm: +(mainSpan.startCm + i * w).toFixed(1),
-      widthCm: i === count - 1 ? +(avail - w * (count - 1)).toFixed(1) : w,
-      kind: 'door',
-      drawerRatios: [],
-    });
+  while (total < count) {
+    let best = -1;
+    for (let i = 0; i < spans.length; i++) {
+      if (counts[i] < capacities[i] && (best < 0 || lengths[i] / counts[i] > lengths[best] / counts[best])) best = i;
+    }
+    counts[best]++;
+    total++;
   }
+  box.doors = spans.flatMap((bay, i) => Array.from({length: counts[i]}, (_, j) => {
+    const startCm = +(bay.startCm + lengths[i] * j / counts[i]).toFixed(1);
+    const endCm = +(bay.startCm + lengths[i] * (j + 1) / counts[i]).toFixed(1);
+    return { id: uid('door'), startCm, widthCm: +(endCm - startCm).toFixed(1), kind: 'door' as const, drawerRatios: [] };
+  }));
   box.handles = [];
-  return { ok: true, message: `فضای مجاز به ${count} درب ${w}cm تقسیم شد` };
+  return { ok: true, message: `فضای مجاز به ${count} درب تقسیم شد` };
 }
 
 /**
@@ -3563,6 +3658,55 @@ export function findParentBoxForAppliance(wall: Wall, app: ApplianceItem): Cabin
         app.offsetX + app.width <= b.offsetX + b.width + 5
     ) || null
   );
+}
+
+/** Door geometry within the usable front. Trims are measured from the inner frame. */
+export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
+  const full = { door, trimTop: 0, trimBottom: 0 };
+  if (box.type !== 'tall' && box.type !== 'base') return [full];
+  const insets = getBoxFrameInsets(box);
+  const xScale = Math.max(0.2, (box.width - insets.left - insets.right) / Math.max(1, box.width));
+  const xOrigin = box.offsetX + insets.left;
+  const bottom = box.elevY + box.plinth + insets.bottom;
+  const top = box.elevY + box.height - box.countertopCm - insets.top;
+  const start = door.startCm;
+  const end = start + door.widthCm;
+  const openings = wall.appliances.flatMap(app => {
+    if (app.kind !== 'builtin-oven' && app.kind !== 'microwave' && app.kind !== 'washing') return [];
+    if (findParentBoxForAppliance(wall, app)?.id !== box.id) return [];
+    const left = Math.max(start, (app.offsetX - xOrigin) / xScale);
+    const right = Math.min(end, (app.offsetX + app.width - xOrigin) / xScale);
+    if (right <= left) return [];
+    const y = app.elevY ?? (app.kind === 'microwave' ? 146 : 82);
+    const low = box.type === 'base' ? bottom : Math.max(bottom, y);
+    const high = box.type === 'base' ? top : Math.min(top, y + (APPLIANCE_CONFIGS[app.kind].heightCm ?? 60));
+    return high > low ? [{ id: app.id, left, right, low, high }] : [];
+  });
+  if (!openings.length) return [full];
+  const edges = [...new Set([start, end, ...openings.flatMap(o => [o.left, o.right])])].sort((a,b) => a-b);
+  return edges.slice(1).flatMap((right, i) => {
+    const left = edges[i];
+    const column = openings.filter(o => o.left < right && o.right > left).sort((a,b) => a.low - b.low);
+    const ranges: { low: number; high: number }[] = [];
+    let cursor = bottom;
+    for (const o of column) {
+      if (o.low > cursor) ranges.push({ low: cursor, high: o.low });
+      cursor = Math.max(cursor, o.high);
+    }
+    if (cursor < top) ranges.push({ low: cursor, high: top });
+    return ranges.map(({ low, high }) => {
+      const below = column.find(o => o.high === low)?.id ?? 'bottom';
+      const above = column.find(o => o.low === high)?.id ?? 'top';
+      const compartmentKey = column.length ? JSON.stringify([below, above]) : undefined;
+      const overrides = compartmentKey ? door.compartmentFronts?.[compartmentKey] : undefined;
+      return {
+      door: { ...door, startCm: left, widthCm: right - left,
+        ...(column.length && door.tallDoorSplit ? { drawerBand: undefined, tallDoorSplit: false } : {}),
+        ...overrides, ...(overrides ? { drawerBand: overrides.drawerBand, hardwareKind: undefined } : {}) },
+      trimTop: top - high, trimBottom: low - bottom, compartmentKey,
+      };
+    });
+  });
 }
 
 function tiersCollideForBoxMove(a: CabinetBox, b: CabinetBox): boolean {
@@ -6793,6 +6937,7 @@ function getBoxObstacleIntervals(
   const obs: Array<{ startCm: number; endCm: number; kind: 'appliance' | 'drawer' | 'lift' | 'door' }> = [];
   if (wall) {
     for (const app of wall.appliances) {
+      if (findParentBoxForAppliance(wall, app)?.id !== box.id || box.type === 'tall') continue;
       const ls = +(app.offsetX - box.offsetX).toFixed(1);
       const le = +(ls + app.width).toFixed(1);
       if (le > 1 && ls < box.width - 1) {
@@ -6894,7 +7039,7 @@ export function equalizeDoorsAndFillGaps(
   let hadGap = false;
   const wallLiftRatios = targetKind === 'lift' && isWall ? getWallHorizontalDrawerRatios(box) : [];
 
-  for (const bay of bays) {
+  for (const bay of bays.flatMap(b => splitAtUnitDividers(box, b.startCm, b.endCm))) {
     const bayW = +(bay.endCm - bay.startCm).toFixed(1);
     const inBay = box.doors
       .filter((d) => {
@@ -6934,20 +7079,6 @@ export function equalizeDoorsAndFillGaps(
 
     box.doors = box.doors.filter((d) => !removedIds.has(d.id));
     box.handles = box.handles.filter((h) => !removedIds.has(h.doorId));
-
-    // Drop old dividers strictly inside this bay (not boundary dividers on bay edges)
-    box.unitDividers = box.unitDividers.filter(
-      (u) => u <= bay.startCm + 1.5 || u >= bay.endCm - 1.5
-    );
-    if (box.frames?.length) {
-      box.frames = box.frames.filter(
-        (f) =>
-          f.side !== 'seam' ||
-          f.seamCm === undefined ||
-          f.seamCm <= bay.startCm + 1.5 ||
-          f.seamCm >= bay.endCm - 1.5
-      );
-    }
 
     const newBayDoors: DoorUnit[] = [];
     for (let i = 0; i < bestN; i++) {
@@ -7016,7 +7147,7 @@ export function equalizeDoorsAndFillGaps(
   box.unitDividers = Array.from(new Set(box.unitDividers.map((u) => +u.toFixed(1)))).sort((a, b) => a - b);
 
   // If vertical doors are separated by a movable gas/sink appliance across runs, try global balance too
-  if (wall && targetKind === 'door') {
+  if (wall && !box.unitDividers.length && targetKind === 'door') {
     const hingedNow = box.doors.filter((d) => d.kind === 'door').sort((a, b) => a.startCm - b.startCm);
     if (hingedNow.length >= 2) {
       const balanced = tryEqualizeVerticalWithMovableAppliance(
@@ -7063,7 +7194,7 @@ export function compactDisconnectedDoorsInBox(
   let movedDoors = 0;
 
   // 1) Compact dishwasher / washing via built-in appliance optimizer
-  if (wall && allWalls) {
+  if (box.type === 'base' && wall && allWalls) {
     const optRes = optimizeBoxWithAppliances(wall, allWalls, box, cornerOwners);
     if (optRes.ok) movedAppliances++;
 
@@ -7074,7 +7205,7 @@ export function compactDisconnectedDoorsInBox(
     const movableApps = wall.appliances
       .filter(
         (a) =>
-          (a.kind === 'gas' || a.kind === 'sink') &&
+          (a.kind === 'gas' || a.kind === 'sink') && findParentBoxForAppliance(wall, a)?.id === box.id &&
           a.offsetX >= box.offsetX - 1 &&
           a.offsetX + a.width <= box.offsetX + box.width + 1
       )
@@ -7135,7 +7266,7 @@ export function compactDisconnectedDoorsInBox(
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
 
   // 3) Within each open bay, pack non-contiguous doors flush together and eliminate orphan slivers (<30cm)
-  for (const bay of openBays) {
+  for (const bay of openBays.flatMap(b => splitAtUnitDividers(box, b.startCm, b.endCm))) {
     const bayDoors = box.doors
       .filter((d) => {
         const mid = d.startCm + d.widthCm / 2;
@@ -7147,18 +7278,12 @@ export function compactDisconnectedDoorsInBox(
 
     // Pack all doors in this bay tightly starting from bay.startCm
     let packCursor = bay.startCm;
-    const oldEnds = new Map<string, number>();
-    const newEnds = new Map<string, number>();
-
     for (const d of bayDoors) {
-      const oldEnd = +(d.startCm + d.widthCm).toFixed(1);
-      oldEnds.set(d.id, oldEnd);
       if (Math.abs(d.startCm - packCursor) > 0.2) {
         d.startCm = +packCursor.toFixed(1);
         movedDoors++;
       }
       packCursor = +(d.startCm + d.widthCm).toFixed(1);
-      newEnds.set(d.id, packCursor);
     }
 
     // Check remaining gap on the right edge of the bay
@@ -7191,39 +7316,12 @@ export function compactDisconnectedDoorsInBox(
         for (const d of bayDoors) {
           d.startCm = +c.toFixed(1);
           c = +(c + d.widthCm).toFixed(1);
-          newEnds.set(d.id, c);
         }
         movedDoors++;
       }
     }
 
-    // Update unit dividers tied to old boundaries inside this bay
-    const divRemap = new Map<number, number>();
-    for (const d of bayDoors) {
-      const oE = oldEnds.get(d.id);
-      const nE = newEnds.get(d.id);
-      if (oE !== undefined && nE !== undefined && Math.abs(oE - nE) > 0.2) {
-        divRemap.set(oE, nE);
-      }
-    }
-    if (divRemap.size > 0) {
-      box.unitDividers = box.unitDividers
-        .map((u) => {
-          for (const [oU, nU] of divRemap.entries()) {
-            if (Math.abs(u - oU) <= 1.8) return nU;
-          }
-          return u;
-        })
-        .filter((u) => u > 2 && u < box.width - 2);
-      if (box.frames?.length) {
-        box.frames.forEach((f) => {
-          if (f.side !== 'seam' || f.seamCm === undefined) return;
-          for (const [oU, nU] of divRemap.entries()) {
-            if (Math.abs(f.seamCm - oU) <= 1.8) f.seamCm = nU;
-          }
-        });
-      }
-    }
+
   }
 
   box.doors.sort((a, b) => a.startCm - b.startCm);
@@ -7314,7 +7412,7 @@ export function alignWallAndBaseDoorSeams(
     }
 
     let boxChanged = false;
-    for (const bay of openBays) {
+    for (const bay of openBays.flatMap(b => splitAtUnitDividers(ub, b.startCm, b.endCm))) {
       // Find matching base seams strictly inside (bay.startCm..bay.endCm)
       const innerCuts = baseSeams
         .map((gs) => +(gs - ub.offsetX).toFixed(1))

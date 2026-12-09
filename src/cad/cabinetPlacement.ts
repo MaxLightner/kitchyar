@@ -143,7 +143,7 @@ export function resolveCabinetPlacement(
     const end = seg.startCm + seg.widthCm;
     const validSpans = subtractBlockedIntervals(start, end, blockedSpans);
     validSpans.forEach((sp) => {
-      const finalW = Math.round(sp.end - sp.start);
+      const finalW = +(sp.end - sp.start).toFixed(2);
       if (finalW < 30) return;
       placements.push({ wallId: w.id, startCm: sp.start, widthCm: finalW });
     });

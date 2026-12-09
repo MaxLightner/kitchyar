@@ -801,9 +801,10 @@ export function computeMultiWallSweep(
   const segments: SweepSegment[] = [];
   for (const wId of wallIds) {
     const sp = spans.get(wId)!;
-    const widthCm = Math.round(sp.endCm - sp.startCm);
+    const startCm = +sp.startCm.toFixed(2);
+    const widthCm = +(Math.min(walls.find(w => w.id === wId)?.length ?? sp.endCm, sp.endCm) - startCm).toFixed(2);
     if (widthCm >= 30) {
-      segments.push({ wallId: wId, startCm: Math.round(sp.startCm), widthCm });
+      segments.push({ wallId: wId, startCm, widthCm });
     }
   }
 
@@ -979,7 +980,7 @@ export function snapWallNodePosition(
 }
 
 /**
- * Moves a Smart Wall Node and resizes/rotates every connected wall cleanly while preserving minimum 40cm length
+ * Moves a Smart Wall Node and resizes/rotates every connected wall cleanly while preserving the wall contents
  * and clamping any boxes, appliances, or openings safely within updated wall boundaries.
  */
 export function moveSmartWallNode(
@@ -989,16 +990,16 @@ export function moveSmartWallNode(
   targetY: number,
   preserveContents = false
 ): boolean {
-  // Verify no connected wall drops below 40cm
+  // Validate every wall before updating the shared node.
   for (const r of movingRefs) {
     const w = walls.find((x) => x.id === r.wallId);
     if (!w) continue;
     const ax = r.end === 'start' ? w.x2Cm : w.x1Cm;
     const ay = r.end === 'start' ? w.y2Cm : w.y1Cm;
-    const length = Math.hypot(Math.round(targetX) - ax, Math.round(targetY) - ay);
-    if (length < 40) return false;
-    if (preserveContents && Math.round(length) < w.length) {
-      const nextLength = Math.round(length);
+    const length = Math.hypot(+targetX.toFixed(2) - ax, +targetY.toFixed(2) - ay);
+    if (length < 0.01) return false;
+    if (preserveContents && +length.toFixed(2) < w.length) {
+      const nextLength = +length.toFixed(2);
       const shift = r.end === 'start' ? nextLength - w.length : 0;
       const contents = [...w.boxes, ...w.appliances, ...(w.openings || [])];
       if (contents.some(item =>
@@ -1012,16 +1013,16 @@ export function moveSmartWallNode(
     if (!w) continue;
     const oldLength = w.length;
     if (r.end === 'start') {
-      w.x1Cm = Math.round(targetX);
-      w.y1Cm = Math.round(targetY);
+      w.x1Cm = +targetX.toFixed(2);
+      w.y1Cm = +targetY.toFixed(2);
     } else {
-      w.x2Cm = Math.round(targetX);
-      w.y2Cm = Math.round(targetY);
+      w.x2Cm = +targetX.toFixed(2);
+      w.y2Cm = +targetY.toFixed(2);
     }
 
     const dx = w.x2Cm - w.x1Cm;
     const dy = w.y2Cm - w.y1Cm;
-    w.length = Math.max(40, Math.round(Math.hypot(dx, dy)));
+    w.length = +Math.hypot(dx, dy).toFixed(2);
     w.angle = +(Math.atan2(dy, dx) * (180 / Math.PI)).toFixed(2);
     if (/\(\d+\)/.test(w.name)) {
       w.name = w.name.replace(/\(\d+\)/, `(${w.length})`);

@@ -1,3 +1,5 @@
+import { CABINET_BACK_CM } from './constants';
+import { findParentBoxForAppliance, getBoxFrameInsets, getDoorFrontPanels } from './doorRules';
 import type {
   CabinetBox,
   DoorUnit,
@@ -54,7 +56,7 @@ export function buildMaterialSignature(
   isBackPanel = false,
 ): string {
   if (isBackPanel) {
-    return 'back-hdf-3mm_white';
+    return `back-hdf-${CABINET_BACK_CM*10}mm_white`;
   }
   const finish = sanitizeToken(door?.finish ?? box.finish ?? project.cabinetFinish ?? 'warm-white');
   const texture = sanitizeToken(box.texture ?? project.cabinetTexture ?? 'smooth');
@@ -144,8 +146,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const hasSink = wall.appliances.some(
         (a) =>
           a.kind === 'sink' &&
-          (a.boxId === box.id ||
-            (a.offsetX >= box.offsetX - 2 && a.offsetX + a.width <= box.offsetX + box.width + 2)),
+          findParentBoxForAppliance(wall, a)?.id === box.id,
       );
       if (!hasSink) {
         parts.push({
@@ -156,7 +157,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           materialSig: backMat,
           widthMm: Math.max(60, bodyW - 4),
           heightMm: Math.max(60, bodyH - 4),
-          thicknessMm: 3,
+          thicknessMm: CABINET_BACK_CM * 10,
           grain: 'none',
           label: `${box.name} - Back Panel`,
         });
@@ -207,8 +208,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const boxBuiltIns = wall.appliances.filter(
         (a) =>
           (a.kind === 'builtin-oven' || a.kind === 'microwave') &&
-          (a.boxId === box.id ||
-            (a.offsetX >= box.offsetX - 2 && a.offsetX + a.width <= box.offsetX + box.width + 2)),
+          findParentBoxForAppliance(wall, a)?.id === box.id,
       );
       for (const app of boxBuiltIns) {
         const shelfW = Math.max(100, Math.round(app.width * 10) - boardMm);
@@ -237,55 +237,35 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       }
 
       // 7. Doors & Drawer Fronts (each carries its own door finish + box texture/color signature)
-      for (const door of box.doors) {
-        const doorMat = buildMaterialSignature(project, box, door);
-        const doorW = Math.max(60, Math.round(door.widthCm * 10) - 4);
-        if (door.kind === 'drawer' && door.drawerRatios.length > 0) {
-          const ratios = door.drawerRatios;
-          const total = ratios.reduce((s, r) => s + r, 0) || 1;
-          ratios.forEach((ratio, rIdx) => {
-            const hMm = Math.max(60, Math.round((bodyH * ratio) / total) - 4);
+      const frame = getBoxFrameInsets(box);
+      const widthScale = Math.max(0.2, (box.width - frame.left - frame.right) / Math.max(1, box.width));
+      for (const source of box.doors) {
+        if (source.kind === 'open' || source.kind === 'rail' || source.kind === 'fridge') continue;
+        const panels = getDoorFrontPanels(box, source, wall);
+        panels.forEach(({door, trimTop, trimBottom}, section) => {
+          const partId = panels.length === 1 ? door.id : door.id + '_section_' + section;
+          const materialSig = buildMaterialSignature(project, box, door);
+          const height = bodyH - (frame.top + frame.bottom + trimTop + trimBottom) * 10;
+          const widthMm = Math.round(door.widthCm * widthScale * 10) - 4;
+          const band = door.drawerBand;
+          const cuts = band ? [band.position === 'top' ? band.ratio : 1 - band.ratio]
+            : door.kind === 'lift' || door.kind === 'drawer' ? door.drawerRatios : [];
+          const edges = [0, ...cuts, 1];
+          edges.slice(1).forEach((end, row) => {
+            const heightMm = Math.round(height * end) - Math.round(height * edges[row]) - 4;
+            if (widthMm <= 0 || heightMm <= 0) return;
+            const drawerBand = band && !door.tallDoorSplit && (band.position === 'top' ? row === 0 : row === 1);
+            const category = door.kind === 'drawer' || drawerBand ? 'DRAWER_FRONT' : 'DOOR';
+            const subId = edges.length > 2 ? partId + '_r' + row : partId;
             parts.push({
-              id: makeCutPartId({
-                category: 'DRAWER_FRONT',
-                wallId: wall.id,
-                boxId: box.id,
-                subId: `${door.id}_r${rIdx}`,
-                materialSig: doorMat,
-              }),
-              category: 'DRAWER_FRONT',
-              wallId: wall.id,
-              boxId: box.id,
-              sourceItemId: door.id,
-              materialSig: doorMat,
-              widthMm: doorW,
-              heightMm: hMm,
-              thicknessMm: 18,
-              grain: 'horizontal',
-              label: `${box.name} - Drawer ${door.id}#${rIdx + 1}`,
+              id: makeCutPartId({category, wallId: wall.id, boxId: box.id, subId, materialSig}),
+              category, wallId: wall.id, boxId: box.id, sourceItemId: source.id, materialSig,
+              widthMm, heightMm, thicknessMm: 18,
+              grain: category === 'DRAWER_FRONT' ? 'horizontal' : 'vertical',
+              label: box.name + ' - ' + subId,
             });
           });
-        } else {
-          parts.push({
-            id: makeCutPartId({
-              category: 'DOOR',
-              wallId: wall.id,
-              boxId: box.id,
-              subId: door.id,
-              materialSig: doorMat,
-            }),
-            category: 'DOOR',
-            wallId: wall.id,
-            boxId: box.id,
-            sourceItemId: door.id,
-            materialSig: doorMat,
-            widthMm: doorW,
-            heightMm: Math.max(100, bodyH - 4),
-            thicknessMm: 18,
-            grain: 'vertical',
-            label: `${box.name} - Door ${door.id}`,
-          });
-        }
+        });
       }
     }
   }

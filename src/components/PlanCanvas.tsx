@@ -1,4 +1,4 @@
-import {rulerPoint,type MeasurePoint} from '../cad/ruler';
+import {rulerPoint,type MeasurePoint,type RulerAxis} from '../cad/ruler';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/diningLayout';
 import type { ArCalibrationState, DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
@@ -121,6 +121,7 @@ interface PlanCanvasProps {
   tool: ToolId;
   onMeasurePoint?: (p:MeasurePoint)=>void;
   measurePoints?: MeasurePoint[];
+  rulerAxis?: RulerAxis;
   drawBoxKind: BoxKind;
   onDrawBoxKindChange?: (k: BoxKind) => void;
   fridgeModel: FridgeModel;
@@ -196,7 +197,7 @@ interface PlanCanvasProps {
 }
 
 export const PlanCanvas: React.FC<PlanCanvasProps> = ({
-  arCalibration, onSetARReference, onMeasurePoint, measurePoints,
+  arCalibration, onSetARReference, onMeasurePoint, measurePoints, rulerAxis = 'horizontal',
   offerSelection,
   onBeginDrag,
   onResizeCabinet,
@@ -551,7 +552,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     }
 
     const targetEl = e.target as Element;
-    if(tool==='measure'){const pt=clientToCm(e.clientX,e.clientY);const el=targetEl.closest('[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id]');const wall=walls.find(w=>w.id===el?.getAttribute('data-plan-wall-id'));onMeasurePoint?.(rulerPoint(wall,{x:pt.x,y:0,z:pt.y,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined}));return;}
+    if(tool==='measure'){const pt=clientToCm(e.clientX,e.clientY);const el=targetEl.closest('[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id]');const wall=walls.find(w=>w.id===el?.getAttribute('data-plan-wall-id'));onMeasurePoint?.(rulerPoint(wall,{x:pt.x,y:0,z:pt.y,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined,plan:true,wallSurface:!!el},rulerAxis));return;}
     if (tool === 'select' && e.button === 0 && !targetEl.closest('[data-corner-key]')) {
       const targets = svgPickTargets(e.currentTarget, e.clientX, e.clientY,
         '[data-dining-id], [data-plan-room-col-id], [data-plan-app-id], [data-plan-opening-id], [data-plan-box-id]');

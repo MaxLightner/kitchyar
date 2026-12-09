@@ -1,4 +1,4 @@
-import {rulerPoint,type MeasurePoint} from '../cad/ruler';
+import {rulerPoint,type MeasurePoint,type RulerAxis} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { findFrontCut, type FrontCut } from '../cad/frontCut';
@@ -57,6 +57,8 @@ import {
   eraseDoorWithRule,
   getBoxCarpentryElements,
   getBoxFrameInsets,
+  getDoorFrontPanels,
+  findParentBoxForAppliance,
   effectiveHoodKind,
   getBoxSideExposure,
   getFreeMoveRangeForAppliance,
@@ -139,9 +141,12 @@ interface FrontCanvasProps {
   tool: ToolId;
   onMeasurePoint?: (p:MeasurePoint)=>void;
   measurePoints?: MeasurePoint[];
+  rulerAxis?: RulerAxis;
   frontCutOrient: Orientation;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
+  stagedFrontCut?: {wallId:string;boxId:string;cut:FrontCut}|null;
+  onFillGap?: (wallId:string,x:number,y:number)=>void;
   onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
   drawBoxKind?: BoxKind;
   onDrawBoxKindChange?: (k: BoxKind) => void;
@@ -389,7 +394,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   multiSelection,
   selectionMode,
   tool,
-  frontCutOrient, onFrontCutOrient, onFrontCut, onFrontCutPreview, onMeasurePoint, measurePoints,
+  frontCutOrient, onFrontCutOrient, onFrontCut, onFillGap, stagedFrontCut, onFrontCutPreview, onMeasurePoint, measurePoints, rulerAxis = 'horizontal',
   drawBoxKind = 'base',
   onDrawBoxKindChange,
   doorsHidden = false,
@@ -511,6 +516,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   const [doorHover, setDoorHover] = useState<{
     boxId: string;
     cursorCmInBox: number;
+    elevation: number;
   } | null>(null);
 
   const [pencilHover, setPencilHover] = useState<{
@@ -647,10 +653,11 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const cutHit = tool === 'front-cut' && wall && cursorPt ? hitTestBox(cursorPt) : null;
-  const cutPreview = cutHit && wall && cursorPt
+  const hoverCut = cutHit && wall && cursorPt
     ? findFrontCut(wall, cutHit.box, frontCutOrient, (cursorPt.x - originX) / s, (floorY - cursorPt.y) / s, blockedZones)
     : null;
-  useEffect(()=>{if(wall && cutHit && cutPreview)onFrontCutPreview?.(wall.id,cutHit.box.id,cutPreview);},[wall,cutHit?.box.id,cutPreview?.at,cutPreview?.orientation,cutPreview?.doorId,cutPreview?.row,onFrontCutPreview]);
+  useEffect(()=>{if(wall && cutHit && hoverCut)onFrontCutPreview?.(wall.id,cutHit.box.id,hoverCut);},[wall,cutHit?.box.id,hoverCut?.at,hoverCut?.orientation,hoverCut?.doorId,hoverCut?.row,onFrontCutPreview]);
+  const cutPreview = tool==='front-cut' && stagedFrontCut?.wallId===wall?.id ? stagedFrontCut?.cut : hoverCut;
 
   const getEffectiveBoxInsets = (box: CabinetBox) => {
     const baseInsets = getBoxFrameInsets(box);
@@ -664,6 +671,12 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       return { left: FRIDGE_FRAME_CM, right: FRIDGE_FRAME_CM, top: FRIDGE_FRAME_CM, bottom: 0 };
     }
     return baseInsets;
+  };
+
+  const frontLocalX = (box: CabinetBox, offsetCm: number) => {
+    const frame = getEffectiveBoxInsets(box);
+    const scale = Math.max(0.2, (box.width - frame.left - frame.right) / box.width);
+    return (offsetCm - frame.left) / scale;
   };
 
   const getApronExtraTopCm = (box: CabinetBox, door: DoorUnit): number => {
@@ -693,13 +706,13 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       const insets = getEffectiveBoxInsets(box);
       const scaleX = Math.max(0.2, (box.width - insets.left - insets.right) / Math.max(1, box.width));
 
-      box.doors.forEach((door) => {
+      box.doors.flatMap(d => getDoorFrontPanels(box, d, wall)).forEach(({door, trimTop, trimBottom}) => {
         if (door.kind === 'fridge' || door.kind === 'open') return;
         const apronExtraPx = getApronExtraTopCm(box, door) * s;
         const dx = bx + (insets.left + door.startCm * scaleX) * s + 1.5;
         const dw = Math.max(6, door.widthCm * scaleX * s - 3);
-        const dy = by + topPad + insets.top * s + apronExtraPx + 1.5;
-        const dh = Math.max(8, bodyH - topPad - (insets.top + insets.bottom) * s - apronExtraPx - 3);
+        const dy = by + trimTop * s + topPad + insets.top * s + apronExtraPx + 1.5;
+        const dh = Math.max(8, bodyH - (trimTop + trimBottom) * s - topPad - (insets.top + insets.bottom) * s - apronExtraPx - 3);
 
         const doorSpots = computeDoorHandleSpots(box, door);
         if (door.kind === 'drawer' || (door.kind === 'lift' && door.drawerRatios.length > 0)) {
@@ -753,7 +766,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         drawerPatIdx,
         liftPatIdx,
         blockedZones,
-        doorTargetWidth
+        doorTargetWidth, { wall, elevation: doorHover.elevation }
       ),
     };
   }, [
@@ -1379,7 +1392,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     const target = e.target as Element;
     const pt = clientToSvg(e.clientX, e.clientY);
     const hit = hitTestBox(pt);
-    if(tool==='measure'){const x=(pt.x-originX)/s,y=(floorY-pt.y)/s,angle=wall.angle*Math.PI/180;onMeasurePoint?.(rulerPoint(wall,{x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,boxId:hit?.box.id,doorId:target.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined}));return;}
+    if(tool==='fill-gap'){onFillGap?.(wall.id,(pt.x-originX)/s,(floorY-pt.y)/s);return;}
+    if(tool==='measure'){const x=(pt.x-originX)/s,y=(floorY-pt.y)/s,angle=wall.angle*Math.PI/180;onMeasurePoint?.(rulerPoint(wall,{x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,boxId:hit?.box.id,doorId:target.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined,wallSurface:!!target.closest('[data-ruler-wall]')},rulerAxis));return;}
 
     if (tool === 'select' && e.button === 0 && selectionMode === 'single' && !confirmed) {
       const choices: PickCandidate[] = [];
@@ -2136,7 +2150,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         onToast(`جهت براش درب: ${next === 'vertical' ? 'عمودی (درب)' : 'افقی (کشو / جک‌دار)'}`);
         return;
       }
-      const cursorCm = (pt.x - hit.bx) / s;
+      const cursorCm = frontLocalX(hit.box, (pt.x - hit.bx) / s);
       const prev = computeDoorBrushPreview(
         hit.box,
         cursorCm,
@@ -2145,7 +2159,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         drawerPatIdx,
         liftPatIdx,
         blockedZones,
-        doorTargetWidth
+        doorTargetWidth, { wall, elevation: (floorY - pt.y) / s }
       );
       if (!prev.ok) {
         onToast(prev.reason || 'امکان درب‌گذاری در این بخش نیست');
@@ -2414,10 +2428,11 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         const isWallTarget = hit && (hit.box.type === 'wall' || hit.box.type === 'wall-deep');
         setHoverFinishTarget(isWallTarget ? 'wall' : null);
         if (hit && hit.box.type !== 'fridge') {
-          const cursorCm = (pt.x - hit.bx) / s;
+          const cursorCm = frontLocalX(hit.box, (pt.x - hit.bx) / s);
           setDoorHover({
             boxId: hit.box.id,
             cursorCmInBox: cursorCm,
+            elevation: (floorY - pt.y) / s,
           });
           const check = computeDoorBrushPreview(
             hit.box,
@@ -2427,7 +2442,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             drawerPatIdx,
             liftPatIdx,
             blockedZones,
-            doorTargetWidth
+            doorTargetWidth, { wall, elevation: (floorY - pt.y) / s }
           );
           setFrontHoverStatus(check.ok ? 'valid' : 'invalid');
         } else {
@@ -3072,7 +3087,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         : '#334155';
 
     return (
-      <g key={door.id} opacity={opacity} data-door-id={door.id} data-box-id={box.id}>
+      <g key={door.id + ":" + door.startCm + ":" + by} opacity={opacity} data-door-id={door.id} data-box-id={box.id}>
         {door.kind === 'fridge' ? (
           (() => {
             const fm = box.fridgeModel || (door.widthCm >= 110 ? 'twin' : door.widthCm <= 66 ? 'single-door' : door.widthCm <= 78 ? 'single' : 'side-by-side');
@@ -3719,7 +3734,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
           <>
             {/* دیوار پس‌زمینه و خط کف */}
             <rect
-              x={originX}
+              data-ruler-wall="1" x={originX}
               y={floorY - wallH}
               width={wallW}
               height={wallH}
@@ -4205,7 +4220,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                     );
                   })}
 
-                  {!doorsHidden && box.doors.map((door) => renderDoorUnit(box, door, bx, by, bodyH))}
+                  {!doorsHidden && box.doors.flatMap(d => getDoorFrontPanels(box, d, wall)).map(({door, trimTop, trimBottom}) => renderDoorUnit(box, door, bx, by + trimTop * s, bodyH - (trimTop + trimBottom) * s))}
 
                   {doorsHidden &&
                     box.type !== 'fridge' &&
@@ -4500,16 +4515,17 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                     );
                   })}
 
-                  {!doorsHidden && box.handles.map((h) => {
-                    const door = box.doors.find((d) => d.id === h.doorId);
-                    if (!door) return null;
+                  {!doorsHidden && box.handles.flatMap((h) => {
+                    const source = box.doors.find((d) => d.id === h.doorId);
+                    if (!source) return [];
+                    return getDoorFrontPanels(box, source, wall).map(({door, trimTop, trimBottom}) => {
                     const apronExtraPx = getApronExtraTopCm(box, door) * s;
                     const dx = bx + (insets.left + door.startCm * scaleX) * s + 1.5;
                     const dw = Math.max(6, door.widthCm * scaleX * s - 3);
-                    const dy = by + topPad + insets.top * s + apronExtraPx + 1.5;
+                    const dy = by + trimTop * s + topPad + insets.top * s + apronExtraPx + 1.5;
                     const dh = Math.max(
                       8,
-                      bodyH - topPad - (insets.top + insets.bottom) * s - apronExtraPx - 3
+                      bodyH - (trimTop + trimBottom) * s - topPad - (insets.top + insets.bottom) * s - apronExtraPx - 3
                     );
 
                     let rowY = dy;
@@ -4536,7 +4552,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
 
                     return (
                       <g
-                        key={h.id}
+                        key={h.id + ":" + dx + ":" + dy}
                         style={{ cursor: tool === 'eraser' ? 'not-allowed' : 'pointer' }}
                         data-handle-id={h.id}
                         data-box-id={box.id}
@@ -4617,6 +4633,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                         )}
                       </g>
                     );
+                    });
                   })}
 
                   {isAct && tool === 'move' && box.type !== 'fridge' && (
@@ -4858,13 +4875,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             {/* لوازم آشپزخانه: سینک، گاز، ظرفشویی، لباسشویی، هود و فر/ماکروفر */}
             {wall.appliances.map((app: ApplianceItem) => {
               const isBuiltInUnit = app.kind === 'builtin-oven' || app.kind === 'microwave';
-              const underBox =
-                wall.boxes.find(
-                  (b) =>
-                    (b.type === 'base' || (isBuiltInUnit && b.type === 'tall')) &&
-                    app.offsetX >= b.offsetX - 5 &&
-                    app.offsetX + app.width <= b.offsetX + b.width + 5
-                ) || wall.boxes.find((b) => b.type === 'base');
+              const underBox = findParentBoxForAppliance(wall, app) ?? wall.boxes.find(b => b.type === 'base');
               const topY = underBox
                 ? floorY - (underBox.elevY + underBox.height) * s
                 : floorY - 86 * s;
@@ -4917,8 +4928,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                 app.elevY ??
                 (underBox?.type === 'tall'
                   ? app.kind === 'microwave'
-                    ? 135
-                    : 85
+                    ? 146
+                    : 82
                   : (underBox?.elevY ?? 0) + (underBox?.plinth ?? 10) + 4);
               const builtInTopY = floorY - (builtInElevCm + appHCm) * s;
               const builtInH = appHCm * s;
@@ -5353,7 +5364,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             {tool === 'handle' &&
               computedSpots.map((sp) => (
                 <circle
-                  key={sp.spotId}
+                  key={sp.spotId + ":" + sp.x + ":" + sp.y}
                   cx={sp.x}
                   cy={sp.y}
                   r={8}
@@ -5693,17 +5704,16 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             {doorPreview && (
               <g pointerEvents="none">
                 {doorPreview.result.ok ? (
-                  doorPreview.result.items.map((it, idx) => {
+                  doorPreview.result.items.flatMap((it, idx) => getDoorFrontPanels(
+                    doorPreview.box, { ...it, id: String(idx) }, wall
+                  )).filter(p => !doorPreview.result.compartment || p.compartmentKey === doorPreview.result.compartment.key).map(({door: it, trimTop, trimBottom}, idx) => {
                     const b = doorPreview.box;
-                    const bx = originX + b.offsetX * s;
-                    const bh = b.height * s;
-                    const by = floorY - b.elevY * s - bh;
-                    const bodyH = Math.max(14, bh - b.plinth * s);
-                    const topPad = b.countertopCm * s;
-                    const px = bx + it.startCm * s + 1.5;
-                    const pwPx = Math.max(6, it.widthCm * s - 3);
-                    const py = by + topPad + 1.5;
-                    const phPx = Math.max(8, bodyH - topPad - 3);
+                    const frame = getEffectiveBoxInsets(b);
+                    const scale = Math.max(0.2, (b.width - frame.left - frame.right) / Math.max(1, b.width));
+                    const px = originX + (b.offsetX + frame.left + it.startCm * scale) * s + 1.5;
+                    const pwPx = Math.max(1, it.widthCm * scale * s - 3);
+                    const py = floorY - (b.elevY + b.height - b.countertopCm - frame.top - trimTop) * s + 1.5;
+                    const phPx = Math.max(1, (b.height - b.plinth - b.countertopCm - frame.top - frame.bottom - trimTop - trimBottom) * s - 3);
                     const pts =
                       it.drawerRatios.length > 0 ? [0, ...it.drawerRatios, 1] : [0, 1];
 

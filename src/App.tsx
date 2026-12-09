@@ -1,4 +1,5 @@
-import {measureDistance,rulerEditable,applyRulerDistance,type MeasurePoint} from './cad/ruler';
+import { fillCabinetGap } from './cad/fillCabinetGap';
+import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,type MeasurePoint,type RulerAxis} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
 import { auditKitchen } from './cad/kitchenAudit';
 import { repairKitchenIssues } from './cad/kitchenRepair';
@@ -65,6 +66,7 @@ import {
   placeApplianceWithCabinetRules,
   placeFridgeOnWall,
   removeUnitDividerWithSync,
+  refitCrossingHingedDoors,
   resizeDrawerUnitWidthCm,
   isCabinetCrown,
   setCabinetCrownHeight,
@@ -265,6 +267,7 @@ function normalizeProject(raw: ProjectState): ProjectState {
       }
     }
 
+    normalizedWall.boxes.forEach(refitCrossingHingedDoors);
     keepStackedHoodsIntegrated(normalizedWall);
     return normalizedWall;
   });
@@ -319,7 +322,7 @@ export default function App() {
     const list = loadProjectsList();
     const savedId = getActiveProjectId();
     const found = list.find((p) => p.id === savedId) || list[0];
-    return found.id;
+    return found?.id ?? '';
   });
 
   const [initialProject] = useState<ProjectState>(() => {
@@ -339,7 +342,8 @@ export default function App() {
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
   const [measurePoints,setMeasurePoints]=useState<MeasurePoint[]>([]);
-  const captureMeasure=useCallback((p:MeasurePoint)=>setMeasurePoints(prev=>prev.length>=2?[p]:[...prev,p]),[]);
+  const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
+
   const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; address: string; sourceId: string} | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -352,6 +356,15 @@ export default function App() {
   } | null>(null);
 
   const { project, setProject, history, historyIdx, commitState, resetHistory, travelHistory, getProject } = useProjectHistory(initialProject);
+  const captureMeasure=useCallback((p:MeasurePoint)=>{
+    if(!p.edge){setRulerAxis(axis=>axis==='horizontal'?'vertical':'horizontal');setMeasurePoints([]);return;}
+    const wall=getProject().walls.find(w=>w.id===p.wallId);
+    setMeasurePoints(prev=>{
+      const first=prev[0];
+      if(!wall || !first || prev.length===2 || first.wallId!==p.wallId || first.plan!==p.plan)return [p];
+      return [first,alignRulerPoint(wall,first,p,rulerAxis)];
+    });
+  },[getProject,rulerAxis]);
   const auditIssues = useMemo(() => auditKitchen(project), [project]);
   const [storageFailure, setStorageFailure] = useState(getStorageFailure);
   useEffect(() => {
@@ -419,7 +432,8 @@ export default function App() {
   const [frontCutOrient, setFrontCutOrient] = useState<Orientation>('vertical');
   const frontCutDraftRef = useRef<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
   const [frontCutPending,setFrontCutPending] = useState(false);
-  const cancelFrontCut = useCallback(()=>{frontCutDraftRef.current=null;setFrontCutPending(false);},[]);
+  const [stagedFrontCut,setStagedFrontCut]=useState<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
+  const cancelFrontCut = useCallback(()=>{frontCutDraftRef.current=null;setFrontCutPending(false);setStagedFrontCut(null);},[]);
   const [doorTargetWidth, setDoorTargetWidth] = useState<number>(60);
   const [doorVertCount, setDoorVertCount] = useState<number>(1);
   const [drawerPatIdx, setDrawerPatIdx] = useState<number>(1);
@@ -558,6 +572,7 @@ export default function App() {
   }, [project, activeProjectId, viewMode, tool]);
 
   useEffect(() => {
+    if(!activeProjectId)return;
     const recName = activeProjectRecord?.name || 'آشپزخانه من';
     setProjects(upsertProjectRecord(projects, activeProjectId, recName, project, viewMode));
     persistActiveProjectId(activeProjectId);
@@ -663,6 +678,21 @@ export default function App() {
     [cancelFrontCut]
   );
 
+  const fillGap = (wallId: string,x: number,y: number) => {
+    const next=cloneProject(getProject());
+    const wall=next.walls.find(w=>w.id===wallId);
+    if(!wall)return;
+    const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
+    const result=fillCabinetGap(wall,x,y,zones);
+    if(!result){showToast('این فاصله با یونیت مجاور یا عرض مجاز در قابل پرکردن نیست');return;}
+    next.activeWallId=wallId;
+    next.activeBoxId=result.boxId;
+    next.selectedDoorId=null;
+    next.selectedApplianceId=null;
+    commitState(next,true);
+    showToast(`فاصلهٔ ${result.width} سانتی‌متری پر شد`);
+  };
+
   const cutFront = (wallId: string, boxId: string, x: number, y: number) => {
     const next = cloneProject(getProject());
     const wall = next.walls.find(item => item.id === wallId);
@@ -673,13 +703,14 @@ export default function App() {
     if (!cut) return showToast('روی بخش قابل تقسیم نما کلیک کنید');
     frontCutDraftRef.current={wallId,boxId,cut};
     setFrontCutPending(true);
+    setStagedFrontCut({wallId,boxId,cut});
     showToast('محل برش را تنظیم کنید سپس تأیید کنید');
   };
   const updateFrontCutPreview = useCallback((wallId:string,boxId:string,cut:FrontCut) => {
     const draft=frontCutDraftRef.current;
     if (!draft) return true;
-    if (draft.wallId!==wallId || draft.boxId!==boxId || draft.cut.doorId!==cut.doorId || draft.cut.row!==cut.row) return false;
-    draft.cut=cut;
+    if (draft.wallId!==wallId || draft.boxId!==boxId || draft.cut.doorId!==cut.doorId || draft.cut.row!==cut.row || draft.cut.logicalStart!==cut.logicalStart || draft.cut.logicalEnd!==cut.logicalEnd) return false;
+    if(draft.cut.at!==cut.at || draft.cut.orientation!==cut.orientation){draft.cut=cut;setStagedFrontCut({...draft});}
     return true;
   },[]);
   const confirmFrontCut = () => {
@@ -974,7 +1005,8 @@ export default function App() {
     wallId: string,
     boxId: string,
     desiredOffsetX: number,
-    kindOverride?: ApplianceKind
+    kindOverride?: ApplianceKind,
+    desiredElevY?: number
   ) => {
     const next = cloneProject(project);
     const w = next.walls.find((x) => x.id === wallId);
@@ -991,6 +1023,7 @@ export default function App() {
       next.cornerOwners,
       hoodKind,
       {
+        desiredElevY,
         sinkModel: kind === 'sink' ? sinkModel : undefined,
         customWidth: kind === 'gas' ? gasWidth : undefined,
       }
@@ -2867,7 +2900,8 @@ export default function App() {
   const hintText = useMemo(() => {
     const map: Record<ToolId, string> = {
       select: 'برای انتخاب روی قطعه کلیک کنید',
-      measure: 'خط‌کش: دو نقطه را مشخص کنید؛ عدد را برای تغییر اندازه انتخاب کنید',
+      'fill-gap': 'فیل: روی فاصلهٔ خالی در نمای روبه‌رو یا سه‌بعدی کلیک کنید',
+      measure: 'خط‌کش: دو لبه را انتخاب کنید. کلیک روی فضای خالی جهت را عوض می‌کند',
       move: 'قطعه یا دستگیرهٔ تغییر اندازه را بکشید. Shift هنگام کشیدن دیوار، کل مجموعهٔ متصل را حرکت می‌دهد.',
       wall: 'رسم دیوار: کلیک و ادامه دهید (راست‌کلیک = لغو و بازگشت به انتخاب)',
       'cab-draw': 'کشیدن کابینت: نوع باکس را انتخاب کرده و روی دیوار بکشید (راست‌کلیک = انتخاب)',
@@ -3190,7 +3224,7 @@ export default function App() {
         }}
         onExportProjectRecord={(rec) => {
           const dataStr =
-            'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(rec.state, null, 2));
+            'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(rec, null, 2));
           const a = document.createElement('a');
           a.setAttribute('href', dataStr);
           a.setAttribute('download', `${rec.name || 'kichiyar_project'}.json`);
@@ -3200,12 +3234,20 @@ export default function App() {
         }}
         onImportProjectFile={(jsonText) => {
           try {
-            const parsed = JSON.parse(jsonText) as ProjectState;
+            const imported = JSON.parse(jsonText) as SavedProjectRecord & ProjectState;
+            const parsed = imported?.state ?? imported;
             if (!parsed || !Array.isArray(parsed.walls)) {
               showToast('فرمت فایل JSON معتبر نیست');
               return;
             }
             const rec = createProjectRecord(`پروژه واردشده #${projects.length + 1}`, '2d');
+            if (imported.state) {
+              if (typeof imported.name === 'string') rec.name = imported.name;
+              if (typeof imported.customer === 'string') rec.customer = imported.customer;
+              if (typeof imported.address === 'string') rec.address = imported.address;
+              if (typeof imported.projectGroupId === 'string') rec.projectGroupId = imported.projectGroupId;
+              if (Number.isInteger(imported.revision) && imported.revision! > 0) rec.revision = imported.revision;
+            }
             rec.state = normalizeProject(parsed);
             rec.wallCount = rec.state.walls.length;
             rec.boxCount = rec.state.walls.reduce((s, w) => s + w.boxes.length, 0);
@@ -3532,7 +3574,7 @@ export default function App() {
               onBulkDelete={handleBulkDelete}
               onBulkSetDoorKind={handleBulkSetDoorKind}
               onBulkEqualizeDoors={handleBulkEqualizeDoors}
-              onMergeDoors={()=>{const ids=project.multiSelection?.doorIds||[];if(ids.length!==2){showToast('دو در مجاور را انتخاب کنید');return;}const next=cloneProject(getProject());for(const wall of next.walls)for(const b of wall.boxes){const ds=b.doors.filter(d=>ids.includes(d.id)).sort((a,b)=>a.startCm-b.startCm);if(ds.length!==2)continue;const [a,c]=ds;if(a.kind!=='door'||c.kind!=='door'||a.drawerRatios.length||c.drawerRatios.length||Math.abs(a.startCm+a.widthCm-c.startCm)>.5){showToast('فقط دو در ساده و متصل قابل ادغام هستند');return;}a.widthCm=c.startCm+c.widthCm-a.startCm;b.doors=b.doors.filter(d=>d.id!==c.id);b.handles=b.handles.filter(h=>h.doorId!==c.id);next.multiSelection=undefined;next.selectedDoorId=a.id;next.activeBoxId=b.id;next.activeWallId=wall.id;commitState(next,true);return;}showToast('درها باید در یک باکس باشند');}}
+              onMergeDoors={()=>{const ids=project.multiSelection?.doorIds||[];if(ids.length!==2){showToast('دو در مجاور را انتخاب کنید');return;}const next=cloneProject(getProject());for(const wall of next.walls)for(const b of wall.boxes){const ds=b.doors.filter(d=>ids.includes(d.id)).sort((a,b)=>a.startCm-b.startCm);if(ds.length!==2)continue;const [a,c]=ds;if(a.kind!=='door'||c.kind!=='door'||a.drawerRatios.length||c.drawerRatios.length||Math.abs(a.startCm+a.widthCm-c.startCm)>.5){showToast('فقط دو در ساده و متصل قابل ادغام هستند');return;}const width=c.startCm+c.widthCm-a.startCm;if(width>60.01||a.drawerBand||c.drawerBand||[a,c].some(d=>d.hardwareKind&&d.hardwareKind!=='hinged'&&d.hardwareKind!=='push-to-open')||b.unitDividers.some(seam=>seam>a.startCm+.1&&seam<a.startCm+width-.1)){showToast('ادغام فقط در یک یونیت و تا عرض ۶۰ سانتی‌متر ممکن است');return;}a.widthCm=+width.toFixed(2);b.doors=b.doors.filter(d=>d.id!==c.id);b.handles=b.handles.filter(h=>h.doorId!==c.id);next.multiSelection=undefined;next.selectedDoorId=a.id;next.activeBoxId=b.id;next.activeWallId=wall.id;commitState(next,true);return;}showToast('درها باید در یک باکس باشند');}}
               onClearMultiSelection={() => handleSetMultiSelection(undefined)}
               onDeleteCurrentSelection={handleDeleteCurrentSelection}
               onCopySelection={handleCopySelection}
@@ -3556,8 +3598,8 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
-              onMeasurePoint={captureMeasure} measurePoints={tool==='measure'?measurePoints:[]}
-              onFrontCutPreview={updateFrontCutPreview}
+              onMeasurePoint={captureMeasure} rulerAxis={rulerAxis} measurePoints={tool==='measure'?measurePoints:[]}
+              onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
               onPlaceDining={placeDining} onMoveDining={moveDining}
@@ -3815,7 +3857,7 @@ export default function App() {
             <>
               <div style={{ height: `${topHeightPct}%` }} className="min-h-[110px] shrink-0">
                 <PlanCanvas
-                  onMeasurePoint={captureMeasure} measurePoints={tool==='measure'?measurePoints:[]}
+                  onMeasurePoint={captureMeasure} rulerAxis={rulerAxis} measurePoints={tool==='measure'?measurePoints:[]}
                   arCalibration={project.arCalibration}
                   onSetARReference={reference=>commitState(prev=>({...prev,arCalibration:reference}),true)}
                   onDiningSeatsChange={setDiningSeats}
@@ -4026,8 +4068,8 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
-              onMeasurePoint={captureMeasure} measurePoints={tool==='measure'?measurePoints:[]}
-              onFrontCutPreview={updateFrontCutPreview}
+              onMeasurePoint={captureMeasure} rulerAxis={rulerAxis} measurePoints={tool==='measure'?measurePoints:[]}
+              onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
                 onConfirmOpeningMove={openingId => activeWall && handleMoveOpening(activeWall.id, openingId, -1, true)}
                 onResizeCabinet={(boxId, side, dx, dy, commit) => activeWall && resizeCabinetFromHandle(activeWall.id, boxId, side, dx, dy, commit)}
                 onMoveShelf={(boxId, shelfId, dx, dy, commit) => activeWall && moveShelfPrecisely(activeWall.id, boxId, shelfId, dx, dy, commit)}
@@ -4250,8 +4292,8 @@ export default function App() {
                 onSetMultiSelection={handleSetMultiSelection}
                 onBulkDelete={handleBulkDelete}
                 onMutateWall={mutateActiveWall}
-                onPlaceAppliance={(boxId, desiredOffsetX, kindOverride) => {
-                  if (activeWall) handlePlaceAppliance(activeWall.id, boxId, desiredOffsetX, kindOverride);
+                onPlaceAppliance={(boxId, desiredOffsetX, kindOverride, desiredElevY) => {
+                  if (activeWall) handlePlaceAppliance(activeWall.id, boxId, desiredOffsetX, kindOverride, desiredElevY);
                 }}
                 onPlaceFridge={(desiredOffsetX) => {
                   if (activeWall) handlePlaceFridge(activeWall.id, desiredOffsetX);
@@ -4337,7 +4379,7 @@ export default function App() {
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
-      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg"><span className="text-sm font-bold">{measurePoints.length===0?'نقطه اول':measurePoints.length===1?'نقطه دوم':`${measureDistance(measurePoints[0],measurePoints[1]).toFixed(1)} cm`}</span>{measurePoints.length===2&&rulerEditable(measurePoints[0],measurePoints[1])&&<button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{const base=getProject(),[a,b]=measurePoints;setMeasurement({label:'فاصله',initial:measureDistance(a,b),min:0,max:10000,base,resolve:v=>applyRulerDistance(base,a,b,v),onApplied:()=>setMeasurePoints([])});}}>تغییر</button>}<button type="button" className="border rounded px-2 py-1" onClick={()=>setMeasurePoints([])}>پاک کردن</button></div>}
+      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg"><span className="text-sm font-bold">{measurePoints.length===0?(rulerAxis==='horizontal'?'افقی · لبهٔ اول':'عمودی · لبهٔ اول'):measurePoints.length===1?'نقطه دوم':`${measureDistance(measurePoints[0],measurePoints[1]).toFixed(1)} cm`}</span>{measurePoints.length===2&&rulerEditable(measurePoints[0],measurePoints[1])&&<button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{const base=getProject(),[a,b]=measurePoints;setMeasurement({label:'فاصله',initial:measureDistance(a,b),min:0,max:10000,base,resolve:v=>applyRulerDistance(base,a,b,v),onApplied:()=>setMeasurePoints([])});}}>تغییر</button>}<button type="button" className="border rounded px-2 py-1" onClick={()=>setMeasurePoints([])}>پاک کردن</button></div>}
       {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}

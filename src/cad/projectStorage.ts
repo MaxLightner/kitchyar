@@ -189,7 +189,8 @@ export function createRevisionRecord(source: SavedProjectRecord, list: SavedProj
   record.address = source.address;
   record.projectGroupId = group;
   record.revision = revision;
-  record.state.walls = source.state.walls.map(w => ({ ...JSON.parse(JSON.stringify(w)), boxes: [], appliances: [], openings: [] }));
+  record.state.walls = source.state.walls.map(w => ({ ...JSON.parse(JSON.stringify(w)), boxes: [], appliances: [], openings: JSON.parse(JSON.stringify(w.openings ?? [])) }));
+  record.state.columns = JSON.parse(JSON.stringify(source.state.columns ?? []));
   record.state.arCalibration = source.state.arCalibration ? JSON.parse(JSON.stringify(source.state.arCalibration)) : undefined;
   record.state.activeWallId = record.state.walls[0]?.id || null;
   record.wallCount = record.state.walls.length;

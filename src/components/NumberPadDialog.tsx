@@ -7,7 +7,7 @@ export function NumberPadDialog({ label, initial, min, max, allowRow = false, ot
   onApply: (value: number, row: boolean, secondary?: number) => void; onClose: () => void;
 }) {
   const id = useId();
-  const [firstValue, setFirstValue] = useState(String(Math.round(initial * 10) / 10));
+  const [firstValue, setFirstValue] = useState(String(+initial.toFixed(2)));
   const [secondValue, setSecondValue] = useState(String(Math.round((other?.initial ?? 0) * 10) / 10));
   const [second, setSecond] = useState(false);
   const value = second ? secondValue : firstValue;
