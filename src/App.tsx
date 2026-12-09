@@ -2927,7 +2927,7 @@ export default function App() {
   }, [tool, sinkModel, gasWidth, applianceKind, openingKind, doorTargetWidth, frameWidthCm, doorStyleBrush, hardwareBrush, shelfOrient, furnitureKind, frontCutOrient]);
 
   const handleExportProject = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(activeProjectRecord ? {...activeProjectRecord,state:project} : project, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute("href", dataStr);
     downloadAnchor.setAttribute("download", "cabinet_design_project.json");
@@ -2939,7 +2939,8 @@ export default function App() {
 
   const handleImportProject = (jsonText: string) => {
     try {
-      const parsed = JSON.parse(jsonText) as ProjectState;
+      const imported = JSON.parse(jsonText) as (SavedProjectRecord & ProjectState) | null;
+      const parsed = imported?.state ?? imported;
       if (parsed && Array.isArray(parsed.walls)) {
         const normalized = normalizeProject(parsed);
         dragBaseRef.current = null;
