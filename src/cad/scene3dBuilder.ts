@@ -23,6 +23,8 @@ import {
   doesFridgeTouchCabinet,
   getBoxCarpentryElements,
   getBoxFrameInsets,
+  getDoorFrontPanels,
+  findParentBoxForAppliance,
   effectiveHoodKind,
   getUnitsInBox,
   isDividerNearBlockedCorner,
@@ -2236,18 +2238,18 @@ function buildBox3D(ctx: {
 
   if (!doorsHidden) {
     const frontZ = normalSign * (carcD - 0.002);
-    const fronts = box.doors.filter(door => door.kind !== 'open' && door.kind !== 'rail');
-    const edges = new Set(fronts.flatMap(door => [door.startCm, door.startCm + door.widthCm]));
-    for (const edge of edges) {
-      const x = bx + (rawIn.left + edge * scaleX) * CM;
-      joints.push([0.0045, innerH, x, innerBottomY + innerH / 2, frontZ]);
-    }
-    for (const door of fronts) {
-      const x = bx + (rawIn.left + (door.startCm + door.widthCm / 2) * scaleX) * CM;
+    for (const front of box.doors.flatMap(d => getDoorFrontPanels(box, d, wall))) {
+      const door = front.door;
+      if (door.kind === 'open' || door.kind === 'rail') continue;
+      const bottom = innerBottomY + front.trimBottom * CM;
+      const height = innerH - (front.trimTop + front.trimBottom) * CM;
+      const left = bx + (rawIn.left + door.startCm * scaleX) * CM;
+      const width = door.widthCm * scaleX * CM;
+      for (const x of [left, left + width]) joints.push([0.0045, height, x, bottom + height / 2, frontZ]);
       const ratios = door.drawerBand
         ? [door.drawerBand.position === 'top' ? door.drawerBand.ratio : 1 - door.drawerBand.ratio]
         : door.drawerRatios;
-      for (const ratio of [0, ...ratios, 1]) joints.push([door.widthCm * scaleX * CM, 0.003, x, innerBottomY + (1 - ratio) * innerH, frontZ]);
+      for (const ratio of [0, ...ratios, 1]) joints.push([width, 0.003, left + width / 2, bottom + (1 - ratio) * height, frontZ]);
     }
   }
   addJointLines(grp, joints, mats.matDoorRevealDark);
@@ -2309,19 +2311,20 @@ function buildBox3D(ctx: {
     }
   } else {
     // 9. Doors + Handles (hidden when doorsHidden === true!)
-    for (const door of box.doors) {
+    for (const front of box.doors.flatMap(d => getDoorFrontPanels(box, d, wall))) {
       buildDoor3D({
         wall,
         box,
-        door,
+        door: front.door,
+        animationId: front.trimTop || front.trimBottom ? front.door.id + ":section:" + front.door.startCm + ":" + front.trimBottom : front.door.id,
         blockedZones,
         boxFinish,
         bx,
         bw,
         rawIn,
         scaleX,
-        innerBottomY,
-        innerH,
+        innerBottomY: innerBottomY + front.trimBottom * CM,
+        innerH: innerH - (front.trimTop + front.trimBottom) * CM,
         frontFaceZ,
         carcD,
         normalSign,
@@ -2482,6 +2485,7 @@ function buildDoor3D(ctx: {
   wall: Wall;
   box: CabinetBox;
   door: DoorUnit;
+  animationId: string;
   blockedZones: BlockedZone[];
   boxFinish: CabinetFinishId;
   bx: number;
@@ -2515,6 +2519,7 @@ function buildDoor3D(ctx: {
     wall,
     box,
     door,
+    animationId,
     blockedZones,
     boxFinish,
     bx,
@@ -2533,15 +2538,6 @@ function buildDoor3D(ctx: {
     matPack,
     mats,
   } = ctx;
-
-  // Exposed appliances (washing, builtin-oven, microwave) always show their appliance front
-  if ((box.type === 'base' || box.type === 'tall') && wall.appliances.some((appliance) => {
-    if (appliance.kind !== 'washing' && appliance.kind !== 'builtin-oven' && appliance.kind !== 'microwave') return false;
-    const doorStart = box.offsetX + door.startCm;
-    const doorEnd = doorStart + door.widthCm;
-    const overlap = Math.max(0, Math.min(doorEnd, appliance.offsetX + appliance.width) - Math.max(doorStart, appliance.offsetX));
-    return overlap > door.widthCm * 0.5;
-  })) return;
 
   // Compute apron sink extra top inset if door sits right beneath ceramic apron sink
   let apronExtraM = 0;
@@ -2575,10 +2571,10 @@ function buildDoor3D(ctx: {
     }
   }
   const effectiveStartCm = door.startCm + cornerLeftTrimCm;
-  const effectiveWidthCm = Math.max(22, door.widthCm - cornerLeftTrimCm - cornerRightTrimCm);
+  const effectiveWidthCm = Math.max(0, door.widthCm - cornerLeftTrimCm - cornerRightTrimCm);
 
-  const dw = Math.max(0.05, effectiveWidthCm * scaleX * CM - 0.006);
-  const dh = Math.max(0.08, innerH - apronExtraM - 0.006);
+  const dw = Math.max(0.001, effectiveWidthCm * scaleX * CM - 0.006);
+  const dh = Math.max(0.001, innerH - apronExtraM - 0.006);
   const dxLeft = bx + (rawIn.left + effectiveStartCm * scaleX) * CM + 0.003;
   const dyBot = innerBottomY + 0.003;
   const doorThick = CABINET_BOARD_CM * CM;
@@ -2606,6 +2602,7 @@ function buildDoor3D(ctx: {
 
   const doorHit: Scene3DHitData = {
     kind: 'door',
+    animationId,
     wallId: wall.id,
     boxId: box.id,
     doorId: door.id,
@@ -2729,7 +2726,7 @@ function buildDoor3D(ctx: {
 
     upper.traverse(child => {
       if (child instanceof THREE.Mesh || child.userData.kind === 'handle')
-        child.userData = { ...child.userData, animationId: door.id };
+        child.userData = { ...child.userData, animationId };
     });
 
     if (canDoorOpenIn3D(box, door)) {
@@ -2744,7 +2741,7 @@ function buildDoor3D(ctx: {
         return { mesh, fixed, moving };
       });
       const anim: AnimatedDoorHandle = {
-        doorId: door.id, group: upper, lowerLeaf: lower, liftArms, kind: 'bifold',
+        doorId: animationId, group: upper, lowerLeaf: lower, liftArms, kind: 'bifold',
         normalSign, baseX, baseY, baseZ: frontFaceZ, baseRotX: 0, baseRotY: 0, maxAngle: Math.PI / 3,
       };
       applyAnimatedDoorProgress(anim, doorOpenProgress);
@@ -2757,7 +2754,7 @@ function buildDoor3D(ctx: {
   if (door.kind === 'drawer' || (door.kind === 'lift' && door.drawerRatios.length > 0)) {
     const pts = [0, ...door.drawerRatios, 1];
     for (let r = 0; r < pts.length - 1; r++) {
-      const partId = `${door.id}:row:${r}`;
+      const partId = `${animationId}:row:${r}`;
       // pts are top-down (0 top .. 1 bottom in 2D SVG)
       const rTop = 1 - pts[r];
       const rBot = 1 - pts[r + 1];
@@ -2899,7 +2896,7 @@ function buildDoor3D(ctx: {
     makePanelMesh(dw, dh, 0, -dh / 2, pivot);
     if (canOpen) {
       const animHandle: AnimatedDoorHandle = {
-        doorId: door.id,
+        doorId: animationId,
         group: pivot,
         kind: 'lift',
         normalSign,
@@ -2937,6 +2934,7 @@ function buildDoor3D(ctx: {
         wallId: wall.id,
         boxId: box.id,
         doorId: door.id,
+        animationId,
         handleId: h.id,
       } as Scene3DHitData;
       pivot.add(hMesh);
@@ -2960,7 +2958,7 @@ function buildDoor3D(ctx: {
     if (basketDepth >= 0.18) addPantryBaskets(pivot, dw, dh, basketDepth, normalSign, mats.matSteel);
     if (canOpen) {
       const animHandle: AnimatedDoorHandle = {
-        doorId: door.id,
+        doorId: animationId,
         group: pivot,
         kind: 'drawer',
         normalSign,
@@ -2998,6 +2996,7 @@ function buildDoor3D(ctx: {
         wallId: wall.id,
         boxId: box.id,
         doorId: door.id,
+        animationId,
         handleId: h.id,
       } as Scene3DHitData;
       pivot.add(hMesh);
@@ -3056,7 +3055,7 @@ function buildDoor3D(ctx: {
       }
     });
     bandGrp.add(pullMesh);
-    const bandPartId = `${door.id}:band`;
+    const bandPartId = `${animationId}:band`;
     bandGrp.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) child.userData = { ...child.userData, animationId: bandPartId };
     });
@@ -3089,7 +3088,7 @@ function buildDoor3D(ctx: {
     const swingKind = hingeSide === 'left' ? 'hinge-left' : 'hinge-right';
     const isCornerSwing = isDoorAdjacentToInsideCorner(box, door, blockedZones);
     const pivotHandle: AnimatedDoorHandle = {
-      doorId: door.id,
+      doorId: animationId,
       group: pivot,
       kind: swingKind,
       normalSign,
@@ -3127,6 +3126,7 @@ function buildDoor3D(ctx: {
       wallId: wall.id,
       boxId: box.id,
       doorId: door.id,
+      animationId,
       handleId: h.id,
     } as Scene3DHitData;
     pivot.add(hMesh);
@@ -3283,14 +3283,7 @@ function buildAppliance3D(
     if (fin === 'black') return mats.matDarkChrome;
     return fallback;
   };
-  const underBox =
-    wall.boxes.find(
-      (b) =>
-        b.id === app.boxId ||
-        ((b.type === 'base' || (b.type === 'tall' && (app.kind === 'builtin-oven' || app.kind === 'microwave'))) &&
-          app.offsetX >= b.offsetX - 5 &&
-          app.offsetX + app.width <= b.offsetX + b.width + 5)
-    ) || wall.boxes.find((b) => b.type === 'base');
+  const underBox = findParentBoxForAppliance(wall, app) ?? wall.boxes.find(b => b.type === 'base');
 
   const topElevCm = underBox ? underBox.elevY + underBox.height : 86;
   const plinthCm = underBox?.plinth ?? 10;
