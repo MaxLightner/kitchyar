@@ -72,6 +72,7 @@ export type ToolId =
   | 'select'
   | 'move'
   | 'measure'
+  | 'fill-gap'
   | 'wall'
   | 'cab-draw'
   | 'fridge'
@@ -122,6 +123,8 @@ export interface DoorUnit {
   drawerBand?: { position: 'top' | 'bottom'; ratio: number };
   /** Auto two hinged leaves in tall/closet cabinets, not a drawer band. */
   tallDoorSplit?: boolean;
+  /** Front design of each compartment bounded by built-in appliances. */
+  compartmentFronts?: Record<string, Pick<DoorUnit, 'kind' | 'drawerRatios' | 'drawerBand'>>;
 }
 
 export interface ShelfItem {
@@ -184,6 +187,7 @@ export interface CabinetBox {
   linkedToBoxId?: string;
   tierGroupId?: string;
   tierOriginalDepth?: number;
+  tierBeforeStyle?: {height:number;elevY:number};
   doors: DoorUnit[];
   unitDividers: number[];
   shelves: ShelfItem[];

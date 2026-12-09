@@ -1,4 +1,4 @@
-import {rulerPoint,type MeasurePoint} from '../cad/ruler';
+import {rulerPoint,type MeasurePoint,type RulerAxis} from '../cad/ruler';
 import { UnifiedARSession, initialARState } from '../ar/unifiedARSession';
 import { ARControls } from './ARControls';
 import { nextDiningSeats } from '../cad/diningLayout';
@@ -148,6 +148,7 @@ interface Scene3DCanvasProps {
   tool: ToolId;
   onMeasurePoint?: (p:MeasurePoint)=>void;
   measurePoints?: MeasurePoint[];
+  rulerAxis?: RulerAxis;
   selectionMode: SelectionMode;
   drawBoxKind: BoxKind;
   onSelectDrawBoxKind?: (kind: BoxKind) => void;
@@ -210,6 +211,8 @@ interface Scene3DCanvasProps {
   onToggleLightBoxes: (boxIds: string[]) => void;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
+  stagedFrontCut?: {wallId:string;boxId:string;cut:FrontCut}|null;
+  onFillGap?: (wallId:string,x:number,y:number)=>void;
   onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
   diningSeats: DiningSeats;
   diningShape: 'round' | 'rect';
@@ -397,6 +400,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const surfaceCursorRef = useRef(new SurfaceCursor());
   const commitPlacementRef = useRef<() => void>(()=>{});
+  const finishWallsRef = useRef<() => void>(() => {});
+  const [hasWallDraft,setHasWallDraft]=useState(false);
   const cancelPlacementRef = useRef<() => void>(() => {});
   const [hasPlacementCursor, setHasPlacementCursor] = useState(false);
   const [doorsOpen, setDoorsOpen] = useState(false);
@@ -616,7 +621,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     const arWallDraft: Wall[] = [];
     const arWallLines = new THREE.Group();
     floorWallGroup.add(arWallLines);
-    const clearArWallDraft = () => { arWallDraft.length=0; while(arWallLines.children.length){const line=arWallLines.children[0] as THREE.Line; arWallLines.remove(line); line.geometry.dispose(); (line.material as THREE.Material).dispose();} };
+    const clearArWallDraft = () => { arWallDraft.length=0; setHasWallDraft(false); while(arWallLines.children.length){const line=arWallLines.children[0] as THREE.Line; arWallLines.remove(line); line.geometry.dispose(); (line.material as THREE.Material).dispose();} };
     const wallPreviewGroup = new THREE.Group();
     wallPreviewGroup.visible = false;
     floorWallGroup.add(wallPreviewGroup);
@@ -1209,7 +1214,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const zones = getCornerBlockedZonesForWall(wall, cur.project.walls, cur.project.cornerOwners);
         const cut = box && findFrontCut(wall, box, cur.frontCutOrient, scratchRel.dot(tr.tangent) / CM, hitYCm, zones);
         targetStatus = cut ? 'valid' : 'neutral';
-        if (box && cut && cur.onFrontCutPreview?.(wall.id,box.id,cut)!==false) {
+        if (box && cut && cur.onFrontCutPreview?.(wall.id,box.id,cut)!==false && !cur.stagedFrontCut) {
           const vertical = cut.orientation === 'vertical';
           addGhostBox(vertical ? cut.at - 0.25 : cut.x1, vertical ? cut.y1 : cut.at - 0.25, box.depth + 2,
             vertical ? 0.5 : cut.x2 - cut.x1, vertical ? cut.y2 - cut.y1 : 0.5, 0.5,
@@ -2177,7 +2182,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       hobTap.reset();
       doorTap.reset();
 
-      if(cur.tool==='measure'){const {topData:data,topPoint}=raycastWithHandleSpots(actionX,actionY);let p=topPoint;if(!p){raycaster.setFromCamera(setNdc(actionX,actionY),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3());}if(p){const wall=cur.project.walls.find(w=>w.id===data?.wallId);cur.onMeasurePoint?.(rulerPoint(wall,{x:p.x/CM,y:p.y/CM,z:p.z/CM,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId}));}return;}
+      if(cur.tool==='measure'){const {topData:data,topPoint}=raycastWithHandleSpots(actionX,actionY);let p=topPoint;if(!p){raycaster.setFromCamera(setNdc(actionX,actionY),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3());}if(p){const wall=cur.project.walls.find(w=>w.id===data?.wallId);cur.onMeasurePoint?.(rulerPoint(wall,{x:p.x/CM,y:p.y/CM,z:p.z/CM,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId,wallSurface:data?.kind==='wall'},cur.rulerAxis ?? 'horizontal'));}else cur.onMeasurePoint?.({x:0,y:0,z:0});return;}
       if (cur.tool === 'dining') {
         const point = raycastFloorPointCm(actionX, actionY, false);
         if (point) cur.onPlaceDining(point.xCm, point.yCm);
@@ -2212,6 +2217,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           const dx=pt.xCm-start.xCm, dy=pt.yCm-start.yCm;
           newWall.flipSide=(-dy*(pos.x/CM-start.xCm)+dx*(pos.z/CM-start.yCm))>=0?1:-1;
           arWallDraft.push(newWall);
+          setHasWallDraft(true);
           arWallLines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(start.xCm*CM,.004,start.yCm*CM),new THREE.Vector3(pt.xCm*CM,.004,pt.yCm*CM)]),new THREE.LineBasicMaterial({color:0x10b981})));
         } else cur.onAddWall?.(newWall);
         pendingWallStart3DRef.current = pt;
@@ -2234,6 +2240,13 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
 
       const { topData: data, topPoint } = raycastWithHandleSpots(actionX, actionY);
+      if (cur.tool === 'fill-gap') {
+        const transform=data?.wallId ? builtRef.current?.wallTransforms.get(data.wallId) : undefined;
+        if(data?.wallId && transform && topPoint) {
+          cur.onFillGap?.(data.wallId,scratchRel.copy(topPoint).sub(transform.origin).dot(transform.tangent)/CM,topPoint.y/CM);
+        }
+        return;
+      }
       if (cur.tool === 'front-cut') {
         const transform = data && builtRef.current.wallTransforms.get(data.wallId);
         if (data?.boxId && topPoint && transform) {
@@ -2797,8 +2810,14 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
     };
 
+    finishWallsRef.current = () => {
+      if (!arWallDraft.length) return;
+      const walls=arWallDraft.slice();
+      cancelPlacementRef.current();
+      propsRef.current.onFinalizeArWalls?.(walls);
+    };
     cancelPlacementRef.current = () => {
-      if (propsRef.current.tool === 'wall' && arWallDraft.length) {const walls=arWallDraft.slice();clearArWallDraft();propsRef.current.onFinalizeArWalls?.(walls);}
+      clearArWallDraft();
       pendingCabDraw3DRef.current = null;
       pendingWallStart3DRef.current = null;
       surfaceCursorRef.current.clear();
@@ -2980,7 +2999,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       rightDownClientRef.current = null;
 
       if (pendingWallStart3DRef.current) {
-        if(arWallDraft.length){const walls=arWallDraft.slice();clearArWallDraft();propsRef.current.onFinalizeArWalls?.(walls);}
+        clearArWallDraft();
         pendingWallStart3DRef.current = null;
         clearWallFloorPreview();
         requestRender();
@@ -3163,6 +3182,28 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     if(lastSessionKillSignal.current !== props.sessionKillSignal) arSessionRef.current?.stop();
     lastSessionKillSignal.current=props.sessionKillSignal;
   },[props.sessionKillSignal]);
+
+  useEffect(()=>{
+    const scene=sceneRef.current;
+    const draft=props.stagedFrontCut;
+    if(!scene || props.tool!=='front-cut' || !draft)return;
+    const wall=props.project.walls.find(w=>w.id===draft.wallId);
+    const box=wall?.boxes.find(b=>b.id===draft.boxId);
+    const tr=builtRef.current?.wallTransforms.get(draft.wallId);
+    if(!box || !tr)return;
+    const cut=draft.cut;
+    const inWorld=(x:number,y:number)=>tr.origin.clone()
+      .addScaledVector(tr.tangent,x*CM).addScaledVector(tr.normal,(box.depth+2)*CM)
+      .add(new THREE.Vector3(0,y*CM,0));
+    const endpoints=cut.orientation==='vertical'
+      ? [inWorld(cut.at,cut.y1),inWorld(cut.at,cut.y2)]
+      : [inWorld(cut.x1,cut.at),inWorld(cut.x2,cut.at)];
+    const geometry=new THREE.BufferGeometry().setFromPoints(endpoints);
+    const material=new THREE.LineBasicMaterial({color:cut.snapped?0x059669:0x4f46e5,depthTest:false});
+    const line=new THREE.Line(geometry,material);
+    scene.add(line);requestRenderRef.current();
+    return()=>{scene.remove(line);geometry.dispose();material.dispose();requestRenderRef.current();};
+  },[props.stagedFrontCut,props.tool,props.project.walls]);
 
   useEffect(()=>{const scene=sceneRef.current;if(!scene||props.tool!=='measure'||!props.measurePoints?.length)return;const group=new THREE.Group();const mat=new THREE.LineBasicMaterial({color:0x0d9488,depthTest:false});const points=props.measurePoints.map(p=>new THREE.Vector3(p.x*CM,p.y*CM,p.z*CM));if(points.length===2)group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),mat));const dotMat=new THREE.MeshBasicMaterial({color:0x0d9488,depthTest:false});for(const p of points){const dot=new THREE.Mesh(new THREE.SphereGeometry(.012,8,8),dotMat);dot.position.copy(p);group.add(dot);}scene.add(group);requestRenderRef.current();return()=>{scene.remove(group);group.traverse(o=>{if(o instanceof THREE.Line||o instanceof THREE.Mesh)o.geometry.dispose();});mat.dispose();dotMat.dispose();requestRenderRef.current();};},[props.measurePoints,props.tool]);
   useEffect(() => {
@@ -3529,7 +3570,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           : 'موس روی دیوار = پیش‌نمایش و اسکرول تغییر مدل · راست‌کلیک = بازگشت به انتخاب'}
       </div>
 
-      {!arEditingBlocked && ((hasPlacementCursor && tool !== 'select' && tool !== 'move' && tool !== 'finish') || tool === 'handle') && (
+      {!arEditingBlocked && ((hasPlacementCursor && tool !== 'select' && tool !== 'move' && tool !== 'finish') || tool === 'handle' || (tool==='wall' && hasWallDraft)) && (
         <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex gap-2">
           {tool === 'handle' && (
             <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold"
@@ -3542,7 +3583,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
             className="h-11 rounded-xl px-5 bg-emerald-700 text-white font-bold">
               {tool === 'cab-draw' ? (pendingCabDraw3DRef.current ? 'ثبت ردیف' : 'شروع ردیف') : 'تأیید'}
           </button>}
-          {hasPlacementCursor && <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold"
+          {tool==='wall' && hasWallDraft && <button type="button" data-testid="scene-finish-wall-draft"
+            className="h-11 rounded-xl px-4 bg-indigo-700 text-white font-bold" onClick={()=>finishWallsRef.current()}>
+            پایان ترسیم
+          </button>}
+          {(hasPlacementCursor || (tool==='wall' && hasWallDraft)) && <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold"
             onClick={() => cancelPlacementRef.current()}>لغو</button>}
         </div>
       )}

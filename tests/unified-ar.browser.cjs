@@ -58,7 +58,7 @@ const mock=()=>{
     await page.evaluate(()=>{window.__xrPose.position.x=1.2;window.__xrPose.matrix[12]=1.2;});
     await page.waitForFunction(()=>Number(document.querySelector('[data-testid="scene-3d-root"]').dataset.cursorX)>.8);
     await page.getByTestId('scene-confirm-placement').click();
-    await page.getByRole('button',{name:'لغو',exact:true}).click();
+    await page.getByTestId('scene-finish-wall-draft').click();
     await page.getByRole('dialog').locator('input').fill('265');
     await page.getByRole('dialog').locator('button[type="submit"]').click();
     await page.waitForFunction(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.walls.length===1;});

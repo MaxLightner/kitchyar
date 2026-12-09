@@ -12,6 +12,7 @@ import {
   optimizeBoxWithAppliances,
   populateSmartShelvesForBox,
   stripInvalidColumnAndCornerDividers,
+  splitAtUnitDividers,
   syncHoodUnitAboveGas,
   uid,
 } from './doorRules';
@@ -152,7 +153,8 @@ function collectBlockedIntervalsForBox(
   // Reserve base dishwasher / washing spaces and upper chimney hood bays
   if (box.type === 'base') {
     for (const app of wall.appliances) {
-      if (app.kind !== 'dishwasher' && app.kind !== 'washing') continue;
+      if (!['dishwasher', 'washing', 'builtin-oven', 'microwave'].includes(app.kind) ||
+          findParentBoxForAppliance(wall, app)?.id !== box.id) continue;
       const ls = Math.max(0, +(app.offsetX - box.offsetX).toFixed(1));
       const le = Math.min(box.width, +(app.offsetX + app.width - box.offsetX).toFixed(1));
       if (le - ls > 2) blocked.push({ startCm: ls, endCm: le });
@@ -218,7 +220,10 @@ function ensureApplianceSpanReady(
         (d) => !(d.startCm + d.widthCm <= ls + 2 || d.startCm >= le - 2)
       );
 
-      if (!hasDoorsOverAppliance) {
+      const hasBuiltInBelow = app.kind === 'gas' && boxApps.some(other =>
+        (other.kind === 'builtin-oven' || other.kind === 'microwave') &&
+        other.offsetX < app.offsetX + app.width && app.offsetX < other.offsetX + other.width);
+      if (!hasDoorsOverAppliance && !hasBuiltInBelow) {
         if (app.kind === 'gas') {
           box.doors.push({
             id: uid('door'),
@@ -421,7 +426,7 @@ export function applySmartKitchenDesign(project: ProjectState): SmartDesignResul
       const blocked = collectBlockedIntervalsForBox(box, wall, blockedZones, columns);
       const freeSpans = subtractIntervals(0, box.width, blocked);
 
-      for (const sp of freeSpans) {
+      for (const sp of freeSpans.flatMap(b => splitAtUnitDividers(box, b.startCm, b.endCm))) {
         const w = +(sp.endCm - sp.startCm).toFixed(1);
         if (w < MIN_DOOR_CM - 0.1) continue;
 

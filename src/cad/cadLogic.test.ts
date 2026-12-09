@@ -531,7 +531,7 @@ test('Openings (window, room door, column) resize cleanly and detect tier-aware 
   assert.equal(findCollidingOpening(w, 0, 120, 145, 75)?.id, doorOp.id);
 });
 
-test('Smart wall corner nodes resize connected walls together, clamp boxes, and prevent <40cm collapse', () => {
+test('Smart wall corner nodes resize connected walls together, clamp boxes, and prevent zero-length collapse', () => {
   const w1 = createWall('دیوار 1 (200)', 0, 0, 200, 0, 1);
   const w2 = createWall('دیوار 2 (200)', 200, 0, 200, 200, 1);
   w1.boxes.push(createEmptyBox('base', 0, 200));
@@ -547,8 +547,8 @@ test('Smart wall corner nodes resize connected walls together, clamp boxes, and 
   assert.ok(w1.name.includes('(160)'));
   assert.equal(w1.boxes[0].width, 160);
 
-  // Attempting to collapse wall below 40cm must be blocked cleanly
-  const collapsed = moveSmartWallNode([w1, w2], sharedCorner.refs, 20, 0);
+  // Reject a zero-length wall even though short walls are supported.
+  const collapsed = moveSmartWallNode([w1, w2], sharedCorner.refs, 0, 0);
   assert.equal(collapsed, false);
   assert.equal(w1.length, 160);
 });

@@ -180,8 +180,13 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
       if (total < 75) continue;
       const height = Math.min(40, Math.floor(total / 3));
       const delta = lower.height - height;
+      if(!delta)continue;
+      lower.tierGroupId=lower.id;
+      lower.tierBeforeStyle ??= {height:lower.height,elevY:lower.elevY};
       lower.height = height;
       for (const upper of matching) {
+        upper.tierGroupId=lower.id;
+        upper.tierBeforeStyle ??= {height:upper.height,elevY:upper.elevY};
         upper.elevY -= delta;
         upper.height += delta;
       }
@@ -215,6 +220,15 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
 
 function restoreSingleTier(wall: Wall, selectedId?: string) {
   for (const lower of wall.boxes.filter(b => b.type === 'wall' && b.tierGroupId && (!selectedId || b.id === selectedId || wall.boxes.some(u => u.id === selectedId && u.tierGroupId === b.tierGroupId)))) {
+    if(lower.tierBeforeStyle){
+      for(const member of wall.boxes.filter(b=>b.tierGroupId===lower.id)){
+        if(!member.tierBeforeStyle)continue;
+        Object.assign(member,member.tierBeforeStyle);
+        delete member.tierBeforeStyle;
+        delete member.tierGroupId;
+      }
+      continue;
+    }
     const upper = wall.boxes.find(b => b.type === 'wall-deep' && b.tierGroupId === lower.tierGroupId);
     if (!upper || Math.abs(lower.offsetX - upper.offsetX) > .1 || Math.abs(lower.width - upper.width) > .1 || Math.abs(lower.elevY + lower.height - upper.elevY) > .1) continue;
     lower.height += upper.height;

@@ -1,35 +1,79 @@
 
 import {getWallVectors,moveSmartWallNode} from './cornerLogic';
-import {clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled} from './doorRules';
+import {getBoxFrameInsets, getDoorFrontPanels, clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled} from './doorRules';
 import type {ProjectState,Wall} from './types';
-export interface MeasurePoint {x:number;y:number;z:number;wallId?:string;boxId?:string;doorId?:string;appId?:string;localX?:number;edge?:'left'|'right'|'top'|'bottom';}
-export const measureDistance=(a:MeasurePoint,b:MeasurePoint)=>Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
-export function rulerPoint(wall:Wall|undefined,p:MeasurePoint):MeasurePoint {
- if(!wall)return p;
- const v=getWallVectors(wall),u=(p.x-wall.x1Cm)*v.tx+(p.z-wall.y1Cm)*v.ty;
- const b=wall.boxes.find(b=>b.id===p.boxId),d=b?.doors.find(d=>d.id===p.doorId);
- const app=wall.appliances.find(a=>a.id===p.appId);
- const left=d&&b?b.offsetX+d.startCm:app?.offsetX??b?.offsetX??0;
- const right=d?left+d.widthCm:app?left+app.width:b?left+b.width:wall.length;
- const bottom=b?b.elevY:0,top=b?b.elevY+b.height:wall.height;
- let edge:MeasurePoint['edge'],localX=u,y=p.y;
- const candidates:Array<{edge:MeasurePoint['edge'];distance:number;u?:number;y?:number}>=[{edge:'left',distance:Math.abs(u-left),u:left},{edge:'right',distance:Math.abs(u-right),u:right},{edge:'bottom',distance:Math.abs(y-bottom),y:bottom},{edge:'top',distance:Math.abs(y-top),y:top}];
- const nearest=candidates.sort((a,b)=>a.distance-b.distance)[0];
- if(nearest.distance<=3){edge=nearest.edge;if(nearest.u!==undefined)localX=nearest.u;if(nearest.y!==undefined)y=nearest.y;}
- return {...p,wallId:wall.id,localX,edge,x:p.x+(localX-u)*v.tx,z:p.z+(localX-u)*v.ty,y};
+export type RulerAxis = 'horizontal' | 'vertical';
+export interface MeasurePoint {
+  x: number; y: number; z: number;
+  wallId?: string; boxId?: string; doorId?: string; appId?: string; localX?: number;
+  edge?: 'left' | 'right' | 'top' | 'bottom';
+  plan?: boolean; wallSurface?: boolean;
 }
-export function rulerEditable(a:MeasurePoint,b:MeasurePoint){
- if(!a.wallId||a.wallId!==b.wallId||a.localX===undefined||b.localX===undefined)return false;
- if(Math.abs(a.y-b.y)<=2&&Math.abs(Math.abs(b.localX-a.localX)-measureDistance(a,b))<=2){
-   return !!(b.boxId||b.appId||a.edge==='left'&&b.edge==='right'||a.edge==='right'&&b.edge==='left');
- }
- return !!(a.boxId&&a.boxId===b.boxId&&Math.abs(a.localX-b.localX)<2&&Math.abs(Math.abs(a.y-b.y)-measureDistance(a,b))<=2&&a.edge!==b.edge);
+export const measureDistance = (a: MeasurePoint, b: MeasurePoint) => Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+
+export function rulerPoint(wall: Wall | undefined, p: MeasurePoint, axis: RulerAxis): MeasurePoint {
+  if (!wall || (!p.boxId && !p.appId && !p.wallSurface)) return p;
+  const v = getWallVectors(wall);
+  const dx = p.x - wall.x1Cm, dz = p.z - wall.y1Cm;
+  const u = dx*v.tx + dz*v.ty, depth = dx*v.nx + dz*v.ny;
+  const box = wall.boxes.find(b => b.id === p.boxId);
+  const app = wall.appliances.find(a => a.id === p.appId);
+  const door = box?.doors.find(d => d.id === p.doorId);
+  const frame = box ? getBoxFrameInsets(box) : {left:0,right:0,top:0,bottom:0};
+  const scale = box ? (box.width-frame.left-frame.right)/box.width : 1;
+  const boxLeft = (box?.offsetX ?? 0)+frame.left;
+  const panel = box && door ? getDoorFrontPanels(box,door,wall).find(section =>
+    u >= boxLeft+section.door.startCm*scale-1 &&
+    u <= boxLeft+(section.door.startCm+section.door.widthCm)*scale+1 &&
+    p.y >= box.elevY+box.plinth+frame.bottom+section.trimBottom-1 &&
+    p.y <= box.elevY+box.height-box.countertopCm-frame.top-section.trimTop+1) : undefined;
+  const left = app?.offsetX ?? (door ? boxLeft+(panel?.door.startCm ?? door.startCm)*scale : boxLeft);
+  const right = app ? left+app.width : door ? left+(panel?.door.widthCm ?? door.widthCm)*scale
+    : box ? box.offsetX+box.width-frame.right : wall.length;
+  if (axis === 'horizontal') {
+    const edge = Math.abs(u-left) <= Math.abs(u-right) ? 'left' : 'right';
+    const localX = edge === 'left' ? left : right;
+    return {...p, wallId:wall.id, edge, localX, x:p.x+(localX-u)*v.tx, z:p.z+(localX-u)*v.ty};
+  }
+  if (p.plan) {
+    const back = box?.depth ?? (app ? 60 : 0);
+    const edge = Math.abs(depth) <= Math.abs(depth-back) ? 'bottom' : 'top';
+    const delta = (edge === 'bottom' ? 0 : back)-depth;
+    return {...p, wallId:wall.id, edge, localX:u, x:p.x+delta*v.nx, z:p.z+delta*v.ny};
+  }
+  const bottom = app?.elevY ?? (box ? box.elevY+box.plinth+frame.bottom+(panel?.trimBottom ?? 0) : 0);
+  const top = app?.elevY !== undefined ? bottom+(app.kind==='microwave'?38:60)
+    : box ? box.elevY+box.height-box.countertopCm-frame.top-(panel?.trimTop ?? 0) : wall.height;
+  const edge = Math.abs(p.y-bottom) <= Math.abs(p.y-top) ? 'bottom' : 'top';
+  return {...p, wallId:wall.id, edge, localX:u, y:edge === 'bottom' ? bottom : top};
+}
+
+export function alignRulerPoint(wall: Wall, a: MeasurePoint, b: MeasurePoint, axis: RulerAxis) {
+  const v = getWallVectors(wall);
+  if (axis === 'horizontal') {
+    const delta = b.localX!-a.localX!;
+    return {...b, x:a.x+delta*v.tx, y:a.y, z:a.z+delta*v.ty};
+  }
+  if (!a.plan) return {...b, x:a.x, z:a.z, localX:a.localX};
+  const delta = (b.x-a.x)*v.nx+(b.z-a.z)*v.ny;
+  return {...b, x:a.x+delta*v.nx, z:a.z+delta*v.ny, localX:a.localX};
+}
+
+export function rulerEditable(a: MeasurePoint,b: MeasurePoint) {
+  if (!a.wallId || a.wallId!==b.wallId || !a.edge || !b.edge || measureDistance(a,b)<0.05) return false;
+  const vertical = a.edge==='top' || a.edge==='bottom';
+  if (vertical) return !a.plan && !!a.boxId && a.boxId===b.boxId && !a.appId && !b.appId &&
+    !a.doorId && !b.doorId && a.edge!==b.edge;
+  if (a.boxId && a.boxId===b.boxId && !a.appId && !b.appId) {
+    return ((!a.doorId && !b.doorId) || (!!a.doorId && a.doorId===b.doorId)) && a.edge!==b.edge;
+  }
+  return !!(b.boxId || b.appId || (!a.boxId && !a.appId && a.edge!==b.edge));
 }
 export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoint,value:number):ProjectState|null{
  if(!rulerEditable(a,b)||!Number.isFinite(value)||value<0)return null;
  const next:ProjectState=JSON.parse(JSON.stringify(base)),w=next.walls.find(w=>w.id===b.wallId);
  if(!w)return null;
- const u1=a.localX!,u2=b.localX!,horizontal=Math.abs(a.y-b.y)<=2;
+ const u1=a.localX!,u2=b.localX!,horizontal=b.edge==='left'||b.edge==='right';
  const box=w.boxes.find(item=>item.id===b.boxId),app=w.appliances.find(item=>item.id===b.appId);
  if(horizontal){
    const delta=(u2>=u1?1:-1)*value-(u2-u1);
@@ -38,9 +82,12 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
        const door=box.doors.find(d=>d.id===b.doorId);if(!door||value<22)return null;
        const seam= b.edge==='right'?door:box.doors.find(d=>Math.abs(d.startCm+d.widthCm-door.startCm)<.5);
        if(seam){const applied=resizeDoorSeamCoupled(box,seam.id,delta);if(Math.abs(applied-delta)>.11)return null;}
+       else if(b.edge==='right' && value>=30 && value<=60 &&
+         door.startCm+value<=box.width && !box.unitDividers.some(x=>x>door.startCm+.1 && x<door.startCm+value-.1) &&
+         !box.doors.some(d=>d!==door && d.startCm>=door.startCm && d.startCm<door.startCm+value-.1)) door.widthCm=value;
        else return null;
      } else if(a.edge!==b.edge&&['left','right'].includes(a.edge||'')&&['left','right'].includes(b.edge||'')){
-       const old=box.offsetX;box.width=value;if(b.edge==='left')box.offsetX+=delta;
+       const old=box.offsetX;box.width=value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right;if(b.edge==='left')box.offsetX+=delta;
        if(value<30||box.offsetX<0||box.offsetX+value>w.length||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
        if(w.appliances.some(a=>a.boxId===box.id))return null;
        if(Math.abs(old-box.offsetX)>.05&&box.doors.length)return null;
@@ -51,7 +98,9 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
    else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],b.x+delta*v.tx,b.z+delta*v.ty,true))return null;}
  }else{
    if(!box||a.boxId!==b.boxId||value<25)return null;
-   if(b.edge==='bottom'){box.elevY=a.y-value;}box.height=value;
+   const frame=getBoxFrameInsets(box);
+   if(b.edge==='bottom')box.elevY=a.y-value-box.plinth-frame.bottom;
+   box.height=value+box.plinth+box.countertopCm+frame.top+frame.bottom;
    if(box.elevY<0||box.elevY+box.height>w.height||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
    clampBoxInternalsAfterResize(box);
  }

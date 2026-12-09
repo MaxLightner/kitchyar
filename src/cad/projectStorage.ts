@@ -7,6 +7,7 @@ export interface SavedProjectRecord {
   id: string;
   name: string;
   customer?: string;
+  customerPhone?: string;
   address?: string;
   projectGroupId?: string;
   revision?: number;
@@ -15,6 +16,16 @@ export interface SavedProjectRecord {
   wallCount: number;
   boxCount: number;
   state: ProjectState;
+}
+
+export function normalizeCustomerPhone(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const phone = value.trim()
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[\s()\u200e\u200f\u202a-\u202e\u2066-\u2069-]/g, '')
+    .replace(/^00/, '+');
+  return /^\+?[0-9]{7,15}$/.test(phone) ? phone : undefined;
 }
 
 const PROJECTS_LIST_KEY = 'kichiyar_projects_v2';
@@ -186,10 +197,12 @@ export function createRevisionRecord(source: SavedProjectRecord, list: SavedProj
   const revision = Math.max(1, ...list.filter(p => (p.projectGroupId || p.id) === group).map(p => p.revision || 1)) + 1;
   const record = createProjectRecord(source.name, mode);
   record.customer = source.customer;
+  record.customerPhone = normalizeCustomerPhone(source.customerPhone);
   record.address = source.address;
   record.projectGroupId = group;
   record.revision = revision;
-  record.state.walls = source.state.walls.map(w => ({ ...JSON.parse(JSON.stringify(w)), boxes: [], appliances: [], openings: [] }));
+  record.state.walls = source.state.walls.map(w => ({ ...JSON.parse(JSON.stringify(w)), boxes: [], appliances: [], openings: JSON.parse(JSON.stringify(w.openings ?? [])) }));
+  record.state.columns = JSON.parse(JSON.stringify(source.state.columns ?? []));
   record.state.arCalibration = source.state.arCalibration ? JSON.parse(JSON.stringify(source.state.arCalibration)) : undefined;
   record.state.activeWallId = record.state.walls[0]?.id || null;
   record.wallCount = record.state.walls.length;
