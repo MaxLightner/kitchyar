@@ -8,6 +8,7 @@ import { SelectionPicker, type OfferSelection, type PickCandidate, type SurfaceS
 import { applyFrontCut, findFrontCut, type FrontCut } from './cad/frontCut';
 import { hasWallSegment } from './cad/wallSnap';
 import { NumberPadDialog } from './components/NumberPadDialog';
+import { CustomerPhoneLink } from './components/CustomerPhoneLink';
 import type { CabinetTextureId, DiningSeats, FloorFurniture, FloorFurnitureKind } from './cad/types';
 import { snapDiningPosition } from './cad/diningLayout';
 import { useProjectHistory } from './hooks/useProjectHistory';
@@ -103,6 +104,7 @@ import {
   createRevisionRecord,
   getActiveProjectId,
   loadProjectsList,
+  normalizeCustomerPhone,
   SavedProjectRecord,
   saveProjectsList,
   setActiveProjectId as persistActiveProjectId,
@@ -344,7 +346,7 @@ export default function App() {
   const [measurePoints,setMeasurePoints]=useState<MeasurePoint[]>([]);
   const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
 
-  const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; address: string; sourceId: string} | null>(null);
+  const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; customerPhone: string; address: string; sourceId: string} | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
   const [toolGuideHost, setToolGuideHost] = useState<HTMLDivElement | null>(null);
@@ -3035,12 +3037,14 @@ export default function App() {
 
   const handleCreateAndOpenProject = useCallback(
     (mode: ViewMode, preset?: PresetMode) => {
-      setNewProjectDraft({mode, preset, customer: '', address: '', sourceId: ''});
+      setNewProjectDraft({mode, preset, customer: '', customerPhone: '', address: '', sourceId: ''});
     }, []
   );
   const confirmNewProject = () => {
       if (!newProjectDraft) return;
-      const {mode,preset,customer,address,sourceId} = newProjectDraft;
+      const {mode,preset,customer,customerPhone,address,sourceId} = newProjectDraft;
+      const phone = normalizeCustomerPhone(customerPhone);
+      if (!sourceId && customerPhone.trim() && !phone) return;
       const labelMap: Record<PresetMode, string> = {
         single: 'آشپزخانه تک‌دیوار',
         L: 'آشپزخانه L-شکل',
@@ -3054,14 +3058,65 @@ export default function App() {
         : `پروژه جدید #${projects.length + 1}`;
       const source = projects.find(p => p.id === sourceId);
       const rec = source ? createRevisionRecord(source, projects, mode) : createProjectRecord(customer.trim() || name, mode, preset);
-      if (!source) { rec.customer = customer.trim(); rec.address = address.trim(); rec.projectGroupId = rec.id; rec.revision = 1; }
+      if (!source) {
+        rec.customer = customer.trim();
+        rec.customerPhone = phone;
+        rec.address = address.trim();
+        rec.projectGroupId = rec.id;
+        rec.revision = 1;
+      }
       setNewProjectDraft(null);
       const updated = [rec, ...projects];
       setProjects(updated);
       saveProjectsList(updated);
       handleLoadRecordIntoEditor(rec, mode);
   };
-  const newProjectModal = newProjectDraft && <div dir="rtl" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4"><form className="w-full max-w-sm space-y-3 rounded-xl bg-white p-5 shadow-xl" onSubmit={e=>{e.preventDefault();confirmNewProject();}}><h2 className="font-black">پروژه جدید</h2><label className="block text-sm">نوع پروژه<select className="block w-full border rounded p-2" value={newProjectDraft.sourceId} onChange={e=>setNewProjectDraft({...newProjectDraft,sourceId:e.target.value})}><option value="">نسخه اول</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name} — R{p.revision||1}</option>)}</select></label>{!newProjectDraft.sourceId && <><label className="block text-sm">نام مالک / مشتری<input required className="block w-full border rounded p-2" value={newProjectDraft.customer} onChange={e=>setNewProjectDraft({...newProjectDraft,customer:e.target.value})}/></label><label className="block text-sm">آدرس<textarea className="block w-full border rounded p-2" value={newProjectDraft.address} onChange={e=>setNewProjectDraft({...newProjectDraft,address:e.target.value})}/></label></>}<div className="flex gap-2"><button type="submit" className="flex-1 bg-indigo-600 text-white rounded p-2">ایجاد</button><button type="button" className="flex-1 border rounded p-2" onClick={()=>setNewProjectDraft(null)}>لغو</button></div></form></div>;
+  const hasInvalidPhone = Boolean(newProjectDraft && !newProjectDraft.sourceId &&
+    newProjectDraft.customerPhone.trim() && !normalizeCustomerPhone(newProjectDraft.customerPhone));
+  const newProjectModal = newProjectDraft && (
+    <div dir="rtl" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4">
+      <form className="max-h-full w-full max-w-sm space-y-3 overflow-auto rounded-xl bg-white p-5 shadow-xl"
+        onSubmit={event => { event.preventDefault(); confirmNewProject(); }}>
+        <h2 className="font-black">پروژه جدید</h2>
+        <label className="block text-sm">
+          نوع پروژه
+          <select className="block w-full rounded border p-2" value={newProjectDraft.sourceId}
+            onChange={event => setNewProjectDraft({ ...newProjectDraft, sourceId: event.target.value })}>
+            <option value="">نسخه اول</option>
+            {projects.map(item => <option key={item.id} value={item.id}>{item.name} — R{item.revision || 1}</option>)}
+          </select>
+        </label>
+        {!newProjectDraft.sourceId && (
+          <>
+            <label className="block text-sm">
+              نام مالک / مشتری
+              <input required className="block w-full rounded border p-2" value={newProjectDraft.customer}
+                onChange={event => setNewProjectDraft({ ...newProjectDraft, customer: event.target.value })} />
+            </label>
+            <label className="block text-sm">
+              شماره تماس مشتری (اختیاری)
+              <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr"
+                aria-invalid={hasInvalidPhone}
+                aria-describedby={hasInvalidPhone ? 'new-project-phone-error' : undefined}
+                className="block w-full rounded border p-2" value={newProjectDraft.customerPhone}
+                onChange={event => setNewProjectDraft({ ...newProjectDraft, customerPhone: event.target.value })} />
+            </label>
+            {hasInvalidPhone && <p id="new-project-phone-error" className="text-sm text-red-700">شماره تماس معتبر وارد کنید.</p>}
+            <label className="block text-sm">
+              آدرس
+              <textarea className="block w-full rounded border p-2" value={newProjectDraft.address}
+                onChange={event => setNewProjectDraft({ ...newProjectDraft, address: event.target.value })} />
+            </label>
+          </>
+        )}
+        <div className="flex gap-2">
+          <button type="submit" disabled={hasInvalidPhone}
+            className="flex-1 rounded bg-indigo-600 p-2 text-white disabled:opacity-50">ایجاد</button>
+          <button type="button" className="flex-1 rounded border p-2" onClick={() => setNewProjectDraft(null)}>لغو</button>
+        </div>
+      </form>
+    </div>
+  );
 
   const handleApplyStylePreset = useCallback(
     (preset: KitchenStylePreset, applyCabinetModel: boolean) => {
@@ -3245,6 +3300,7 @@ export default function App() {
             if (imported.state) {
               if (typeof imported.name === 'string') rec.name = imported.name;
               if (typeof imported.customer === 'string') rec.customer = imported.customer;
+              rec.customerPhone = normalizeCustomerPhone(imported.customerPhone);
               if (typeof imported.address === 'string') rec.address = imported.address;
               if (typeof imported.projectGroupId === 'string') rec.projectGroupId = imported.projectGroupId;
               if (Number.isInteger(imported.revision) && imported.revision! > 0) rec.revision = imported.revision;
@@ -3331,7 +3387,7 @@ export default function App() {
     >
       {newProjectModal}
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
-      {activeProjectRecord && <div className="flex items-center justify-end gap-2 bg-white px-2 text-xs" dir="rtl"><span>{activeProjectRecord.customer || activeProjectRecord.name}</span><select aria-label="ریویژن پروژه" value={activeProjectId} onChange={e=>{const rec=projects.find(p=>p.id===e.target.value);if(rec){setActiveProjectId(rec.id);persistActiveProjectId(rec.id);resetHistory(normalizeProject(rec.state));setTool('select');}}}>{projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=><option key={p.id} value={p.id}>R{p.revision||1}</option>)}</select></div>}
+      {activeProjectRecord && <div className="flex items-center justify-end gap-2 bg-white px-2 text-xs" dir="rtl"><span className="truncate">{activeProjectRecord.customer || activeProjectRecord.name}</span><CustomerPhoneLink phone={activeProjectRecord.customerPhone} /><select aria-label="ریویژن پروژه" value={activeProjectId} onChange={e=>{const rec=projects.find(p=>p.id===e.target.value);if(rec){setActiveProjectId(rec.id);persistActiveProjectId(rec.id);resetHistory(normalizeProject(rec.state));setTool('select');}}}>{projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=><option key={p.id} value={p.id}>R{p.revision||1}</option>)}</select></div>}
       <TopBar
         canUndo={historyIdx > 0}
         canRedo={historyIdx < history.length - 1}

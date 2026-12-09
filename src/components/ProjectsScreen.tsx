@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PresetMode } from '../cad/presets';
 import { SavedProjectRecord } from '../cad/projectStorage';
+import { CustomerPhoneLink } from './CustomerPhoneLink';
 
 interface ProjectsScreenProps {
   arAvailable?: boolean;
@@ -257,6 +258,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
                     <span>•</span>
                     <span>{dateStr}</span>
                   </div>
+                  <CustomerPhoneLink phone={rec.customerPhone} />
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
