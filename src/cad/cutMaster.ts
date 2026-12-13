@@ -51,3 +51,33 @@ export function cutPdf(l:CutLayout):Blob {
   let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
   return new Blob([pdf],{type:'application/pdf'});
 }
+
+/** Translate the selected set rigidly. Only selected parts may move; sheet overflow is allowed. */
+export function settleGroup(group:CutPiece[],others:CutPiece[],k:number):CutPiece[] {
+  if(!group.length)return [];
+  const ids=new Set(group.map(p=>p.id)),rest=others.filter(p=>!ids.has(p.id));
+  const translate=(x:number,y:number)=>group.map(p=>({...p,x:p.x+x,y:p.y+y}));
+  const free=(g:CutPiece[])=>g.every(p=>legal(p,rest,k));
+  if(free(group))return group;
+  const xs=new Set([0]),ys=new Set([0]);
+  for(const p of group)for(const q of rest){xs.add(q.x-p.x-p.w-k);xs.add(q.x+q.w+k-p.x);ys.add(q.y-p.y-p.h-k);ys.add(q.y+q.h+k-p.y);}
+  const right=Math.max(...rest.map(q=>q.x+q.w+k))-Math.min(...group.map(p=>p.x));
+  let best=translate(right,0),score=right*right;
+  const xsort=[...xs].sort((a,b)=>Math.abs(a)-Math.abs(b)),ysort=[...ys].sort((a,b)=>Math.abs(a)-Math.abs(b));
+  for(const x of xsort){if(x*x>=score)break;for(const y of ysort){const d=x*x+y*y;if(d>=score)break;const g=translate(x,y);if(free(g)){best=g;score=d;}}}
+  return best;
+}
+export function snapGroup(group:CutPiece[],l:CutLayout,tol:number):CutPiece[]{
+  if(!group.length)return [];
+  const ids=new Set(group.map(p=>p.id)),rest=l.pieces.filter(p=>!ids.has(p.id));
+  let dx=Infinity,dy=Infinity;
+  for(const p of group){const q=snap(p,{...l,pieces:rest},tol);const x=q.x-p.x,y=q.y-p.y;if(Math.abs(x)>EPS&&Math.abs(x)<Math.abs(dx))dx=x;if(Math.abs(y)>EPS&&Math.abs(y)<Math.abs(dy))dy=y;}
+  return group.map(p=>({...p,x:p.x+(Number.isFinite(dx)?dx:0),y:p.y+(Number.isFinite(dy)?dy:0)}));
+}
+export function sheetClearances(l:CutLayout){
+  const right=l.pieces.reduce<CutPiece|undefined>((a,p)=>!a||p.x+p.w>a.x+a.w?p:a,undefined);
+  const left=l.pieces.reduce<CutPiece|undefined>((a,p)=>!a||p.x<a.x?p:a,undefined);
+  const top=l.pieces.reduce<CutPiece|undefined>((a,p)=>!a||p.y<a.y?p:a,undefined);
+  const bottom=l.pieces.reduce<CutPiece|undefined>((a,p)=>!a||p.y+p.h>a.y+a.h?p:a,undefined);
+  return {right,left,top,bottom};
+}
