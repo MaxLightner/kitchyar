@@ -156,6 +156,9 @@ import { SideInspector } from './components/SideInspector';
 import { StyleGalleryModal } from './components/StyleGalleryModal';
 import { ToolGuideHost } from './components/CursorToolPreview';
 import { TopBar, ViewMode } from './components/TopBar';
+import { UnitBuilder } from './components/UnitBuilder';
+import { CutMaster } from './components/CutMaster';
+import { resizeUnitDividerWithDoorsSync } from './cad/doorRules';
 import { WelcomeScreen } from './components/WelcomeScreen';
 
 const STORAGE_KEY = 'cabinet_cad_project_v2';
@@ -343,6 +346,7 @@ export default function App() {
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
+  const [workshop, setWorkshop] = useState<'units' | 'cut' | null>(null);
   const [measurePoints,setMeasurePoints]=useState<MeasurePoint[]>([]);
   const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
 
@@ -2822,6 +2826,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (workshop) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -2853,6 +2858,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    workshop,
     handleDeleteCurrentSelection,
     handleCopySelection,
     handleZoomToSelected,
@@ -3389,6 +3395,8 @@ export default function App() {
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
       {activeProjectRecord && <div className="flex items-center justify-end gap-2 bg-white px-2 text-xs" dir="rtl"><span className="truncate">{activeProjectRecord.customer || activeProjectRecord.name}</span><CustomerPhoneLink phone={activeProjectRecord.customerPhone} /><select aria-label="ریویژن پروژه" value={activeProjectId} onChange={e=>{const rec=projects.find(p=>p.id===e.target.value);if(rec){setActiveProjectId(rec.id);persistActiveProjectId(rec.id);resetHistory(normalizeProject(rec.state));setTool('select');}}}>{projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=><option key={p.id} value={p.id}>R{p.revision||1}</option>)}</select></div>}
       <TopBar
+        onOpenUnitBuilder={() => { setApplyAll(false); setWorkshop('units'); }}
+        onOpenCutMaster={() => setWorkshop('cut')}
         canUndo={historyIdx > 0}
         canRedo={historyIdx < history.length - 1}
         viewMode={viewMode}
@@ -4655,6 +4663,20 @@ export default function App() {
           </div>
         </div>
       )}
+      {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} onEdit={(wallId,boxId,field,cm,oldSeam) => {
+        if (!Number.isFinite(cm)) return;
+        if (field === 'width' || field === 'height' || field === 'elevY') { editCabinetDimension(wallId,boxId,field,cm,true); return; }
+        commitState(prev => {
+          const next = cloneProject(prev); const wall = next.walls.find(w=>w.id===wallId); const box=wall?.boxes.find(b=>b.id===boxId);
+          if(!wall||!box||box.type==='fridge')return prev;
+          if(field==='seam'&&oldSeam!==undefined){const blocked=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);const result=resizeUnitDividerWithDoorsSync(box,oldSeam,cm,blocked);if(!result?.ok)return prev;}
+          else if(field==='depth'){box.depth=Math.max(15,Math.min(120,Math.round(cm*10)/10));if(box.linkedToBoxId){const fridge=wall.boxes.find(b=>b.id===box.linkedToBoxId);if(fridge)fridge.overFridgeDepthMode=box.depth===fridge.depth?'flush':'60';}}
+          else if(field==='plinth'&&box.type==='base'){box.plinth=Math.max(0,Math.min(20,box.height-box.countertopCm-25,cm));clampBoxInternalsAfterResize(box);}
+          else return prev;
+          return next;
+        },true);
+      }}/>}
+      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} onClose={()=>setWorkshop(null)}/>}
       {storageFailure && (
         <div role="alert" className="fixed bottom-24 left-3 right-3 z-[100] mx-auto max-w-xl rounded-xl border border-red-400 bg-red-950 p-3 text-sm text-white shadow-lg" dir="rtl">
           <p>{storageFailure}</p>
