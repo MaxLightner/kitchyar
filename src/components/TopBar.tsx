@@ -9,6 +9,7 @@ import {
   Bug,
   Camera,
   Columns3,
+  Scissors,
   Download,
   FilePlus2,
   FolderOpen,
@@ -45,6 +46,8 @@ interface TopBarProps {
   activeBoxName?: string;
   projectName?: string;
   onOpenProjects?: () => void;
+  onOpenUnitBuilder?: () => void;
+  onOpenCutMaster?: () => void;
   onOpenWelcome?: () => void;
   onToggleFullscreen?: () => void;
   isFullscreen?: boolean;
@@ -96,6 +99,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeBoxName,
   projectName,
   onOpenProjects,
+  onOpenUnitBuilder,
+  onOpenCutMaster,
   onOpenWelcome,
   onToggleFullscreen,
   isFullscreen = false,
@@ -198,6 +203,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-label="بررسی خطاهای کابینت" title="بررسی خودکار هم‌پوشانی، فاصله، درب و دستگیره"
               className={iconBtn}><Bug className="w-4 h-4"/></button>
           )}
+          {onOpenUnitBuilder && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenUnitBuilder} title="بررسی یونیت‌ها" data-testid="open-unit-builder"><Box size={16}/> یونیت بیلدر</button>}
+          {onOpenCutMaster && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenCutMaster} title="چیدمان نیمه‌دستی برش" data-testid="open-cut-master"><Scissors size={16}/> کات مستر</button>}
           {/* تاریخچه تغییرات */}
           <div className="flex items-center gap-1 shrink-0">
             <button
