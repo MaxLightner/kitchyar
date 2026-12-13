@@ -1,5 +1,6 @@
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
+import { drawerMountingBounds, drawerSupportSeams } from './drawerMounting';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
 import {
@@ -2157,8 +2158,9 @@ function buildBox3D(ctx: {
     }
   }
 
-  // 6. Unit Dividers (3.2cm) — skip any divider inside blind inside-corners or structural columns
-  for (const uCm of box.unitDividers) {
+  // Full-depth structural sides support runners, including legacy drawer spans without an explicit divider.
+  const structuralSeams = drawerSupportSeams(box);
+  for (const uCm of structuralSeams) {
     if (isDividerNearBlockedCorner(box, uCm, blockedZones)) continue;
     const inCol = colSpans.some(
       (cs) =>
@@ -2175,7 +2177,7 @@ function buildBox3D(ctx: {
       Math.abs(project.selectedUnitDivider.seamCm - uCm) <= 1.2;
     const divMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.032, innerH, carcD - 0.02),
-      isDivSel ? mats.matHandleGizmo : mats.matDivider
+      isDivSel ? mats.matHandleGizmo : mats.matCarcass
     );
     divMesh.position.set(ux, innerBottomY + innerH / 2, normalSign * ((carcD - 0.02) / 2 + 0.01));
     divMesh.userData = { kind: 'unit-div', wallId: wall.id, boxId: box.id, seamCm: uCm } as Scene3DHitData;
@@ -2196,7 +2198,7 @@ function buildBox3D(ctx: {
       [jointWidth, bodyH - 2 * board, left, bodyCenterY, backFaceZ],
       [jointWidth, bodyH - 2 * board, right, bodyCenterY, backFaceZ]);
   }
-  for (const divider of box.unitDividers) {
+  for (const divider of structuralSeams) {
     if (isDividerNearBlockedCorner(box, divider, blockedZones)) continue;
     const x = bx + (rawIn.left + divider * scaleX) * CM;
     if (!solidHorizSpans.some(span => x > bx + span.s * CM && x < bx + span.e * CM)) continue;
@@ -2236,25 +2238,11 @@ function buildBox3D(ctx: {
     interactables.push(shMesh);
   }
 
-  if (!doorsHidden) {
-    const frontZ = normalSign * (carcD - 0.002);
-    for (const front of box.doors.flatMap(d => getDoorFrontPanels(box, d, wall))) {
-      const door = front.door;
-      if (door.kind === 'open' || door.kind === 'rail') continue;
-      const bottom = innerBottomY + front.trimBottom * CM;
-      const height = innerH - (front.trimTop + front.trimBottom) * CM;
-      const left = bx + (rawIn.left + door.startCm * scaleX) * CM;
-      const width = door.widthCm * scaleX * CM;
-      for (const x of [left, left + width]) joints.push([0.0045, height, x, bottom + height / 2, frontZ]);
-      const ratios = door.drawerBand
-        ? [door.drawerBand.position === 'top' ? door.drawerBand.ratio : 1 - door.drawerBand.ratio]
-        : door.drawerRatios;
-      for (const ratio of [0, ...ratios, 1]) joints.push([width, 0.003, left + width / 2, bottom + (1 - ratio) * height, frontZ]);
-    }
-  }
+  // Facade gaps come from the actual panel edges. Never leave fixed black
+  // seam lines across the opening when hinged doors/drawers move.
   addJointLines(grp, joints, mats.matDoorRevealDark);
 
-  // 7b. Derived Carcass Carpentry (5cm corner fillers, outer/drawer 5cm stiles, base non-drawer top rails)
+  // 7b. Real corner fillers and base top rails; no decorative side stiles.
   const carpentry = getBoxCarpentryElements(box, wall, blockedZones, project.columns || []);
   for (const cp of carpentry) {
     const cxPos = bx + (rawIn.left + (cp.startCm + cp.widthCm / 2) * scaleX) * CM;
@@ -2769,10 +2757,15 @@ function buildDoor3D(ctx: {
         const baseY = rowBotY + rowH / 2;
         rowGrp.position.set(baseX, baseY, frontFaceZ);
         makePanelMesh(dw, rowH, 0, 0, rowGrp, r);
-        // A real lightweight drawer box travels cleanly between the 5cm side stiles.
-        const drawerDepth = Math.max(0.12, Math.min(0.42, carcD * 0.78));
-        const sideH = Math.max(0.045, Math.min(0.16, rowH * 0.58));
-        const bodyW = Math.max(0.04, dw - 0.11);
+        // Use the actual inner mounting faces (16 mm board or half of a
+        // double divider), not an arbitrary 110 mm deduction from the front.
+        const mount = drawerMountingBounds(box,door,rawIn,scaleX);
+        const leftFace=bx+mount.left*CM,rightFace=bx+mount.right*CM;
+        const clearance=mount.clearance*CM;
+        const bodyCenter=(leftFace+rightFace)/2-baseX;
+        const drawerDepth = Math.max(0.08, carcD - CABINET_BACK_CM*CM - 0.04);
+        const sideH = Math.max(0.03, Math.min(0.16, rowH * 0.58));
+        const bodyW = Math.max(0.02, rightFace-leftFace-clearance*2);
         const bodyY = -rowH / 2 + sideH / 2 + 0.01;
         const drawerParts: THREE.Mesh[] = [
           new THREE.Mesh(new THREE.BoxGeometry(bodyW, 0.012, drawerDepth), mats.matCarcass),
@@ -2780,13 +2773,31 @@ function buildDoor3D(ctx: {
           new THREE.Mesh(new THREE.BoxGeometry(0.012, sideH, drawerDepth), mats.matCarcass),
           new THREE.Mesh(new THREE.BoxGeometry(bodyW, sideH, 0.012), mats.matCarcass),
         ];
-        drawerParts[0].position.set(0, -rowH / 2 + 0.014, -normalSign * (drawerDepth / 2 + 0.01));
-        drawerParts[1].position.set(-bodyW / 2 + 0.006, bodyY, -normalSign * (drawerDepth / 2 + 0.01));
-        drawerParts[2].position.set(bodyW / 2 - 0.006, bodyY, -normalSign * (drawerDepth / 2 + 0.01));
-        drawerParts[3].position.set(0, bodyY, -normalSign * (drawerDepth + 0.01));
+        drawerParts[0].position.set(bodyCenter, -rowH / 2 + 0.014, -normalSign * (drawerDepth / 2 + 0.01));
+        drawerParts[1].position.set(bodyCenter-bodyW / 2 + 0.006, bodyY, -normalSign * (drawerDepth / 2 + 0.01));
+        drawerParts[2].position.set(bodyCenter+bodyW / 2 - 0.006, bodyY, -normalSign * (drawerDepth / 2 + 0.01));
+        drawerParts[3].position.set(bodyCenter, bodyY, -normalSign * (drawerDepth + 0.004));
+        // Simplified side-mount runners: fixed track meets the inner face;
+        // moving track meets the drawer side. Their gap totals the clearance.
+        if(rightFace-leftFace>clearance*2+.02){
+          const railH=Math.min(.035,sideH*.65),railD=drawerDepth*.88,railY=bodyY-sideH*.15;
+          for(const side of [-1,1]){
+            const seam=side<0?mount.leftSeam:mount.rightSeam;
+            const atOuter=side<0?door.startCm<=.1:door.startCm+door.widthCm>=box.width-.1;
+            if(!atOuter&&(seam===undefined||isDividerNearBlockedCorner(box,seam,blockedZones)||getWallColumnSpans(wall,project.columns||[]).some(cs=>box.elevY<cs.elevY+cs.height-1&&box.elevY+box.height>cs.elevY+1&&seam>=cs.startCm-box.offsetX-1.5&&seam<=cs.endCm-box.offsetX+1.5)))continue;
+            const face=side<0?leftFace:rightFace;
+            const fixed=new THREE.Mesh(new THREE.BoxGeometry(clearance/2,railH,railD),mats.matSteel);
+            fixed.position.set(face-side*clearance/4,baseY+railY,frontFaceZ-normalSign*(railD/2+.025));
+            fixed.userData={kind:'box',wallId:wall.id,boxId:box.id} as Scene3DHitData;
+            grp.add(fixed);interactables.push(fixed);
+            const sliding=new THREE.Mesh(new THREE.BoxGeometry(clearance/2,railH*.8,railD),mats.matSteel);
+            sliding.position.set(face-side*clearance*.75-baseX,railY,-normalSign*(railD/2+.025));
+            drawerParts.push(sliding);
+          }
+        }
         const drawerJoints = new THREE.Group();
         drawerJoints.rotation.x = Math.PI / 2;
-        drawerJoints.position.y = -rowH / 2 + 0.021;
+        drawerJoints.position.set(bodyCenter,-rowH / 2 + 0.021,0);
         const jointX = bodyW / 2 - 0.012;
         const midZ = -normalSign * (drawerDepth / 2 + 0.01);
         addJointLines(drawerJoints, [

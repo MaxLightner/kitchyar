@@ -1,9 +1,11 @@
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
+import { drawerSupportSeams } from './drawerMounting';
 import {
   APPLIANCE_CONFIGS,
   BOX_PRESETS,
   CARCASS_STILE_CM,
+  CABINET_BOARD_CM,
   CORNER_FILLER_CM,
   DEFAULT_DOOR_CM,
   DRAWER_MAX_CM,
@@ -457,7 +459,7 @@ export function getUnitsInBox(
       : 'lower';
 
   const pts = new Set<number>([0, +box.width.toFixed(1)]);
-  for (const u of box.unitDividers) {
+  for (const u of drawerSupportSeams(box)) {
     if (u > 2 && u < box.width - 2) pts.add(+u.toFixed(1));
   }
   for (const z of blockedZones) {
@@ -6630,8 +6632,6 @@ export interface BoxCarpentryElement {
 /**
  * Computes derived architectural front-carcass carpentry strips for a box:
  * - `corner-filler` (~5cm): vertical panel sealing trimmed inside L-corner swing clearance gaps
- * - `side-stile` (~5cm): vertical side front stops at corner edges, outer box ends, and flanking drawer units
- *   (NEVER placed between symmetric paired hinged doors so central unit access stays unobstructed)
  * - `top-rail` (~5cm): horizontal top stretcher ONLY on base hinged units without drawers
  */
 export function getBoxCarpentryElements(
@@ -6681,7 +6681,7 @@ export function getBoxCarpentryElements(
   const out: BoxCarpentryElement[] = [];
   const verticalZones: Array<{ startCm: number; endCm: number }> = [];
   const addVerticalIfFree = (
-    kind: 'corner-filler' | 'side-stile',
+    kind: 'corner-filler',
     sRaw: number,
     eRaw: number,
     depthMode: 'corner-filler' | 'rail'
@@ -6741,42 +6741,7 @@ export function getBoxCarpentryElements(
 
   const units = getUnitsInBox(box, blockedZones);
 
-  // 2. Vertical 5cm stiles around drawer units (keeps drawer front from recessing inward)
-  for (const u of units) {
-    const uDoors = box.doors.filter(
-      (d) => d.startCm < u.endCm - 1 && d.startCm + d.widthCm > u.startCm + 1
-    );
-    if (!uDoors.some((d) => d.kind === 'drawer')) continue;
-    addVerticalIfFree('side-stile', u.startCm, Math.min(u.endCm, u.startCm + CARCASS_STILE_CM), 'rail');
-    addVerticalIfFree('side-stile', Math.max(u.startCm, u.endCm - CARCASS_STILE_CM), u.endCm, 'rail');
-  }
-
-  // 3. Outer exposed box edges (never between symmetric double doors)
-  const leftUnit = units[0];
-  const leftHasOpen =
-    leftUnit &&
-    box.doors.some(
-      (d) =>
-        d.startCm < leftUnit.endCm - 1 &&
-        d.startCm + d.widthCm > leftUnit.startCm + 1 &&
-        (d.kind === 'open' || d.kind === 'rail')
-    );
-  if (!leftHasOpen) {
-    addVerticalIfFree('side-stile', usable.startCm, usable.startCm + CARCASS_STILE_CM, 'rail');
-  }
-
-  const rightUnit = units[units.length - 1];
-  const rightHasOpen =
-    rightUnit &&
-    box.doors.some(
-      (d) =>
-        d.startCm < rightUnit.endCm - 1 &&
-        d.startCm + d.widthCm > rightUnit.startCm + 1 &&
-        (d.kind === 'open' || d.kind === 'rail')
-    );
-  if (!rightHasOpen) {
-    addVerticalIfFree('side-stile', usable.endCm - CARCASS_STILE_CM, usable.endCm, 'rail');
-  }
+  // No decorative vertical front stiles on normal cabinet sides. Drawer runners mount to structural panels.
 
   // 4. Horizontal top rail (~5cm tall) ONLY on base hinged units without drawers
   if (box.type === 'base') {
@@ -6796,8 +6761,8 @@ export function getBoxCarpentryElements(
       );
       if (hasDrawerOrOpen || !uDoors.some((d) => d.kind === 'door')) continue;
 
-      let railStart = u.startCm;
-      let railEnd = u.endCm;
+      let railStart = u.startCm + CABINET_BOARD_CM;
+      let railEnd = u.endCm - CABINET_BOARD_CM;
       for (const vz of verticalZones) {
         if (vz.startCm <= railStart + 1 && vz.endCm > railStart) {
           railStart = Math.max(railStart, vz.endCm);
