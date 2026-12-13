@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Camera, FolderOpen, Layers, Palette } from 'lucide-react';
+import { ArrowLeft, FolderOpen, Layers, Palette } from 'lucide-react';
 import { PresetMode } from '../cad/presets';
 import { SavedProjectRecord } from '../cad/projectStorage';
 
@@ -15,7 +15,6 @@ interface WelcomeScreenProps {
 }
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
-  arAvailable = false,
   projectsCount,
   latestProject,
   onStartMode,
@@ -69,7 +68,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         </div>
 
         <div className="w-full max-w-3xl space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${latestProject ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
             <button
               type="button"
               data-testid="welcome-primary-start"
@@ -106,17 +105,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               <span>گالری سبک‌ها و متریال</span>
             </button>
 
-            <button
-              type="button"
-              data-testid="welcome-ar-btn"
-              onClick={() => onStartMode('ar')}
-              disabled={!arAvailable}
-              title={!arAvailable ? 'AR روی این دستگاه در دسترس نیست' : 'اسکن کف با دوربین'}
-              className="h-14 px-4 rounded-xl border border-emerald-200/80 bg-emerald-50/50 hover:bg-emerald-50 text-slate-800 text-sm font-black inline-flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-50"
-            >
-              <Camera className="w-4 h-4 text-emerald-600" />
-              <span>اسکن کف AR</span>
-            </button>
+
           </div>
 
           {latestProject && (
