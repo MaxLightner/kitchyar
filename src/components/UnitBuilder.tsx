@@ -1,7 +1,7 @@
 import React,{useMemo,useState,useEffect,useRef} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
-import {ArrowLeft,Eye,EyeOff,Box,Maximize2} from 'lucide-react';
+import {ArrowLeft,Eye,EyeOff} from 'lucide-react';
 import {buildKitchen3DScene,disposeObject3D,CM,type Scene3DHitData} from '../cad/scene3dBuilder';
 import {getUnitsInBox,getBoxCarpentryElements} from '../cad/doorRules';
 import {getCornerBlockedZonesForWall} from '../cad/cornerLogic';
@@ -80,6 +80,10 @@ function Preview({project,layer,entry,only,doors,open,onPick}:{project:ProjectSt
    if(entry){
     const t=built.wallTransforms.get(entry.wall.id);
     if(t){normal=t.normal.clone();
+     if(!only&&!entry.gap){
+      const marker=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry((entry.end-entry.start)*CM,entry.box.height*CM,entry.box.depth*CM)),new THREE.LineBasicMaterial({color:0x4f46e5}));
+      marker.position.copy(t.origin).addScaledVector(t.tangent,(entry.box.offsetX+(entry.start+entry.end)/2)*CM).addScaledVector(t.normal,entry.box.depth*CM/2);marker.position.y=(entry.box.elevY+entry.box.height/2)*CM;marker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t.tangent,new THREE.Vector3(0,1,0),t.rightVec));root.add(marker);
+     }
      if(only){
       const start=t.origin.clone().addScaledVector(t.tangent,(entry.box.offsetX+entry.start)*CM);
       const end=t.origin.clone().addScaledVector(t.tangent,(entry.box.offsetX+entry.end)*CM);
@@ -114,7 +118,7 @@ function Preview({project,layer,entry,only,doors,open,onPick}:{project:ProjectSt
  return <div className="relative w-full h-full min-h-0"><div ref={host} className="absolute inset-0"/>{error&&<p className="absolute inset-0 grid place-items-center text-sm text-red-700">نمای سه‌بعدی در این دستگاه در دسترس نیست</p>}{part&&<span className="absolute bottom-1 left-1 bg-white rounded px-2 text-xs" dir="ltr">{part}</span>}</div>;
 }
 function Field({label,value,onChange,disabled=false}:{label:string;value:number;onChange:(v:number)=>void;disabled?:boolean}){
- return <label className="flex items-center justify-between gap-2 text-sm">{label}<span dir="ltr"><input key={value} disabled={disabled} className="border rounded w-24 px-2 py-1 text-center disabled:bg-slate-100" type="number" step="1" defaultValue={mm(value)} onBlur={e=>{const v=Number(e.target.value);if(Number.isFinite(v)&&v>=0&&v!==mm(value))onChange(v/10);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/> mm</span></label>;
+ return <label className="flex items-center justify-between gap-2 text-sm">{label}<span dir="ltr"><input key={value} disabled={disabled} className="border rounded w-24 px-2 py-1 text-center disabled:bg-slate-100" type="number" step="1" defaultValue={mm(value)} onBlur={e=>{const v=Number(e.target.value);if(e.target.value.trim()!==''&&Number.isFinite(v)&&v>=0&&v!==mm(value))onChange(v/10);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/> mm</span></label>;
 }
 export function UnitBuilder({project,onClose,onEdit}:Props){
  const [layer,setLayer]=useState<Layer>('base'),[selected,setSelected]=useState(''),[doors,setDoors]=useState(true),[open,setOpen]=useState(false);

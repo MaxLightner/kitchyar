@@ -13,6 +13,8 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const [w,setW]=useState('600'),[h,setH]=useState('720'),[zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0});
  const [ghost,setGhost]=useState<CutPiece|null>(null);
  const svg=useRef<SVGSVGElement>(null);
+ const [viewport,setViewport]=useState({w:800,h:500});
+ useEffect(()=>{const el=svg.current;if(!el)return;const ro=new ResizeObserver(()=>setViewport({w:Math.max(1,el.clientWidth),h:Math.max(1,el.clientHeight)}));ro.observe(el);return()=>ro.disconnect();},[]);
  const drag=useRef<{id:number;piece:CutPiece;start:{x:number;y:number};current:CutPiece}|null>(null);
  const panning=useRef<{id:number;x:number;y:number;pan:{x:number;y:number}}|null>(null);
  const touches=useRef(new Map<number,{x:number;y:number}>());const pinch=useRef<{d:number;z:number}|null>(null);
@@ -27,13 +29,13 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const duplicate=(dir:Dir)=>{if(!selected)return;const p={...selected,id:nextId(),x:selected.x+(dir==='left'?-selected.w-l.kerf:dir==='right'?selected.w+l.kerf:0),y:selected.y+(dir==='up'?-selected.h-l.kerf:dir==='down'?selected.h+l.kerf:0)};const q=settle(p,l.pieces,l.kerf,dir);commit({...l,pieces:[...l.pieces,q]});setSel(q.id);};
  const rotate=()=>{if(selected)replace(settle({...selected,w:selected.h,h:selected.w},l.pieces,l.kerf));};
  const remove=()=>{if(selected){commit({...l,pieces:l.pieces.filter(p=>p.id!==sel)});setSel(null);}};
- useEffect(()=>{const fn=(e:KeyboardEvent)=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLButtonElement||e.target instanceof HTMLSelectElement)return;if(e.key==='Tab'&&selected){e.preventDefault();e.stopImmediatePropagation();rotate();}else if(e.key==='Delete'&&selected){e.preventDefault();e.stopImmediatePropagation();remove();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.stopImmediatePropagation();e.shiftKey?redoOne():undoOne();}};window.addEventListener('keydown',fn,true);return()=>window.removeEventListener('keydown',fn,true);});
+ useEffect(()=>{const fn=(e:KeyboardEvent)=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;if(e.key==='Tab'&&selected){e.preventDefault();e.stopImmediatePropagation();rotate();}else if(e.key==='Delete'&&selected){e.preventDefault();e.stopImmediatePropagation();remove();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.stopImmediatePropagation();e.shiftKey?redoOne():undoOne();}};window.addEventListener('keydown',fn,true);return()=>window.removeEventListener('keydown',fn,true);});
  const all=l.pieces;const minX=Math.min(0,...all.map(p=>p.x)),minY=Math.min(0,...all.map(p=>p.y)),maxX=Math.max(l.width,...all.map(p=>p.x+p.w)),maxY=Math.max(l.height,...all.map(p=>p.y+p.h));
  // Fixed fit based on sheet; overflow is included on explicit fit, not during dragging.
  const fit=()=>{const ww=maxX-minX+500,hh=maxY-minY+500;setZoom(Math.min((l.width+600)/ww,(l.height+600)/hh));setPan({x:(minX+maxX-l.width)/2,y:(minY+maxY-l.height)/2});};
  const vw=(l.width+600)/zoom,vh=(l.height+600)/zoom;
  const vb={x:(l.width-vw)/2+pan.x,y:(l.height-vh)/2+pan.y,w:vw,h:vh};
- const scale=()=>svg.current?Math.max(vw/svg.current.clientWidth,vh/svg.current.clientHeight):1;
+ const scale=()=>Math.max(vw/viewport.w,vh/viewport.h);
  const point=(x:number,y:number)=>{const s=svg.current;if(!s)return{x:0,y:0};const m=s.getScreenCTM();if(!m)return{x:0,y:0};const p=new DOMPoint(x,y).matrixTransform(m.inverse());return{x:p.x,y:p.y};};
  const start=(e:React.PointerEvent,p?:CutPiece)=>{if(e.button!==0&&e.button!==1)return;e.stopPropagation();const s=svg.current!;s.setPointerCapture(e.pointerId);touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touches.current.size===2){const [a,b]=[...touches.current.values()];pinch.current={d:Math.hypot(a.x-b.x,a.y-b.y),z:zoom};drag.current=null;setGhost(null);panning.current=null;return;}if(p&&e.button===0){setSel(p.id);drag.current={id:e.pointerId,piece:p,start:point(e.clientX,e.clientY),current:p};}else{setSel(null);panning.current={id:e.pointerId,x:e.clientX,y:e.clientY,pan};}};
  const move=(e:React.PointerEvent)=>{if(touches.current.has(e.pointerId))touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch.current&&touches.current.size===2){const [a,b]=[...touches.current.values()];setZoom(Math.max(.1,Math.min(12,pinch.current.z*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.current.d))));return;}const d=drag.current;if(d&&d.id===e.pointerId){const pt=point(e.clientX,e.clientY);let p={...d.piece,x:Math.round(d.piece.x+pt.x-d.start.x),y:Math.round(d.piece.y+pt.y-d.start.y)};if(snapping)p=snap(p,l,scale()*10);d.current=p;setGhost(p);}else if(panning.current?.id===e.pointerId){const p=panning.current;setPan({x:p.pan.x-(e.clientX-p.x)*scale(),y:p.pan.y-(e.clientY-p.y)*scale()});}};
