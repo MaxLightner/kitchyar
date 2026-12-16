@@ -198,8 +198,6 @@ interface SideInspectorProps {
   onAutoPlaceHandlesForUnit?: () => void;
   onSmartUnitizeBox?: () => void;
   onSmartUnitizeAll?: () => void;
-  allowThreeDoorPantryUnit?: boolean;
-  onToggleAllowThreeDoorPantryUnit?: (v: boolean) => void;
   fridgeModel: FridgeModel;
   onSetFridgeModel: (m: FridgeModel) => void;
   fridgeHasFrame: boolean;
@@ -1116,18 +1114,6 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         <span className="text-[13px] font-extrabold text-emerald-800 block">
                           یونیت‌بندی هوشمند
                         </span>
-                        {props.onToggleAllowThreeDoorPantryUnit && (
-                          <label className="flex items-center gap-2 text-[12px] font-bold text-slate-700 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              data-testid="toggle-three-door-unit"
-                              checked={Boolean(props.allowThreeDoorPantryUnit)}
-                              onChange={(e) => props.onToggleAllowThreeDoorPantryUnit?.(e.target.checked)}
-                              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                            />
-                            <span>اجازه یونیت ۳دربه (سوپری + جفت)</span>
-                          </label>
-                        )}
                         <div className="space-y-1.5">
                           {props.onSmartUnitizeBox && (
                             <button

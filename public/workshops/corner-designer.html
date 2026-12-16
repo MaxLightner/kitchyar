@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>طراح یونیت KitchyAR</title>
+<meta name="claude:search" content="طراح سه‌بعدی یونیت کابینت آشپزخانه: زمینی، هوایی، کشویی، کنج کور، کنج L و یونیت قدی کنج با طبقات قابل تنظیم. ابعاد را تغییر می‌دهید، مدل را می‌چرخانید و مشخصات و شیار هر قطعه را می‌بینید.">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6ebe9;--panel:#fff;--ink:#17262b;--mute:#5b6c71;--acc:#0b7268;--line:#c5d0cd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121b1f;--panel:#1b272c;--ink:#e4edeb;--mute:#93a6a9;--acc:#4fc1b0;--line:#33454b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121b1f;--panel:#1b272c;--ink:#e4edeb;--mute:#93a6a9;--acc:#4fc1b0;--line:#33454b;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 Vazirmatn,Tahoma,sans-serif}
+main{max-width:1100px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 300px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+nav{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+button,input{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--panel)}
+#view{height:65vh;min-height:360px;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
+aside{display:flex;flex-direction:column;gap:10px}
+section{background:var(--panel);border-radius:10px;padding:10px 12px}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0}
+input[type=number]{width:90px}input[type=range]{width:150px;accent-color:var(--acc);padding:0}
+h2{font-size:15px;margin:0 0 4px;color:var(--acc)}p{margin:2px 0}small{color:var(--mute)}
+</style></head><body><main>
+<nav id="tabs"></nav>
+<div id="view"></div>
+<aside>
+<section id="dims"></section>
+<section>
+<div id="doors"></div><p id="warn"></p>
+<label>نمای انفجاری<input id="explode" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>مخفی کردن نما<input id="hide" type="checkbox"></label>
+<p id="status"></p>
+</section>
+<section id="info"></section>
+</aside></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=16,F=3,$=s=>document.querySelector(s);
+const TYPES={base:['زمینی دودرب',{W:800,H:720,D:560}],wall:['هوایی دودرب',{W:800,H:720,D:320}],
+drawer:['سه کشو',{W:600,H:720,D:560}],blind:['کنج کور',{W:1100,H:720,D:560,B:600}],
+corner:['کنج L',{W:900,W2:900,H:720,D:560}],diag:['کنج ۴۵ درجه',{W:900,H:720,D:560}],
+tallDiag:['قدی کنج ۴۵ درجه',{W:900,H:2100,D:560,S:5}]};
+const NAMES={W:'عرض',W2:'عرض بازوی دوم',H:'ارتفاع بدنه',D:'عمق بدنه',B:'طول بخش کور',gw:'عرض شیار',gd:'عمق شیار',S:'تعداد طبقات'};
+let type='base',P={},sel=null;
+
+function build(type,p){
+ const{W,H,D,B,gw,gd}=p,out=[],tall=type==='tallDiag',diag=type==='diag'||tall,corner=type==='corner'||diag,W2=diag?W:p.W2,wall=type==='wall';
+ const Y=corner?W2:D, fb=Y-T, s=fb-gw, fy=s+(gw-F)/2; // صفحه‌ی پشت و شیار فیبر
+ const need=(c,m)=>{if(!c)throw Error(m)};
+ need(gw>=(tall?F:F+.5)&&gd>0&&gd<=T/2,tall?'عرض شیار دست‌کم ۳ و عمق آن حداکثر ۸ باشد.':'عرض شیار دست‌کم ۳٫۵ و عمق آن حداکثر ۸ باشد.');
+ need(W>=300&&H>=300&&D>=280,'عرض و ارتفاع دست‌کم ۳۰۰ و عمق دست‌کم ۲۸۰ باشد.');
+ const add=(n,b,o={})=>{const q={n,b,c:[],band:'لبه‌ی جلو',g:'body',...o};if(q.pr)q.b=q.pr.map(({pts,z0,z1})=>{const X=pts.map(v=>v[0]),Y=pts.map(v=>v[1]);return[Math.min(...X),Math.min(...Y),z0,Math.max(...X),Math.max(...Y),z1]});out.push(q);return q};
+ const pr=(pts,z0,z1)=>({pts,z0,z1}),rc=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]];
+ const x1=W-T, gv=(x,z0,z1)=>[x,s,z0,x+gd,fb,z1]; // شیار عمودی
+ const floorCut=[T-gd,s,T-gd,x1+gd,fb,T];
+ // یونیت قدی کنج ۴۵ درجه: تمام هندسه از مرزهای بدنه محاسبه می‌شود.
+ // دو ضلع مساوی W، عمق بازو D، ارتفاع H؛ S تعداد طبقات قابل تغییر.
+ if(tall){
+  const S=p.S, C=100, edge=1, setback=20;
+  need(W-D>=300,'اختلاف عرض هر ضلع با عمق بدنه دست‌کم ۳۰۰ میلی‌متر باشد.');
+  need(H>=1200,'ارتفاع یونیت قدی دست‌کم ۱۲۰۰ میلی‌متر باشد.');
+  need(Number.isInteger(S)&&S>=0&&S<=20,'تعداد طبقات عدد صحیح از صفر تا ۲۰ باشد.');
+  const bay=(H-2*T-S*T)/(S+1);
+  need(bay>=80,'برای این تعداد طبقه، ارتفاع آزاد کافی نیست.');
+
+  // پوشش دو انتها و پشت چپ؛ شیارهای پیوسته برای فیبر سمت عقب.
+  add('بدنه‌ی انتهای بازوی راست',[[x1,W-D,0,W,W,H]],{c:[gv(x1,0,H)],e:[1,0,0]});
+  add('بدنه‌ی انتهای بازوی چپ',[[0,0,0,D,T,H]],{e:[0,-1,0]});
+  add('پشت چپ ۱۶ میل (شیارخور)',[[0,T,0,T,W,H]],{c:[gv(T-gd,0,H)],band:'ندارد',e:[-1,0,0]});
+  // صفحه‌ی پنج‌ضلعی کف/سقف؛ سه بخش مجاور، شیار از ضخامت میانی کم می‌شود.
+  const mainPlan=[[T,T],[D+T,T],[x1,W-D-T],[x1,s],[T,s]];
+  const cap=(n,z0,z1,upper)=>add(n,[],{
+   pr:[pr(mainPlan,z0,z1),
+       pr(rc(T,s,x1,fb),upper?z0+gd:z0,upper?z1:z1-gd),
+       pr(rc(T,fb,x1,W),z0,z1)],
+   c:[[T,s,upper?z0:z1-gd,x1,fb,upper?z0+gd:z1]],
+   band:'لبه‌ی مورب جلو',e:[0,0,upper?1:-1]
+  });
+  cap('کف پنج‌ضلعی شیاردار',0,T,false);
+  cap('سقف پنج‌ضلعی شیاردار',H-T,H,true);
+  // قیدهای عمودی فقط پشت فیبر و بین کف و سقف هستند.
+  add('قید عمودی پشت، پایین',[[T,fb,T,x1,W,T+C]],{band:'ندارد',e:[0,1.4,-.5]});
+  add('قید عمودی پشت، بالا',[[T,fb,H-T-C,x1,W,H-T]],{band:'ندارد',e:[0,1.4,.5]});
+  add('فیبر پشت (قبل از بستن سقف)',[[T-gd+.5,fy,T-gd+.5,x1+gd-.5,fy+F,H-T+gd-.5]],{g:'fiber',band:'ندارد',e:[0,.8,0]});
+
+  // طبقات یک‌تکه پنج‌ضلعی: ۱ میلی‌متر خلاصی از بدنه و ۲۰ میلی‌متر
+  // عقب‌نشینی عمود بر لبه‌ی مورب؛ فاصله‌ی آزاد تمام دهانه‌ها برابر است.
+  const q=setback*Math.SQRT2, shelfPlan=[
+   [T+edge,T+edge],[D+T+edge-q,T+edge],
+   [x1-edge,W-D-T-edge+q],[x1-edge,fy-2],[T+edge,fy-2]];
+  need(shelfPlan[1][0]>shelfPlan[0][0]&&shelfPlan[2][1]<shelfPlan[3][1],
+       'عمق برای طبقه‌ی پنج‌ضلعی کافی نیست.');
+  for(let i=0;i<S;i++){
+   const z=T+(i+1)*bay+i*T;
+   add('طبقه‌ی پنج‌ضلعی '+(i+1),[],{pr:[pr(shelfPlan,z,z+T)],band:'لبه‌ی مورب جلو',e:[0,-.55,((i+1)/(S+1)-.5)*.45]});
+  }
+  // یک در مورب روی دهانه؛ محور روی لبه‌ی جلوی بدنه، نه روی ضخامت در.
+  const c=Math.SQRT1_2,L=(W-D)*Math.SQRT2, at=(u,o)=>[D+c*(u+o),c*(u-o)];
+  add('در مورب قدی',[],{pr:[pr([at(2,2),at(L-2,2),at(L-2,2+T),at(2,2+T)],2,H-2)],
+   dim:[H-4,L-4,T],g:'front',band:'هر چهار لبه',m:{piv:at(L,0),sign:1},e:[1,-1,0]});
+  return out;
+ }
+
+ if(!corner){
+  add('بدنه‌ی چپ',[[0,0,0,T,D,H]],{c:[gv(T-gd,0,H)],e:[-1,0,0]});
+  add('بدنه‌ی راست',[[x1,0,0,W,D,H]],{c:[gv(x1,0,H)],e:[1,0,0]});
+ }
+ if(wall){
+  add('سقف',[[T,0,H-T,x1,D,H]],{c:[[T,s,H-T,x1,fb,H-T+gd]],e:[0,0,1]});
+  add('کف (تا جلوی فیبر)',[[T,0,0,x1,fy,T]],{e:[0,0,-1]});
+  add('فیبر پشت (از زیر)',[[T-gd+.5,fy,0,x1+gd-.5,fy+F,H-T+gd-.5]],{g:'fiber',band:'ندارد',e:[0,1,0]});
+ }else{
+  if(corner){
+   need(W-D>=300&&W2-D>=300,'هر بازو باید دست‌کم ۳۰۰ از عمق بلندتر باشد.');
+   add('بدنه‌ی انتهای بازوی راست',[[x1,W2-D,0,W,W2,H]],{c:[gv(x1,0,H)],e:[1,0,0]});
+   add('بدنه‌ی انتهای بازوی چپ',[[0,0,0,D,T,H]],{e:[0,-1,0]});
+   add('پشت چپ ۱۶ میل (شیارخور)',[[0,T,0,T,W2,H]],{c:[[T-gd,s,0,T,fb,H]],band:'ندارد',e:[-1,0,0]});
+   if(diag)add('کف پنج‌ضلعی',[],{pr:[pr([[T,T],[D+T,T],[x1,W-D-T],[x1,s],[T,s]],0,T),pr(rc(T,s,x1,fb),0,T-gd),pr(rc(T,fb,x1,W),0,T)],c:[floorCut],e:[0,0,-1]});
+   else{add('کف L یک‌تکه',[[T,W2-D,0,x1,W2,T],[T,T,0,D,W2-D,T]],{c:[floorCut],band:'دو لبه‌ی جلو',e:[0,0,-1]});
+   add('قید جلو، بازوی چپ',[[D-100,T,H-T,D,W2-D,H]],{e:[0,0,1]});}
+  }else add('کف',[[T,0,0,x1,D,T]],{c:[floorCut],e:[0,0,-1]});
+  const yf=corner?W2-D:0;
+  const k=100*Math.SQRT2;
+  if(diag)add('قید مورب جلو',[],{pr:[pr([[D+T-k,T],[D+T,T],[x1,W-D-T],[x1,W-D-T+k]],H-T,H)],e:[0,-1,1]});
+  else add('قید افقی جلو',[[T,yf,H-T,x1,yf+100,H]],{e:[0,-1,1]});
+  add('قید افقی عقب',[[T,s-100,H-T,x1,s,H]],{band:'ندارد',e:[0,0,1.4]});
+  add('قید عمودی پشت، بالا',[[T,fb,H-100,x1,Y,H]],{band:'ندارد',e:[0,1.4,.5]});
+  add('قید عمودی پشت، پایین',[[T,fb,T,x1,Y,T+100]],{band:'ندارد',e:[0,1.4,-.5]});
+  add('فیبر پشت (از بالا)',[[T-gd+.5,fy,T-gd+.5,x1+gd-.5,fy+F,H]],{g:'fiber',band:'ندارد',e:[0,.8,0]});
+ }
+ const mid=H/2;
+ if(type==='base'||wall) add('طبقه',[[T+1,20,mid,x1-1,s-2,mid+T]],{e:[0,-.6,0]});
+ if(diag) add('طبقه‌ی پنج‌ضلعی',[],{pr:[pr([[T+1,T+1],[D+T-27,T+1],[x1-1,W-D-T+27],[x1-1,s-2],[T+1,s-2]],mid,mid+T)],e:[0,-.6,0]});
+ if(type==='corner') add('طبقه‌ی L',[[T+1,W2-D+20,mid,x1-1,s-2,mid+T],[T+1,T+1,mid,D-20,W2-D+20,mid+T]],{band:'دو لبه‌ی جلو',e:[0,-.6,0]});
+ // نما
+ const door=(n,b,piv,sign)=>add(n,[b],{g:'front',band:'هر چهار لبه',m:{piv,sign},e:[0,-1.4,0]});
+ const hinged=(n,a,c,yb,left)=>door(n,[a,yb-T,2,c,yb,H-2],[left?a+T/2:c-T/2,yb-T/2],left?-1:1);
+ if(type==='base'||wall){
+  hinged('در چپ',2,W/2-1,-2,true);hinged('در راست',W/2+1,W-2,-2,false);
+ }
+ if(type==='blind'){
+  need(B>=D&&W-B>=300&&W-B<=620,'بخش کور دست‌کم برابر عمق، و دهانه‌ی در بین ۳۰۰ تا ۶۲۰ باشد.');
+  add('تکه‌ی ثابت بخش کور',[[T,0,T,B+18,T,H-T]],{g:'front',e:[0,-.8,0]});
+  add('طبقه',[[T+1,T+2,mid,x1-1,s-2,mid+T]],{e:[0,-.4,0]});
+  hinged('در',B,W-2,-2,false);
+ }
+ if(type==='corner'){
+  hinged('در بازوی راست',D+20,W-2,W2-D-2,false).m.ang=135;
+  add('در بازوی چپ',[[D+2,2,2,D+18,W2-D-20,H-2]],{g:'front',band:'هر چهار لبه',m:{piv:[D+10,10],sign:-1,ang:135},e:[1.4,0,0]});
+ }
+ if(diag){
+  const c=Math.SQRT1_2,L=(W-D)*Math.SQRT2,at=(u,o)=>[D+c*(u+o),c*(u-o)];
+  add('در مورب',[],{pr:[pr([at(2,2),at(L-2,2),at(L-2,18),at(2,18)],2,H-2)],dim:[H-4,L-4,T],g:'front',band:'هر چهار لبه',m:{piv:at(L-10,10),sign:1},e:[1,-1,0]});
+ }
+ if(type==='drawer'){
+  const h=(H-8)/3,rl=[500,450,400,350,300,250].find(v=>v<=s-5);
+  need(rl&&W<=1000,'عمق برای ریل کم است یا عرض کشو بیش از ۱۰۰۰ است.');
+  for(let i=0;i<3;i++){
+   const f0=2+i*(h+2),k=['پایین','وسط','بالا'][i],m={slide:rl-50,n:'کشوی '+k},e=[0,-1-i*.15,0];
+   const x=T+13,X=x1-13,z=f0+25,Z=Math.min(f0+h-20,H-T-15),y=-2,yy=y+rl,g=4,t=T,zf=z+10;
+   const o={g:'box',m,e,band:'لبه‌ی بالا'};
+   add('نمای کشوی '+k,[[2,-18,f0,W-2,-2,f0+h]],{g:'front',band:'هر چهار لبه',m,e:[0,-2,0]});
+   const gr=(a,b,c,d)=>[a,b,zf,c,d,zf+6.5];
+   add('بغل چپ کشو '+k,[[x,y,z,x+t,yy,Z]],{...o,c:[gr(x+t-g,y,x+t,yy)]});
+   add('بغل راست کشو '+k,[[X-t,y,z,X,yy,Z]],{...o,c:[gr(X-t,y,X-t+g,yy)]});
+   add('جلوی داخلی کشو '+k,[[x+t,y,z,X-t,y+t,Z]],{...o,c:[gr(x+t,y+t-g,X-t,y+t)]});
+   add('پشت داخلی کشو '+k,[[x+t,yy-t,z,X-t,yy,Z]],{...o,c:[gr(x+t,yy-t,X-t,yy-t+g)]});
+   add('کف کشو '+k+' (۶ میل)',[[x+t-g+.5,y+t-g+.5,zf+.25,X-t+g-.5,yy-t+g-.5,zf+6.25]],{...o,g:'fiber',band:'ندارد'});
+   for(const[a,b]of[[T,x],[X,x1]])add('ریل '+rl+' کشوی '+k,[[a,0,z+20,b,rl,z+55]],{g:'metal',band:'ندارد',e:[0,-.4,0]});
+  }
+ }
+ return out;
+}
+
+// حجم قطعه = جعبه‌ها منهای شیارها، روی شبکه‌ی نقاط شکست
+function cells(boxes,cuts){
+ const ax=[0,1,2].map(i=>[...new Set([...boxes,...cuts].flatMap(b=>[b[i],b[i+3]]))].sort((a,b)=>a-b));
+ const inside=(l,q)=>l.some(b=>q.every((v,i)=>v>b[i]&&v<b[i+3])),set=new Map();
+ for(let i=0;i<ax[0].length-1;i++)for(let j=0;j<ax[1].length-1;j++)for(let k=0;k<ax[2].length-1;k++){
+  const id=[i,j,k],q=id.map((n,a)=>(ax[a][n]+ax[a][n+1])/2);
+  if(inside(boxes,q)&&!inside(cuts,q))set.set(''+id,id);
+ }
+ return{ax,set};
+}
+function geometry(p){
+ if(p.pr){const a=[];for(const{pts,z0,z1}of p.pr){const e=new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(v=>new THREE.Vector2(...v))),{depth:z1-z0,bevelEnabled:false});e.translate(0,0,z0);e.rotateX(-Math.PI/2);a.push(...e.attributes.position.array)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));g.computeVertexNormals();return g}
+ const{ax,set}=cells(p.b,p.c),v=[];
+ for(const id of set.values())for(let a=0;a<3;a++)for(const d of[0,1]){
+  const n=[...id];n[a]+=d?1:-1;if(set.has(''+n))continue;
+  const u=(a+1)%3,w=(a+2)%3;
+  const q=[[0,0],[1,0],[1,1],[0,1]].map(([i,j])=>{const c=[];c[a]=ax[a][id[a]+d];c[u]=ax[u][id[u]+i];c[w]=ax[w][id[w]+j];return[c[0],c[2],-c[1]]});
+  for(const t of d?[0,1,2,0,2,3]:[0,2,1,0,3,2])v.push(...q[t]);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;
+}
+function clashes(l){
+ let n=0;
+ for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++)
+  if(!l[i].pr&&!l[j].pr&&l[i].b.some(a=>l[j].b.some(b=>{
+   const q=[0,1,2].map(k=>Math.max(a[k],b[k])).concat([3,4,5].map(k=>Math.min(a[k],b[k])));
+   return[0,1,2].every(k=>q[k+3]-q[k]>1e-6)&&cells([q],[...l[i].c,...l[j].c]).set.size>0;
+  })))n++;
+ return n;
+}
+
+// بررسی دقیق تداخل قطعات منشوری قدی: تست جدایی دوبعدی + همپوشانی ارتفاع.
+function tallClashes(list){
+ const rect=b=>[[b[0],b[1]],[b[3],b[1]],[b[3],b[4]],[b[0],b[4]]];
+ const prisms=p=>{
+  if(p.pr)return p.pr;
+  const{ax,set}=cells(p.b,p.c);
+  return [...set.values()].map(([i,j,k])=>{
+   const b=[ax[0][i],ax[1][j],ax[2][k],ax[0][i+1],ax[1][j+1],ax[2][k+1]];
+   return {pts:rect(b),z0:b[2],z1:b[5]};
+  });
+ };
+ const overlap=(A,B)=>![A,B].some(P=>P.some((v,i)=>{
+  const w=P[(i+1)%P.length],nx=w[1]-v[1],ny=v[0]-w[0],len=Math.hypot(nx,ny);
+  const project=pts=>pts.map(([x,y])=>(x*nx+y*ny)/len);
+  const a=project(A),b=project(B);
+  return Math.max(...a)<=Math.min(...b)+1e-6||Math.max(...b)<=Math.min(...a)+1e-6;
+ }));
+ const groups=list.map(prisms);let n=0;
+ for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++)
+  if(groups[i].some(a=>groups[j].some(b=>Math.min(a.z1,b.z1)-Math.max(a.z0,b.z0)>1e-6&&overlap(a.pts,b.pts))))n++;
+ return n;
+}
+const view=$('#view'),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,10,20000);
+let ren,root,items=[],th=.55,ph=1.15,dist=2600,center=new THREE.Vector3();
+try{ren=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){view.textContent='مرورگر شما نمایش سه‌بعدی را پشتیبانی نمی‌کند.'}
+if(ren){ren.setPixelRatio(Math.min(devicePixelRatio,2));view.append(ren.domElement)}
+scene.add(new THREE.HemisphereLight(0xffffff,0x667070,.85));
+const sun=new THREE.DirectionalLight(0xffffff,.4);sun.position.set(1,2,3);scene.add(sun);
+const COL={body:0xd9bd8f,front:0x3f8f85,box:0xe8d5ae,fiber:0x9a7b5a,metal:0x8a979c};
+
+function draw(){
+ if(!ren)return;
+ cam.position.set(Math.sin(ph)*Math.sin(th),Math.cos(ph),Math.sin(ph)*Math.cos(th)).multiplyScalar(dist).add(center);
+ cam.lookAt(center);ren.render(scene,cam);
+}
+function foot(p){
+ const{piv:[a,b],sign,ang=90,f=0}=p.m,r=sign*f*ang*Math.PI/180,q=p.b[0];
+ return(p.pr?p.pr[0].pts:[[q[0],q[1]],[q[3],q[1]],[q[3],q[4]],[q[0],q[4]]]).map(([x,y])=>[a+(x-a)*Math.cos(r)-(y-b)*Math.sin(r),b+(x-a)*Math.sin(r)+(y-b)*Math.cos(r)]);
+}
+function hit(A,B){
+ return![A,B].some(P=>P.some((v,i)=>{const w=P[(i+1)%P.length],n=[w[1]-v[1],v[0]-w[0]],L=Math.hypot(...n),pj=S=>S.map(q=>(q[0]*n[0]+q[1]*n[1])/L),a=pj(A),b=pj(B);return Math.max(...a)<Math.min(...b)+.5||Math.max(...b)<Math.min(...a)+.5}));
+}
+function pose(){
+ const x=+$('#explode').value,hide=$('#hide').checked;
+ for(const{p,g,mesh}of items){
+  g.position.set(p.e[0]*x*220,p.e[2]*x*220,-p.e[1]*x*220);g.rotation.y=0;
+  const f=p.m?.f||0;
+  if(p.m?.slide)g.position.z+=p.m.slide*f;
+  else if(p.m){const[a,b]=p.m.piv,pv=new THREE.Vector3(a,0,-b),r=p.m.sign*f*(p.m.ang||90)*Math.PI/180;
+   g.rotation.y=r;g.position.add(pv.clone().sub(pv.applyAxisAngle(new THREE.Vector3(0,1,0),r)));}
+  g.visible=!(hide&&p.g==='front');
+  mesh.material.emissive.setHex(p===sel?0x8a3b00:0);
+ }
+ draw();
+}
+function info(){
+ if(!sel){$('#info').innerHTML='<small>روی هر قطعه بزنید تا مشخصاتش را ببینید.</small>';return}
+ const lo=[0,1,2].map(i=>Math.min(...sel.b.map(b=>b[i]))),hi=[0,1,2].map(i=>Math.max(...sel.b.map(b=>b[i+3])));
+ const dim=sel.dim||hi.map((v,i)=>v-lo[i]),order=[0,1,2].sort((a,b)=>dim[b]-dim[a]),ta=order[2];
+ const r=v=>+v.toFixed(1);
+ const cuts=sel.c.map(c=>{
+  const d=[0,1,2].map(i=>c[i+3]-c[i]),wa=[0,1,2].filter(i=>i!==ta).sort((a,b)=>d[a]-d[b])[0];
+  return`<p>شیار: عرض ${r(d[wa])}، عمق ${r(d[ta])}، فاصله تا نزدیک‌ترین لبه ${r(Math.max(0,Math.min(c[wa]-lo[wa],hi[wa]-c[wa+3])))}</p>`}).join('');
+ $('#info').innerHTML=`<h2>${sel.n}</h2><p>${r(dim[order[0]])} × ${r(dim[order[1]])} × ${r(dim[ta])} میلی‌متر${!sel.dim&&(sel.pr||sel.b.length>1)?' (مستطیل محیطی)':''}</p>${sel.g==='metal'?'<small>حجم نمادین؛ مدل واقعی یراق لازم است.</small>':`<p>نوار: ${sel.band}</p>${cuts||'<p>بدون شیار</p>'}`}`;
+}
+function rebuild(){
+ let list;
+ try{list=build(type,P)}catch(e){$('#status').textContent=e.message+' مدل قبلی نمایش داده می‌شود.';return}
+ if(root){scene.remove(root);root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})}
+ root=new THREE.Group();sel=null;
+ items=list.map(p=>{
+  const geo=geometry(p),g=new THREE.Group();
+  const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:COL[p.g]}));mesh.userData=p;
+  g.add(mesh,new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x33281a})));
+  root.add(g);return{p,g,mesh};
+ });
+ scene.add(root);new THREE.Box3().setFromObject(root).getCenter(center);
+ dist=Math.max(P.W,P.H,P.W2||0,P.D)*3.2;
+ const n=type==='tallDiag'?tallClashes(list):clashes(list);
+ $('#status').textContent=n?`تداخل حجمی: ${n} مورد`:`${list.length} قطعه، بدون تداخل در حالت بسته`;
+ const box=$('#doors'),seen=new Set(),doors=list.filter(p=>p.m&&p.g==='front'&&!p.m.slide);box.textContent='';$('#warn').textContent='';
+ for(const p of list){
+  const m=p.m;if(!m||seen.has(m))continue;seen.add(m);m.f=0;
+  const l=document.createElement('label'),r=document.createElement('input');
+  Object.assign(r,{type:'range',min:0,max:1,step:.01,value:0});l.append('باز کردن '+(m.n||p.n),r);box.append(l);
+  r.oninput=()=>{const old=m.f;m.f=+r.value;
+   const bad=doors.some(a=>doors.some(b=>a!==b&&hit(foot(a),foot(b))));
+   if(bad){m.f=old;r.value=old}
+   $('#warn').textContent=bad?'در به در دیگر می‌خورد؛ اول آن را ببندید یا بیشتر باز کنید.':'';pose()};
+ }
+ info();pose();
+}
+function setType(t){
+ type=t;P={...TYPES[t][1],gw:t==='tallDiag'?3:3.5,gd:3};
+ $('#dims').innerHTML=Object.keys(P).map(k=>`<label>${t==='tallDiag'&&k==='W'?'عرض هر ضلع':NAMES[k]}<input type="number" data-k="${k}" value="${P[k]}" step="${k==='S'?1:k[0]==='g'?.5:10}" ${k==='S'?'min="0" max="20"':''}></label>`).join('');
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
+ $('#explode').value=0;rebuild();
+}
+$('#tabs').innerHTML=Object.entries(TYPES).map(([k,v])=>`<button data-t="${k}">${v[0]}</button>`).join('');
+$('#tabs').onclick=e=>e.target.dataset.t&&setType(e.target.dataset.t);
+$('#dims').onchange=e=>{P[e.target.dataset.k]=+e.target.value;rebuild()};
+['explode','hide'].forEach(i=>$('#'+i).oninput=pose);
+const pts=new Map();let moved=0;
+view.onpointerdown=e=>{pts.set(e.pointerId,e);view.setPointerCapture(e.pointerId);if(pts.size===1)moved=0};
+view.onpointermove=e=>{
+ const o=pts.get(e.pointerId);if(!o)return;
+ if(pts.size===2){const q=[...pts.values()].find(v=>v!==o);
+  dist*=Math.hypot(o.clientX-q.clientX,o.clientY-q.clientY)/Math.max(1,Math.hypot(e.clientX-q.clientX,e.clientY-q.clientY));moved=9}
+ else{const dx=e.clientX-o.clientX,dy=e.clientY-o.clientY;th-=dx*.008;ph=Math.max(.15,Math.min(2.9,ph-dy*.008));moved+=Math.abs(dx)+Math.abs(dy)}
+ pts.set(e.pointerId,e);draw();
+};
+view.onpointercancel=e=>pts.delete(e.pointerId);
+view.onpointerup=e=>{
+ pts.delete(e.pointerId);if(moved>6||!ren)return;
+ const b=view.getBoundingClientRect(),ray=new THREE.Raycaster();
+ ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam);
+ const hit=ray.intersectObjects(items.filter(i=>i.g.visible).map(i=>i.mesh))[0];
+ sel=hit?hit.object.userData:null;info();pose();
+};
+view.addEventListener('wheel',e=>{e.preventDefault();dist*=Math.exp(e.deltaY*.001);draw()},{passive:false});
+new ResizeObserver(()=>{if(!ren)return;ren.setSize(view.clientWidth,view.clientHeight);cam.aspect=view.clientWidth/view.clientHeight;cam.updateProjectionMatrix();draw()}).observe(view);
+setType('tallDiag');
+</script></body></html>

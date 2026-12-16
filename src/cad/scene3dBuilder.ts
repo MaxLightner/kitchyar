@@ -1,5 +1,6 @@
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
+import { buildCarcassParts, buildDrawerParts } from './carcassParts';
 import { drawerMountingBounds, drawerSupportSeams } from './drawerMounting';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
@@ -1725,7 +1726,7 @@ function buildBox3D(ctx: {
       const pw = (sp.e - sp.s) * CM;
       const pm = new THREE.Mesh(new THREE.BoxGeometry(pw, plinthM, plinthD), mats.matPlinth);
       pm.position.set((sp.s + (sp.e - sp.s) / 2) * CM, by + plinthM / 2, normalSign * (plinthD / 2));
-      pm.userData = { kind: 'box', wallId: wall.id, boxId: box.id } as Scene3DHitData;
+      if(!pm.userData.kind) pm.userData = { kind: 'box', wallId: wall.id, boxId: box.id, ...pm.userData } as Scene3DHitData;
       grp.add(pm);
       interactables.push(pm);
     }
@@ -1985,19 +1986,12 @@ function buildBox3D(ctx: {
   }
 
   const carcassMeshes: THREE.Mesh[] = [];
-  if (solidHorizSpans.some((sp) => sp.s <= 2)) {
-    const pLeft = new THREE.Mesh(new THREE.BoxGeometry(board, bodyH, carcD),
-      [mats.matCarcass, boxBodyMat, boxBodyMat, boxBodyMat, boxBodyMat, boxBodyMat]);
-    pLeft.position.set(bx + board / 2, bodyCenterY, cz);
-    carcassMeshes.push(pLeft);
-  }
-  if (solidHorizSpans.some((sp) => sp.e >= box.width - 2)) {
-    const pRight = new THREE.Mesh(new THREE.BoxGeometry(board, bodyH, carcD),
-      [boxBodyMat, mats.matCarcass, boxBodyMat, boxBodyMat, boxBodyMat, boxBodyMat]);
-    pRight.position.set(bx + bw - board / 2, bodyCenterY, cz);
-    carcassMeshes.push(pRight);
-  }
-
+  const rawIn=getBoxFrameInsets(box);
+  const scaleX=Math.max(.2,(box.width-rawIn.left-rawIn.right)/Math.max(1,box.width));
+  const colSpans=getWallColumnSpans(wall,project.columns||[]);
+  const structuralSeams=drawerSupportSeams(box).filter(u=>
+    !isDividerNearBlockedCorner(box,u,blockedZones)&&!colSpans.some(cs=>
+      box.elevY<cs.elevY+cs.height-1&&box.elevY+box.height>cs.elevY+1&&u>=cs.startCm-box.offsetX-1.5&&u<=cs.endCm-box.offsetX+1.5));
   const sinkBowls = box.type === 'base' ? wall.appliances
     .filter(app=>{const sp=applianceSupport(app,wall);return app.kind==='sink'&&sp.start>=box.offsetX-.1&&sp.end<=box.offsetX+box.width+.1;})
     .flatMap(app => sinkFootprint(app, bd, normalSign).bowls) : [];
@@ -2006,27 +2000,40 @@ function buildBox3D(ctx: {
   // countertop stone. Only actual sinks cut through the slab.
   const countertopCutouts = sinkBowls;
 
-  for (const sp of solidHorizSpans) {
-    const spanW = (sp.e - sp.s) * CM;
-    if (spanW < 0.04) continue;
-    const midX = bx + (sp.s + (sp.e - sp.s) / 2) * CM;
-    const pBot = new THREE.Mesh(new THREE.BoxGeometry(spanW, board, carcD), mats.matCarcass);
-    pBot.position.set(midX, bodyBottomY + board / 2, cz);
-    const pTopGeo = sinkBowls.length
-      ? normalizeCountertopExtrudeUVs(sinkSlabGeometry(midX, cz, spanW, carcD, board, sinkBowls, 0), board)
-      : new THREE.BoxGeometry(spanW, board, carcD);
-    const pTop = new THREE.Mesh(pTopGeo, mats.matCarcass);
-    if (sinkBowls.length) pTop.position.y = bodyBottomY + bodyH - board;
-    else pTop.position.set(midX, bodyBottomY + bodyH - board / 2, cz);
-    const pBack = new THREE.Mesh(new THREE.BoxGeometry(spanW, bodyH - board * 2, CABINET_BACK_CM * CM), mats.matCabinetBack);
-    pBack.position.set(midX, bodyCenterY, normalSign * (CABINET_BACK_CM * CM / 2));
-    carcassMeshes.push(pBot, pTop, pBack);
+  // Every structural bay is independently manufactured (including the
+  // two 16mm sides at shared boundaries). Grooves are real removed volume.
+  for(const sp of solidHorizSpans){
+    const edges=[sp.s,...structuralSeams.filter(u=>u>sp.s+2&&u<sp.e-2),sp.e].sort((a,b)=>a-b);
+    for(let i=1;i<edges.length;i++){
+      const u0=edges[i-1],u1=edges[i];
+      const x0=u0<=.1?0:rawIn.left+u0*scaleX;
+      const x1=u1>=box.width-.1?box.width:rawIn.left+u1*scaleX;
+      // A freestanding appliance bay has no MDF floor or rear obstruction.
+      const freeAppliance=box.type==='base'&&wall.appliances.some(a=>['dishwasher','washing'].includes(a.kind)&&
+        Math.abs(a.offsetX-box.offsetX-u0)<1&&Math.abs(a.offsetX+a.width-box.offsetX-u1)<1);
+      if(freeAppliance)continue;
+      const parts=buildCarcassParts(box.type,x1-x0,bodyH/CM,carcD/CM);
+      for(const part of parts){
+        const seam=part.kind==='side-left'&&structuralSeams.some(s=>Math.abs(s-u0)<.1)?u0:
+          part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
+        const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
+        const mat=part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
+          (part.kind==='side-left'||part.kind==='side-right')&&seam===undefined?boxBodyMat:mats.matCarcass;
+        for(const [x,y,z,X,Y,Z] of part.solids){
+          const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
+          mesh.position.set(bx+(x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
+          mesh.userData={kind:seam===undefined?'box':'unit-div',wallId:wall.id,boxId:box.id,seamCm:seam,
+            stockPartId:part.id,stockSizeMm:[(part.stock[3]-part.stock[0])*10,(part.stock[4]-part.stock[1])*10,(part.stock[5]-part.stock[2])*10]} as Scene3DHitData;
+          carcassMeshes.push(mesh);
+        }
+      }
+    }
   }
 
   for (const pm of carcassMeshes) {
     pm.castShadow = true;
     pm.receiveShadow = true;
-    pm.userData = { kind: 'box', wallId: wall.id, boxId: box.id } as Scene3DHitData;
+    pm.userData = { kind: 'box', wallId: wall.id, boxId: box.id, ...pm.userData } as Scene3DHitData;
     grp.add(pm);
     interactables.push(pm);
   }
@@ -2110,13 +2117,10 @@ function buildBox3D(ctx: {
   }
 
   // Compute inner frame insets
-  const rawIn = getBoxFrameInsets(box);
-  const scaleX = Math.max(0.2, (box.width - rawIn.left - rawIn.right) / Math.max(1, box.width));
   const innerBottomY = bodyBottomY + rawIn.bottom * CM;
   const innerH = Math.max(0.08, bodyH - (rawIn.top + rawIn.bottom) * CM);
-  const frontFaceZ = normalSign * (carcD + 0.01);
-
-  const colSpans = getWallColumnSpans(wall, project.columns || []);
+  const trimFaceZ = normalSign * (carcD + 0.01);
+  const frontFaceZ = box.facadeMount && box.facadeMount!=='overlay' ? normalSign*(carcD+0.007) : trimFaceZ;
 
   // 5. Perimeter / Seam Frames (excluding seam frames colliding with columns)
   for (const fr of box.frames || []) {
@@ -2132,57 +2136,30 @@ function buildBox3D(ctx: {
     }
     const fM = fr.widthCm * CM;
     const isFSel = fr.id === project.selectedFrameId;
-    const fMat = fr.color ? new THREE.MeshStandardMaterial({ color: fr.color, roughness: 0.4 }) : isFSel ? mats.matHandleGizmo : mats.matFrame;
+    const fMat = fr.facadePreset&&box.facadeMount==='body-inset' ? boxBodyMat : fr.color ? new THREE.MeshStandardMaterial({ color: fr.color, roughness: 0.4 }) : isFSel ? mats.matHandleGizmo : mats.matFrame;
     let mesh: THREE.Mesh | null = null;
     if (fr.side === 'left') {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(fM, bodyH, 0.022), fMat);
-      mesh.position.set(bx + fM / 2, bodyCenterY, frontFaceZ);
+      mesh.position.set(bx + fM / 2, bodyCenterY, trimFaceZ);
     } else if (fr.side === 'right') {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(fM, bodyH, 0.022), fMat);
-      mesh.position.set(bx + bw - fM / 2, bodyCenterY, frontFaceZ);
+      mesh.position.set(bx + bw - fM / 2, bodyCenterY, trimFaceZ);
     } else if (fr.side === 'top') {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, fM, 0.022), fMat);
-      mesh.position.set(bx + bw / 2, bodyBottomY + bodyH - fM / 2, frontFaceZ);
+      mesh.position.set(bx + bw / 2, bodyBottomY + bodyH - fM / 2, trimFaceZ);
     } else if (fr.side === 'bottom') {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, fM, 0.022), fMat);
-      mesh.position.set(bx + bw / 2, bodyBottomY + fM / 2, frontFaceZ);
+      mesh.position.set(bx + bw / 2, bodyBottomY + fM / 2, trimFaceZ);
     } else if (fr.side === 'seam' && fr.seamCm !== undefined) {
       const sx = bx + (rawIn.left + fr.seamCm * scaleX) * CM;
       mesh = new THREE.Mesh(new THREE.BoxGeometry(fM, innerH, 0.022), fMat);
-      mesh.position.set(sx, innerBottomY + innerH / 2, frontFaceZ);
+      mesh.position.set(sx, innerBottomY + innerH / 2, trimFaceZ);
     }
     if (mesh) {
       mesh.userData = { kind: 'frame', wallId: wall.id, boxId: box.id, frameId: fr.id } as Scene3DHitData;
       grp.add(mesh);
       interactables.push(mesh);
     }
-  }
-
-  // Full-depth structural sides support runners, including legacy drawer spans without an explicit divider.
-  const structuralSeams = drawerSupportSeams(box);
-  for (const uCm of structuralSeams) {
-    if (isDividerNearBlockedCorner(box, uCm, blockedZones)) continue;
-    const inCol = colSpans.some(
-      (cs) =>
-        box.elevY < cs.elevY + cs.height - 1 &&
-        box.elevY + box.height > cs.elevY + 1 &&
-        uCm >= cs.startCm - box.offsetX - 1.5 &&
-        uCm <= cs.endCm - box.offsetX + 1.5
-    );
-    if (inCol) continue;
-
-    const ux = bx + (rawIn.left + uCm * scaleX) * CM;
-    const isDivSel =
-      project.selectedUnitDivider?.boxId === box.id &&
-      Math.abs(project.selectedUnitDivider.seamCm - uCm) <= 1.2;
-    const divMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.032, innerH, carcD - 0.02),
-      isDivSel ? mats.matHandleGizmo : mats.matCarcass
-    );
-    divMesh.position.set(ux, innerBottomY + innerH / 2, normalSign * ((carcD - 0.02) / 2 + 0.01));
-    divMesh.userData = { kind: 'unit-div', wallId: wall.id, boxId: box.id, seamCm: uCm } as Scene3DHitData;
-    grp.add(divMesh);
-    interactables.push(divMesh);
   }
 
   const jointWidth = 0.0022;
@@ -2238,6 +2215,17 @@ function buildBox3D(ctx: {
     interactables.push(shMesh);
   }
 
+  // Hanging rails remain independent interior fittings even with overlaid hinged doors.
+  for(const rod of box.wardrobeRods??[]){
+    const l=bx+(rawIn.left+rod.startCm*scaleX)*CM+board;
+    const r=bx+(rawIn.left+rod.endCm*scaleX)*CM-board;
+    if(r<=l+.04)continue;
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,r-l,12),mats.matSteel);
+    mesh.rotation.z=Math.PI/2;
+    mesh.position.set((l+r)/2,innerBottomY+innerH*Math.max(.05,Math.min(.95,rod.yRatio)),normalSign*carcD*.5);
+    grp.add(mesh);
+  }
+
   // Facade gaps come from the actual panel edges. Never leave fixed black
   // seam lines across the opening when hinged doors/drawers move.
   addJointLines(grp, joints, mats.matDoorRevealDark);
@@ -2245,6 +2233,7 @@ function buildBox3D(ctx: {
   // 7b. Real corner fillers and base top rails; no decorative side stiles.
   const carpentry = getBoxCarpentryElements(box, wall, blockedZones, project.columns || []);
   for (const cp of carpentry) {
+    if(cp.kind==='top-rail')continue; // structural top braces are built above
     const cxPos = bx + (rawIn.left + (cp.startCm + cp.widthCm / 2) * scaleX) * CM;
     const cw = Math.max(0.015, cp.widthCm * scaleX * CM + (cp.depthMode === 'corner-filler' ? 0.002 : 0));
     const ch = Math.max(0.02, Math.min(innerH, cp.heightCm * CM));
@@ -2302,7 +2291,12 @@ function buildBox3D(ctx: {
     for (const front of box.doors.flatMap(d => getDoorFrontPanels(box, d, wall))) {
       buildDoor3D({
         wall,
-        box,
+        box: front.compartmentKey==='wardrobe-bottom' ? {
+          ...box, handles: Array.from({length:front.door.drawerRatios.length+1},(_,rowIndex)=>({
+            id:front.door.id+':drawer:'+rowIndex,doorId:front.door.id,rowIndex,xRatio:.5,yRatio:.5,
+            orient:'horizontal' as const,style:'simple' as const,lengthCm:16
+          }))
+        } : box,
         door: front.door,
         animationId: front.trimTop || front.trimBottom ? front.door.id + ":section:" + front.door.startCm + ":" + front.trimBottom : front.door.id,
         blockedZones,
@@ -2494,6 +2488,7 @@ function buildDoor3D(ctx: {
   mats: {
     matDoorRevealDark: THREE.Material;
     matCarcass: THREE.Material;
+    matCabinetBack: THREE.Material;
     matGlass: THREE.Material;
     matFrostedGlass: THREE.Material;
     matFrame: THREE.Material;
@@ -2767,16 +2762,16 @@ function buildDoor3D(ctx: {
         const sideH = Math.max(0.03, Math.min(0.16, rowH * 0.58));
         const bodyW = Math.max(0.02, rightFace-leftFace-clearance*2);
         const bodyY = -rowH / 2 + sideH / 2 + 0.01;
-        const drawerParts: THREE.Mesh[] = [
-          new THREE.Mesh(new THREE.BoxGeometry(bodyW, 0.012, drawerDepth), mats.matCarcass),
-          new THREE.Mesh(new THREE.BoxGeometry(0.012, sideH, drawerDepth), mats.matCarcass),
-          new THREE.Mesh(new THREE.BoxGeometry(0.012, sideH, drawerDepth), mats.matCarcass),
-          new THREE.Mesh(new THREE.BoxGeometry(bodyW, sideH, 0.012), mats.matCarcass),
-        ];
-        drawerParts[0].position.set(bodyCenter, -rowH / 2 + 0.014, -normalSign * (drawerDepth / 2 + 0.01));
-        drawerParts[1].position.set(bodyCenter-bodyW / 2 + 0.006, bodyY, -normalSign * (drawerDepth / 2 + 0.01));
-        drawerParts[2].position.set(bodyCenter+bodyW / 2 - 0.006, bodyY, -normalSign * (drawerDepth / 2 + 0.01));
-        drawerParts[3].position.set(bodyCenter, bodyY, -normalSign * (drawerDepth + 0.004));
+        const drawerParts: THREE.Mesh[]=[];
+        for(const part of buildDrawerParts(bodyW/CM,sideH/CM,drawerDepth/CM)){
+          for(const [x,y,z,X,Y,Z] of part.solids){
+            const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),
+              part.id==='drawer-bottom'?mats.matCabinetBack:mats.matCarcass);
+            mesh.position.set(bodyCenter-bodyW/2+(x+X)/2*CM,-rowH/2+.01+(y+Y)/2*CM,
+              -normalSign*(drawerDepth+.01-(z+Z)/2*CM));
+            drawerParts.push(mesh);
+          }
+        }
         // Simplified side-mount runners: fixed track meets the inner face;
         // moving track meets the drawer side. Their gap totals the clearance.
         if(rightFace-leftFace>clearance*2+.02){

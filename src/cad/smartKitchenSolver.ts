@@ -17,6 +17,8 @@ import {
   uid,
 } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
+import { planFrontModules, plannedFronts } from './unitPlanner';
+import { generateKitchenShell, type SmartShellOptions } from './smartKitchenShell';
 import {
   BlockedZone,
   CabinetBox,
@@ -69,15 +71,6 @@ function subtractIntervals(baseStart: number, baseEnd: number, subtract: Interva
   return spans;
 }
 
-function chooseBalancedDoorCount(widthCm: number, minDoor: number, maxDoor: number): number {
-  const minCount = Math.max(1, Math.ceil((widthCm - 0.1) / maxDoor));
-  const maxCount = Math.max(1, Math.floor((widthCm + 0.1) / minDoor));
-  const clampedMin = Math.min(minCount, maxCount);
-  const clampedMax = Math.max(minCount, maxCount);
-  const target = Math.max(1, Math.round(widthCm / 45));
-  return Math.max(clampedMin, Math.min(clampedMax, target));
-}
-
 function addUnitDividerIfInterior(box: CabinetBox, posCm: number): void {
   const rounded = +posCm.toFixed(1);
   if (rounded <= 2 || rounded >= box.width - 2) return;
@@ -87,41 +80,17 @@ function addUnitDividerIfInterior(box: CabinetBox, posCm: number): void {
 }
 
 function populateVerticalDoorsInSpan(
-  box: CabinetBox,
-  startCm: number,
-  endCm: number,
-  doorStyle: DoorStyle
+  box: CabinetBox, startCm: number, endCm: number, doorStyle: DoorStyle,
+  allowDrawers = false, variant = 0
 ): number {
-  const spanW = +(endCm - startCm).toFixed(1);
-  if (spanW < MIN_DOOR_CM - 0.1) return 0;
-
-  const count = chooseBalancedDoorCount(spanW, MIN_DOOR_CM, MAX_DOOR_CM);
-  const eachW = +(spanW / count).toFixed(1);
-  let cur = startCm;
+  const units = planFrontModules(startCm,endCm,{allowDrawers,variant});
   let added = 0;
-
-  for (let i = 0; i < count; i++) {
-    const w = i === count - 1 ? +(endCm - cur).toFixed(1) : eachW;
-    const hingeSide: 'left' | 'right' =
-      count === 2
-        ? i === 0
-          ? 'left'
-          : 'right'
-        : i % 2 === 0
-        ? 'left'
-        : 'right';
-
-    box.doors.push({
-      id: uid('door'),
-      startCm: +cur.toFixed(1),
-      widthCm: w,
-      kind: 'door',
-      doorStyle,
-      hingeSide,
-      drawerRatios: [],
-    });
-    cur += w;
-    added++;
+  for (const unit of units) {
+    // Build real carcass boundaries first, then one/two fronts inside.
+    addUnitDividerIfInterior(box,unit.startCm);
+    addUnitDividerIfInterior(box,unit.endCm);
+    const fronts=plannedFronts(unit,doorStyle,variant);
+    box.doors.push(...fronts);added+=fronts.length;
   }
   return added;
 }
@@ -328,7 +297,7 @@ function installMissingSmartHandles(
  * unit dividers, and symmetrical handles across the entire kitchen while
  * preserving corner clearances and existing walls/openings/appliances.
  */
-export function applySmartKitchenDesign(project: ProjectState): SmartDesignResult {
+export function applySmartKitchenDesign(project: ProjectState, options: SmartShellOptions = {}): SmartDesignResult {
   const next: ProjectState = JSON.parse(JSON.stringify(project));
   if (!next.walls.length) {
     return {
@@ -342,28 +311,17 @@ export function applySmartKitchenDesign(project: ProjectState): SmartDesignResul
     };
   }
 
-  const totalBoxes = next.walls.reduce(
-    (sum, w) => sum + w.boxes.filter((b) => b.type !== 'fridge').length,
-    0
-  );
-  if (totalBoxes === 0) {
-    return {
-      next,
-      changed: false,
-      changedBoxes: 0,
-      placedDoors: 0,
-      placedHandles: 0,
-      syncedAppliances: 0,
-      summary: 'ابتدا باکس کابینت بکشید تا درب‌گذاری هوشمند انجام شود',
-    };
-  }
+  const shell=generateKitchenShell(next,options);
+  const totalBoxes=next.walls.reduce((sum,w)=>sum+w.boxes.filter(b=>b.type!=='fridge').length,0);
+  if (!totalBoxes) return {next,changed:false,changedBoxes:0,placedDoors:0,placedHandles:0,syncedAppliances:0,
+    summary:'فضای قابل استفاده برای یونیت پیدا نشد؛ ابعاد دیوار و بازشوها را بررسی کنید.'};
 
   const designStyle = next.designStyle || 'modern';
   const targetDoorStyle: DoorStyle = designStyle === 'neoclassic' ? 'cnc' : 'flat';
   const targetHandleStyle: HandleStyle = designStyle === 'neoclassic' ? 'knob' : 'simple';
   const defaultHoodKind = next.settings?.defaultHoodKind || 'chimney';
 
-  let changedBoxes = 0;
+  let changedBoxes = shell.boxesAdded;
   let placedDoors = 0;
   let placedHandles = 0;
   let syncedAppliances = 0;
@@ -453,7 +411,7 @@ export function applySmartKitchenDesign(project: ProjectState): SmartDesignResul
         } else {
           if (sp.startCm > 2) addUnitDividerIfInterior(box, sp.startCm);
           if (sp.endCm < box.width - 2) addUnitDividerIfInterior(box, sp.endCm);
-          placedDoors += populateVerticalDoorsInSpan(box, sp.startCm, sp.endCm, targetDoorStyle);
+          placedDoors += populateVerticalDoorsInSpan(box, sp.startCm, sp.endCm, targetDoorStyle, box.type==='base',next.smartLayoutVariant??0);
         }
       }
 
@@ -510,9 +468,9 @@ export function applySmartKitchenDesign(project: ProjectState): SmartDesignResul
 
   const firstWall = next.walls.find((w) => w.boxes.some((b) => b.type !== 'fridge')) || next.walls[0];
   const firstBox = firstWall?.boxes.find((b) => b.type !== 'fridge') || firstWall?.boxes[0];
-  const changed = changedBoxes > 0 || placedDoors > 0 || placedHandles > 0 || syncedAppliances > 0;
+  const changed = shell.boxesAdded>0 || changedBoxes > 0 || placedDoors > 0 || placedHandles > 0 || syncedAppliances > 0;
 
-  const summary =
+  const summary = shell.boxesAdded ? `طرح ${(next.smartLayoutVariant??0)+1}: ${shell.boxesAdded} باکس، ${shell.appliancesAdded} تجهیز و ${placedDoors} در/کشو ساخته شد` :
     placedDoors > 0 || placedHandles > 0
       ? `طراحی هوشمند انجام شد: ${placedDoors} درب/کشو و ${placedHandles} دستگیره چیده و گاز/سینک تنظیم شد`
       : 'چیدمان هوشمند کابینت‌ها، گاز/هود و دستگیره‌ها به‌روزرسانی شد';

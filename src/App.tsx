@@ -160,6 +160,7 @@ import { StyleGalleryModal } from './components/StyleGalleryModal';
 import { ToolGuideHost } from './components/CursorToolPreview';
 import { TopBar, ViewMode } from './components/TopBar';
 import { UnitBuilder } from './components/UnitBuilder';
+import { applyUnitDesign } from './cad/wardrobeDesign';
 import { CutMaster } from './components/CutMaster';
 import { resizeUnitDividerWithDoorsSync } from './cad/doorRules';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -511,7 +512,6 @@ export default function App() {
   const [doorBandPos, setDoorBandPos] = useState<'top' | 'bottom'>('top');
   const [doorBandRatio, setDoorBandRatio] = useState<number>(0.26);
   const [doorStyleBrush, setDoorStyleBrush] = useState<DoorStyle>('flat');
-  const [allowThreeDoorPantryUnit, setAllowThreeDoorPantryUnit] = useState(false);
   const [hardwareBrush, setHardwareBrush] = useState<HardwareKind>('hinged');
   const [shelfOrient, setShelfOrient] = useState<Orientation>('horizontal');
   const [zoomSelectedSeq, setZoomSelectedSeq] = useState<number>(0);
@@ -3214,12 +3214,14 @@ export default function App() {
     [project, commitState, showToast, applyAll]
   );
 
-  const handleSmartDesign = useCallback(() => {
+  const handleSmartDesign = useCallback((regenerate = false) => {
     if (project.walls.length === 0) {
       showToast('ابتدا حداقل یک دیوار یا کابینت رسم کنید');
       return;
     }
-    const res = applySmartKitchenDesign(project);
+    if(regenerate && !project.walls.some(w=>w.boxes.some(b=>b.smartGenerated))) {showToast('طرح دیگر برای آشپزخانه‌ای است که از دیوار خالی به‌صورت هوشمند ساخته شده');return;}
+    if(regenerate && project.walls.some(w=>w.boxes.some(b=>b.type!=='fridge'&&!b.smartGenerated&&!b.linkedToBoxId))) {showToast('یونیت‌های دستی موجود حفظ می‌شوند؛ برای جلوگیری از حذف، طرح دیگر روی این پروژه اجرا نشد');return;}
+    const res = applySmartKitchenDesign(project,{regenerate,fridgeModel,fridgeHasFrame,gasWidth,sinkModel});
     if (!res.changed) {
       showToast(res.summary);
       return;
@@ -3228,7 +3230,7 @@ export default function App() {
     if (res.firstBoxId) res.next.activeBoxId = res.firstBoxId;
     commitState(res.next, true);
     showToast(res.summary);
-  }, [project, commitState, showToast]);
+  }, [project, commitState, showToast,fridgeModel,fridgeHasFrame,gasWidth,sinkModel]);
 
   const handleSmartUnitize = useCallback(
     (scope: 'box' | 'all' = activeBox ? 'box' : 'all') => {
@@ -3240,7 +3242,6 @@ export default function App() {
       let totalDivs = 0;
       let totalPantries = 0;
       let totalPairs = 0;
-      let totalThree = 0;
       let touchedBoxes = 0;
       let firstHighlightBoxId: string | null = null;
 
@@ -3249,14 +3250,11 @@ export default function App() {
         for (const b of w.boxes) {
           if (scope === 'box' && activeBox && b.id !== activeBox.id) continue;
           if (b.type === 'fridge' || b.doors.length === 0) continue;
-          const res = optimizeBoxUnitsSmart(b, w, next.walls, blocked, {
-            allowThreeDoorUnit: allowThreeDoorPantryUnit,
-          });
+          const res = optimizeBoxUnitsSmart(b, w, next.walls, blocked);
           touchedBoxes++;
           totalDivs += res.addedDividers;
           totalPantries += res.pantryCount;
           totalPairs += res.pairedUnits;
-          totalThree += res.threeDoorUnits;
           if (!firstHighlightBoxId) firstHighlightBoxId = b.id;
         }
       }
@@ -3270,7 +3268,6 @@ export default function App() {
       const parts: string[] = [];
       if (totalPairs > 0) parts.push(`${totalPairs} یونیت جفت`);
       if (totalPantries > 0) parts.push(`${totalPantries} سوپری کشویی`);
-      if (totalThree > 0) parts.push(`${totalThree} یونیت ۳دربه`);
       if (totalDivs > 0) parts.push(`${totalDivs} جداکننده`);
       showToast(
         parts.length > 0
@@ -3278,7 +3275,7 @@ export default function App() {
           : 'یونیت‌بندی و جهت لولای درب‌ها به‌روزرسانی شد'
       );
     },
-    [project, activeBox, allowThreeDoorPantryUnit, commitState, showToast, triggerAutoUnitHighlight]
+    [project, activeBox, commitState, showToast, triggerAutoUnitHighlight]
   );
 
   const handleExitEditorTo = useCallback((target: 'welcome' | 'projects') => {
@@ -3503,7 +3500,8 @@ export default function App() {
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
         onOpenStyles={() => setStyleGalleryOpen(true)}
-        onSmartDesign={handleSmartDesign}
+        onSmartDesign={() => handleSmartDesign(false)}
+        onSmartAlternative={project.walls.some(w=>w.boxes.some(b=>b.smartGenerated)) ? () => handleSmartDesign(true) : undefined}
         onSmartUnitize={() => handleSmartUnitize(activeBox ? 'box' : 'all')}
         onNewProject={() => handleCreateAndOpenProject('2d')}
         onUndo={handleUndo}
@@ -3648,8 +3646,6 @@ export default function App() {
               onAutoPlaceHandlesForUnit={handleAutoPlaceHandlesForUnit}
               onSmartUnitizeBox={() => handleSmartUnitize('box')}
               onSmartUnitizeAll={() => handleSmartUnitize('all')}
-              allowThreeDoorPantryUnit={allowThreeDoorPantryUnit}
-              onToggleAllowThreeDoorPantryUnit={setAllowThreeDoorPantryUnit}
               fridgeModel={fridgeModel}
               onSetFridgeModel={setFridgeModel}
               fridgeHasFrame={fridgeHasFrame}
@@ -4758,7 +4754,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} onEdit={(wallId,boxId,field,cm,oldSeam) => {
+      {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} onCustomize={action=>{const r=applyUnitDesign(project,action);if(r.ok)commitState(r.next,true);showToast(r.message);}} onEdit={(wallId,boxId,field,cm,oldSeam) => {
         if (!Number.isFinite(cm)) return;
         if (field === 'width' || field === 'height' || field === 'elevY') { editCabinetDimension(wallId,boxId,field,cm,true); return; }
         commitState(prev => {

@@ -4,12 +4,14 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {ArrowLeft,Eye,EyeOff,DoorOpen,DoorClosed,Box,Layers,RotateCcw} from 'lucide-react';
 import {buildKitchen3DScene,disposeObject3D,applyAnimatedDoorProgress,CM,type Scene3DHitData} from '../cad/scene3dBuilder';
 import {getUnitsInBox,getBoxCarpentryElements} from '../cad/doorRules';
-import {getCornerBlockedZonesForWall} from '../cad/cornerLogic';
+import {analyzeCornerJunction, detectCornerJunctions,getCornerBlockedZonesForWall} from '../cad/cornerLogic';
 import {CABINET_BOARD_CM,CABINET_BACK_CM} from '../cad/constants';
-import type {ProjectState,CabinetBox,Wall} from '../cad/types';
+import type {UnitDesignAction} from '../cad/wardrobeDesign';
+import {buildCarcassParts} from '../cad/carcassParts';
+import type {ProjectState,CabinetBox,Wall,FacadeMount} from '../cad/types';
 type Layer='base'|'upper'|'tall'|'all';
 type Entry={key:string;wall:Wall;box:CabinetBox;start:number;end:number;label:string;gap:boolean;index:number};
-type Props={project:ProjectState;onClose:()=>void;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
+type Props={project:ProjectState;onClose:()=>void;onCustomize:(action:UnitDesignAction)=>void;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
 const btn='px-3 h-9 border rounded-lg border-slate-200 bg-white hover:bg-slate-100 text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition';
 const matches=(b:CabinetBox,l:Layer)=>l==='all'||(l==='base'?b.type==='base':l==='upper'?b.type==='wall'||b.type==='wall-deep':b.type==='tall'||b.type==='closet'||b.type==='fridge');
 const mm=(v:number)=>Math.round(v*10);
@@ -63,6 +65,7 @@ function standalonePreview(project:ProjectState,entry:Entry):ProjectState{
  });
  const box:CabinetBox={...source,offsetX:source.offsetX+s,width:e-s,doors,frames,unitDividers:source.unitDividers.filter(d=>d>s+.1&&d<e-.1).map(d=>d-s),
  shelves:source.shelves.filter(sh=>sh.endCm>s+.1&&sh.startCm<e-.1).map(sh=>({...sh,startCm:Math.max(0,sh.startCm-s),endCm:Math.min(e-s,sh.endCm-s)})),
+ wardrobeRods:source.wardrobeRods?.filter(sh=>sh.endCm>s+.1&&sh.startCm<e-.1).map(sh=>({...sh,startCm:Math.max(0,sh.startCm-s),endCm:Math.min(e-s,sh.endCm-s)})),
  handles:source.handles.filter(h=>doorIds.has(h.doorId))};
  return {...project,walls:project.walls.map(w=>w.id!==entry.wall.id?w:{...w,boxes:w.boxes.map(b=>b.id===source.id?box:b)})};
 }
@@ -134,7 +137,7 @@ function Preview({project,layer,entry,only,doors,open,onPick}:{project:ProjectSt
      const t=built?.wallTransforms.get(hit.wallId);if(!t)continue;
      const direct=h.object.userData as Scene3DHitData;const anim=built?.animatedDoors.find(a=>{let n:THREE.Object3D|null=h.object;while(n){if(n===a.group)return true;n=n.parent;}return !!direct.animationId&&a.doorId===direct.animationId;});
      const now=performance.now();if(anim){if(lastTap.key===anim.doorId&&now-lastTap.time<420){toggleDoor(anim);lastTap={key:'',time:0};return;}lastTap={key:anim.doorId,time:now};if(!only)return;}else lastTap={key:'',time:0};
-     if(only){const mesh=h.object as THREE.Mesh;mesh.geometry?.computeBoundingBox();const bb=mesh.geometry?.boundingBox;const sc=mesh.getWorldScale(new THREE.Vector3());if(bb){const size=bb.getSize(new THREE.Vector3()).multiply(sc);setPart((hit.kind||'mesh')+' · '+[size.x,size.y,size.z].map(v=>Math.round(v*1000)).join(' × ')+' mm');}}
+     if(only){const mesh=h.object as THREE.Mesh;mesh.geometry?.computeBoundingBox();const bb=mesh.geometry?.boundingBox;const sc=mesh.getWorldScale(new THREE.Vector3());if(Array.isArray(h.object.userData.stockSizeMm)){setPart(h.object.userData.stockPartId+' · '+h.object.userData.stockSizeMm.join(' × ')+' mm');}else if(bb){const size=bb.getSize(new THREE.Vector3()).multiply(sc);setPart((hit.kind||'mesh')+' · '+[size.x,size.y,size.z].map(v=>Math.round(v*1000)).join(' × ')+' mm');}}
      else pickRef.current?.(hit.wallId,hit.boxId,h.point.clone().sub(t.origin).dot(t.tangent)/CM);break;
     }
    };
@@ -147,21 +150,31 @@ function Preview({project,layer,entry,only,doors,open,onPick}:{project:ProjectSt
 function Field({label,value,onChange,disabled=false}:{label:string;value:number;onChange:(v:number)=>void;disabled?:boolean}){
  return <label className="flex items-center justify-between gap-2 text-sm">{label}<span dir="ltr"><input key={value} disabled={disabled} className="border border-slate-300 rounded-md w-24 px-2 py-1.5 text-center tabular-nums disabled:bg-slate-100" type="number" step="1" defaultValue={mm(value)} onBlur={e=>{const v=Number(e.target.value);if(e.target.value.trim()!==''&&Number.isFinite(v)&&v>=0&&v!==mm(value))onChange(v/10);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/> mm</span></label>;
 }
-export function UnitBuilder({project,onClose,onEdit}:Props){
- const [layer,setLayer]=useState<Layer>('base'),[selected,setSelected]=useState(''),[doors,setDoors]=useState(true),[open,setOpen]=useState(false);
+export function UnitBuilder({project,onClose,onEdit,onCustomize}:Props){
+ const [cornerForm,setCornerForm]=useState(false),[cornerKey,setCornerKey]=useState(''),[la,setLa]=useState(180),[lb,setLb]=useState(180),[da,setDa]=useState(60),[db,setDb]=useState(55),[ch,setCh]=useState(240);
+ const corners=detectCornerJunctions(project.walls,project.cornerOwners).filter(j=>{const a=project.walls.find(w=>w.id===j.wallAId),b=project.walls.find(w=>w.id===j.wallBId);return a&&b&&analyzeCornerJunction(a,j.wallAEnd,b,j.wallBEnd).kind==='inside-90';});
+ const [preview,setPreview]=useState<'wardrobe'|'corner'|null>(null);
+ const [mode,setMode]=useState<'mixed'|'shelves'|'long'|'short'>('mixed'),[shelves,setShelves]=useState(5),[drawers,setDrawers]=useState(3),[drawerHeight,setDrawerHeight]=useState(65),[drawerLayout,setDrawerLayout]=useState<'equal'|'stepped'>('stepped'),[elev,setElev]=useState(130);
+ const [layer,setLayer]=useState<Layer>(project.walls.some(w=>w.boxes.some(b=>b.type==='closet'||b.type==='tall'))?'tall':'base'),[selected,setSelected]=useState(''),[doors,setDoors]=useState(true),[open,setOpen]=useState(false);
  const list=useMemo(()=>entries(project,layer),[project,layer]);
  const entry=list.find(e=>e.key===selected)||list.find(e=>!e.gap)||list[0];
  const edit=(field:Parameters<Props['onEdit']>[2],v:number,seam?:number)=>{if(entry)onEdit(entry.wall.id,entry.box.id,field,v,seam);};
  const choose=(wallId:string,boxId:string,x:number)=>{const es=list.filter(e=>e.wall.id===wallId&&e.box.id===boxId&&e.index!==-1);const e=es.find(e=>x>=e.box.offsetX+e.start-.05&&x<=e.box.offsetX+e.end+.05)||es[0];if(e)setSelected(e.key);};
+ const target=entry?{wallId:entry.wall.id,boxId:entry.box.id,startCm:entry.start,endCm:entry.end}:null;
+ const tall=entry?.box.type==='tall'||entry?.box.type==='closet';
+ const design=(alternative:boolean)=>{if(target)onCustomize({...target,kind:'wardrobe',mode,shelfCount:shelves,drawerCount:drawers,drawerHeightCm:drawerHeight,drawerLayout,alternative});};
+ const mount=(m:FacadeMount)=>{if(target)onCustomize({...target,kind:'facade',mount:m});};
  const blocked=entry?getCornerBlockedZonesForWall(entry.wall,project.walls,project.cornerOwners):[];
  const carpentry=entry?getBoxCarpentryElements(entry.box,entry.wall,blocked,project.columns||[]).filter(p=>p.startCm<entry.end&&p.startCm+p.widthCm>entry.start):[];
  const canRight=entry?.box.unitDividers.some(d=>Math.abs(d-entry.end)<.1),canLeft=entry?.box.unitDividers.some(d=>Math.abs(d-entry.start)<.1);
  return <section data-testid="unit-builder" className="absolute inset-0 z-[80] bg-slate-100 flex flex-col text-slate-800" dir="rtl">
  <header className="bg-white border-b border-slate-200 flex items-center gap-1.5 px-2 py-1 overflow-x-auto shrink-0"><button className={btn} onClick={onClose}><ArrowLeft size={16}/> بازگشت</button><span className="inline-flex items-center gap-2 font-bold text-sm shrink-0 px-2"><Box size={17} className="text-indigo-600"/> Unit Builder</span>
  <div className="inline-flex rounded-lg bg-slate-100 border border-slate-200 p-0.5 gap-0.5 shrink-0">{(['base','upper','tall','all'] as Layer[]).map((v,i)=><button key={v} onClick={()=>{setLayer(v);setSelected('');}} className={'h-8 px-3 rounded-md text-[13px] font-bold '+(layer===v?'bg-indigo-600 text-white shadow-sm':'text-slate-600 hover:bg-white')}>{['زمینی','هوایی','قدی','همه'][i]}</button>)}</div>
+ <button className={btn} onClick={()=>{setPreview(null);setCornerForm(v=>!v);}}>ساخت کمد L</button><button className={btn} onClick={()=>setPreview(v=>v==='wardrobe'?null:'wardrobe')}>پیش‌نمایش ۴۵°</button><button className={btn} onClick={()=>setPreview(v=>v==='corner'?null:'corner')}>کنج قدی</button>
  <button className={btn+(!doors?' !bg-indigo-50 !text-indigo-700':'')} title="نمایش یا پنهان کردن درها" aria-pressed={!doors} onClick={()=>setDoors(v=>!v)}>{doors?<Eye size={16}/>:<EyeOff size={16}/>} {doors?'مخفی کردن درها':'نمایش درها'}</button>
  <button className={btn+(open?' !bg-indigo-50 !text-indigo-700':'')} title="باز و بسته کردن همه درهای قابل بازشو" aria-pressed={open} onClick={()=>{setDoors(true);setOpen(v=>!v);}}>{open?<DoorClosed size={16}/>:<DoorOpen size={16}/>} {open?'بستن همه':'باز کردن همه'}</button></header>
- <div className="flex-1 min-h-0 grid grid-rows-2 gap-2 p-2">
+ {cornerForm&&!preview&&<div className="shrink-0 bg-white border-b p-3 flex flex-wrap gap-3 items-center text-sm"><label>کنج <select className="border rounded p-1" value={cornerKey||corners[0]?.key||''} onChange={e=>setCornerKey(e.target.value)}>{corners.map(j=><option key={j.key} value={j.key}>{project.walls.find(w=>w.id===j.wallAId)?.name} / {project.walls.find(w=>w.id===j.wallBId)?.name}</option>)}</select></label>{corners.length? <><Field label="طول ضلع اول" value={la} onChange={setLa}/><Field label="طول ضلع دوم" value={lb} onChange={setLb}/><Field label="عمق اول" value={da} onChange={setDa}/><Field label="عمق دوم" value={db} onChange={setDb}/><Field label="ارتفاع" value={ch} onChange={setCh}/><button className={btn+' !bg-indigo-600 !text-white'} onClick={()=>{onCustomize({kind:'corner-wardrobe',cornerKey:cornerKey||corners[0].key,lengthA:la,lengthB:lb,depthA:da,depthB:db,height:ch,shelfCount:shelves});setLayer('tall');}}>ساخت در پروژه</button></>:<span>ابتدا دو دیوار متصل با کنج داخلی رسم کنید.</span>}<button className={btn} onClick={()=>setCornerForm(false)}>بستن</button></div>}
+ {preview?<div className="flex-1 min-h-0 flex flex-col"><div className="p-2 bg-amber-50 text-[13px] flex justify-between items-center">پیش‌نمایش مستقل کنج؛ مدل هنوز به پروژه منتقل نمی‌شود.<button className={btn} onClick={()=>setPreview(null)}>بازگشت به یونیت‌های پروژه</button></div><iframe title="طراح پارامتریک کنج" className="flex-1 min-h-0 w-full border-0" src={import.meta.env.BASE_URL+'workshops/'+(preview==='wardrobe'?'wardrobe-designer.html':'corner-designer.html')}/></div>:<div className="flex-1 min-h-0 grid grid-rows-2 gap-2 p-2">
  <div className="grid grid-cols-[minmax(0,1fr)_minmax(150px,25%)] min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm" dir="rtl">
  <div className="flex flex-col min-h-0 min-w-0"><div className="h-9 px-3 shrink-0 border-b border-slate-200 flex items-center gap-2 text-[13px] font-bold"><Layers size={16} className="text-indigo-600"/> نمای کلی کابینت‌ها <span className="ms-auto text-xs font-normal text-slate-500">انتخاب یونیت با کلیک</span></div><div className="flex-1 min-h-0 relative"><Preview project={project} layer={layer} entry={entry} only={false} doors={doors} open={open} onPick={choose}/></div></div>
  <aside className="bg-white border-r border-slate-200 flex flex-col min-h-0"><div className="h-9 px-3 shrink-0 border-b border-slate-200 flex items-center justify-between text-[13px] font-bold">یونیت‌ها <span className="rounded-md bg-slate-100 text-slate-600 px-2 py-0.5">{list.filter(e=>!e.gap).length}</span></div><div className="overflow-y-auto p-2 space-y-1">{list.map((e,i)=><button key={e.key} className={'w-full text-right p-2 rounded-lg border flex gap-2 items-center text-xs transition '+(entry?.key===e.key?'border-indigo-400 bg-indigo-50 text-indigo-900':e.gap?'border-amber-200 bg-amber-50':'border-transparent hover:bg-slate-50')} onClick={()=>setSelected(e.key)}><span className={'w-7 h-7 shrink-0 rounded-md grid place-items-center font-bold '+(entry?.key===e.key?'bg-indigo-600 text-white':'bg-slate-100 text-slate-500')}>{i+1}</span><span className="min-w-0"><b className="block truncate">{e.label}</b><span className="block text-slate-500 mt-1">{e.wall.name} · {mm(e.end-e.start)} mm</span></span></button>)}{!list.length&&<p className="p-2 text-xs text-slate-500">یونیتی در این دسته وجود ندارد.</p>}</div></aside>
@@ -172,14 +185,28 @@ export function UnitBuilder({project,onClose,onEdit}:Props){
  <Field label="عرض یونیت" value={entry.end-entry.start} disabled={entry.box.type==='fridge'||(!canLeft&&!canRight&&(entry.start!==0||Math.abs(entry.end-entry.box.width)>.1))} onChange={v=>canRight?edit('seam',entry.start+v,entry.end):canLeft?edit('seam',entry.end-v,entry.start):edit('width',v)}/>
  <div className="text-xs text-slate-500 border-t border-slate-100 pt-2">ابعاد باکس مشترک</div>
  <Field label="ارتفاع" value={entry.box.height} disabled={entry.box.type==='fridge'} onChange={v=>edit('height',v)}/>
- <Field label="عمق" value={entry.box.depth} disabled={entry.box.type==='fridge'} onChange={v=>edit('depth',v)}/>
+ <Field label="عمق" value={entry.box.depth} disabled={entry.box.type==='fridge'} onChange={v=>tall&&target?onCustomize({...target,kind:'depth',value:v}):edit('depth',v)}/>
  <Field label="ارتفاع از کف" value={entry.box.elevY} disabled={entry.box.type==='fridge'} onChange={v=>edit('elevY',v)}/>
  {entry.box.type==='base'&&<Field label="ارتفاع پاخور" value={entry.box.plinth} onChange={v=>edit('plinth',v)}/>}
+ {entry.box.type!=='fridge'&&<div className="space-y-2 border-t border-slate-200 pt-2">
+ <label className="flex flex-col gap-1 text-sm font-bold">نصب در و قاب<select className="border rounded-lg p-2 text-sm font-normal" value={entry.box.facadeMount??'overlay'} onChange={e=>mount(e.target.value as FacadeMount)}><option value="overlay">روکار؛ بدنه پنهان</option><option value="body-inset">توکار؛ لبه بدنه ۱۶ میلی‌متر</option><option value="framed-inset">توکار؛ قاب ۵۰ میلی‌متر</option></select></label>
+ {entry.box.facadeMount==='framed-inset'&&<Field label="عرض قاب" value={entry.box.frames?.find(f=>f.facadePreset)?.widthCm??5} onChange={v=>target&&onCustomize({...target,kind:'facade',mount:'framed-inset',frameWidthCm:v})}/>}
+ <Field label="فاصله ریل هر طرف" value={entry.box.drawerRailClearanceCm??1.25} onChange={v=>target&&onCustomize({...target,kind:'rail',value:v})}/>
+ {tall&&<div className="space-y-2 pt-2 border-t border-slate-200"><h4 className="font-bold text-sm">طراحی داخلی کمد</h4><label className="flex gap-2 items-center justify-between text-sm">نوع داخل<select className="border rounded p-1" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="mixed">ترکیبی</option><option value="shelves">طبقه‌بندی</option><option value="long">رگال بلند</option><option value="short">رگال دوطبقه</option></select></label>
+ <label className="flex justify-between items-center gap-2 text-sm">تعداد طبقات<input className="border rounded p-1 w-16 text-center" type="number" min={0} max={15} value={shelves} onChange={e=>setShelves(+e.target.value)}/></label>
+ <label className="flex justify-between items-center gap-2 text-sm">تعداد کشو<input className="border rounded p-1 w-16 text-center" type="number" min={0} max={6} value={drawers} onChange={e=>setDrawers(+e.target.value)}/></label>
+ <Field label="ارتفاع مجموع کشوها" value={drawerHeight} onChange={setDrawerHeight}/>
+ <label className="flex justify-between items-center text-sm">نوع کشو<select className="border rounded p-1" value={drawerLayout} onChange={e=>setDrawerLayout(e.target.value as typeof drawerLayout)}><option value="stepped">پلکانی</option><option value="equal">هم‌اندازه</option></select></label>
+ <div className="flex flex-wrap gap-1"><button className={btn+' !bg-indigo-600 !text-white'} onClick={()=>design(false)}>طراحی یونیت</button><button className={btn} onClick={()=>design(true)}>طرح دیگر</button></div>
+ {entry.box.type==='tall'&&<><Field label="ارتفاع نصب تجهیز از کف" value={elev} onChange={setElev}/><div className="flex flex-wrap gap-1">{(['builtin-oven','microwave'] as const).map(a=><button key={a} className={btn} onClick={()=>target&&onCustomize({...target,kind:'appliance',appliance:a,elevY:elev})}>{a==='microwave'?'افزودن ماکروفر':'افزودن فر'}</button>)}</div></>}
+ </div>}
+ </div>}
  <div className="text-xs border-t border-slate-100 pt-2 text-slate-600">ضخامت بدنه: {mm(CABINET_BOARD_CM)} mm · پشت: {mm(CABINET_BACK_CM)} mm</div>
  <div className="text-xs text-slate-600">درب‌ها: {entry.box.doors.filter(d=>d.startCm<entry.end&&d.startCm+d.widthCm>entry.start).length} · طبقات: {entry.box.shelves.filter(s=>s.startCm<entry.end&&s.endCm>entry.start).length}</div>
  {entry.box.doors.some(d=>d.startCm<entry.end-.1&&d.startCm+d.widthCm>entry.start+.1&&(d.startCm<entry.start-.1||d.startCm+d.widthCm>entry.end+.1))&&<p className="text-xs text-amber-700">درِ عبوری از مرز یونیت در نمای کلی قابل بررسی است.</p>}
- {carpentry.map((p,i)=><div key={i} className="text-xs text-slate-500" dir="ltr">{p.kind}: {mm(p.widthCm)} × {mm(p.heightCm)} mm</div>)}
+ {entry.box.type!=='fridge'&&buildCarcassParts(entry.box.type,entry.end-entry.start,entry.box.height-entry.box.plinth-entry.box.countertopCm,entry.box.depth).map(p=><div key={p.id} className="text-xs text-slate-500" dir="ltr">{p.id}: {p.stock.slice(3).map((v,i)=>mm(v-p.stock[i])).join(' × ')} mm{p.grooves.length?' · groove':''}</div>)}
+ {carpentry.filter(p=>p.kind!=='top-rail').map((p,i)=><div key={i} className="text-xs text-slate-500" dir="ltr">{p.kind}: {mm(p.widthCm)} × {mm(p.heightCm)} mm</div>)}
  {entry.start>.1||entry.end<entry.box.width-.1?<p className="text-xs text-slate-500">نمای پایین: بازسازی مستقل بازه شناسایی‌شده با موتور اصلی؛ نمای بالا: مدل واقعی پروژه.</p>:null}
  </>}</>:<p className="text-sm text-slate-500">ابتدا یک یونیت انتخاب کنید.</p>}</div></aside>
- </div></div></section>;
+ </div></div>}</section>;
 }

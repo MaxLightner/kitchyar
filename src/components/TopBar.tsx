@@ -53,6 +53,7 @@ interface TopBarProps {
   isFullscreen?: boolean;
   onOpenStyles?: () => void;
   onSmartDesign?: () => void;
+  onSmartAlternative?: () => void;
   onSmartUnitize?: () => void;
   onNewProject: () => void;
   onUndo: () => void;
@@ -108,6 +109,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   isFullscreen = false,
   onOpenStyles,
   onSmartDesign,
+  onSmartAlternative,
   onSmartUnitize,
   onNewProject,
   onUndo,
@@ -255,7 +257,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 data-testid="smart-design-btn"
                 onClick={onSmartDesign}
                 aria-label="درب‌گذاری و طراحی هوشمند آشپزخانه"
-                title="درب‌گذاری خودکار، تنظیم گاز/هود و سینک/آبچکان و چیدمان دستگیره‌ها"
+                title="ساخت آشپزخانه از دیوار خالی، تقسیم واقعی یونیت و تنظیم تجهیزات"
                 className="h-8 px-2.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[13px] font-extrabold inline-flex items-center gap-1 shrink-0 transition active:scale-95"
               >
                 <Wand2 className="w-3.5 h-3.5" />
@@ -263,6 +265,9 @@ export const TopBar: React.FC<TopBarProps> = ({
               </button>
             )}
 
+            {onSmartAlternative && <button type="button" data-testid="smart-alternative-btn" onClick={onSmartAlternative}
+              title="جایگزینی طرح تولیدشده توسط سالور؛ قابل بازگشت با Undo"
+              className="h-8 px-2.5 rounded-lg border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-800 text-[13px] font-bold shrink-0">طرح دیگر</button>}
             {onSmartUnitize && (
               <button
                 type="button"

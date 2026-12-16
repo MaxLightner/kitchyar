@@ -498,13 +498,6 @@ export function getUnitsInBox(
     const hasDrawer = unitDoors.some((d) => d.kind === 'drawer');
     const hasLift = unitDoors.some((d) => d.kind === 'lift');
     const hingedCount = unitDoors.filter((d) => d.kind === 'door').length;
-    const pantryCount = unitDoors.filter(
-      (d) => d.kind === 'door' && d.hardwareKind === 'pantry-pullout'
-    ).length;
-    const regularHingedCount = hingedCount - pantryCount;
-    const isThreeDoorPantryUnit =
-      pantryCount === 1 && regularHingedCount === 2 && uWidth <= 145;
-
     let canHaveShelves = true;
     let blockedReason: string | undefined;
 
@@ -514,7 +507,7 @@ export function getUnitsInBox(
     } else if (hasDrawer) {
       canHaveShelves = false;
       blockedReason = 'کشو تقسیم‌بندی داخلی (طبقه) نمی‌گیرد';
-    } else if (!isThreeDoorPantryUnit && (hingedCount >= 3 || (hingedCount >= 1 && uWidth > 125))) {
+    } else if (hingedCount >= 3 || (hingedCount >= 1 && uWidth > 125)) {
       canHaveShelves = false;
       blockedReason = 'ابتدا با ابزار یونیت روی درز بین درب‌ها کلیک کنید تا مرز یونیت مشخص شود (حداکثر ۲ درب در هر یونیت)';
     }
@@ -3675,7 +3668,7 @@ export function findParentBoxForAppliance(wall: Wall, app: ApplianceItem): Cabin
 /** Door geometry within the usable front. Trims are measured from the inner frame. */
 export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
   const full = { door, trimTop: 0, trimBottom: 0 };
-  if (box.type !== 'tall' && box.type !== 'base') return [full];
+  if (box.type !== 'tall' && box.type !== 'base' && box.type !== 'closet') return [full];
   const insets = getBoxFrameInsets(box);
   const xScale = Math.max(0.2, (box.width - insets.left - insets.right) / Math.max(1, box.width));
   const xOrigin = box.offsetX + insets.left;
@@ -3694,7 +3687,23 @@ export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall):
     const high = box.type === 'base' ? top : Math.min(top, y + (APPLIANCE_CONFIGS[app.kind].heightCm ?? 60));
     return high > low ? [{ id: app.id, left, right, low, high }] : [];
   });
-  if (!openings.length) return [full];
+  if (!openings.length) {
+    const stack=door.lowerDrawers;
+    if(stack&&door.kind==='door'&&(box.type==='tall'||box.type==='closet')){
+      const count=Math.max(1,Math.min(6,Math.round(stack.count)));
+      const height=Math.max(18,Math.min(top-bottom-30,stack.heightCm));
+      if(height>=18&&top-bottom-height>=29){
+        const ratios=Array.from({length:count-1},(_,i)=>
+          stack.layout==='stepped'?((i+1)*(i+2))/(count*(count+1)):(i+1)/count);
+        return [
+          {door:{...door,kind:'drawer',drawerRatios:ratios,drawerBand:undefined,tallDoorSplit:false,lowerDrawers:undefined},
+            trimBottom:0,trimTop:top-bottom-height,compartmentKey:'wardrobe-bottom'},
+          {door:{...door,drawerBand:undefined,tallDoorSplit:false,lowerDrawers:undefined},trimBottom:height,trimTop:0,compartmentKey:'wardrobe-top'}
+        ];
+      }
+    }
+    return [full];
+  }
   const edges = [...new Set([start, end, ...openings.flatMap(o => [o.left, o.right])])].sort((a,b) => a-b);
   return edges.slice(1).flatMap((right, i) => {
     const left = edges[i];
@@ -5066,8 +5075,16 @@ export function ensurePairedDoorUnitDividers(
     return [];
   }
 
+  // Pantry is a separate pull-out unit, not the third leaf of a double-door bay.
+  const pantrySeams: number[]=[];
+  for(const d of box.doors.filter(d=>d.hardwareKind==='pantry-pullout')){
+    for(const s of [d.startCm,d.startCm+d.widthCm])if(s>2&&s<box.width-2&&
+       !isDividerNearBlockedCorner(box,s,blockedZones)&&!box.unitDividers.some(u=>Math.abs(u-s)<1.5)){
+      box.unitDividers.push(s);pantrySeams.push(s);
+    }
+  }
   const units = getUnitsInBox(box, blockedZones);
-  const addedDividers: number[] = [];
+  const addedDividers: number[] = [...pantrySeams];
 
   for (const unit of units) {
     const hinged = unit.doors.filter((d) => d.kind === 'door' && d.hardwareKind !== 'pantry-pullout');
@@ -5173,7 +5190,7 @@ export interface SmartUnitizeOptions {
  * - Detects narrow 15–29cm doors adjacent to gas/fridge or disproportionate 105–135cm 3-door runs beside gas
  *   and converts the gas/fridge-adjacent door into a pull-out pantry (`hardwareKind: 'pantry-pullout'`, vertical center handle, no hingeSide).
  * - Pairs remaining hinged doors into 2-door symmetrical units (`left` + `right`) without dividers inside pairs,
- *   or builds a 3-door `[pantry + pair]` unit when `allowThreeDoorUnit` is enabled.
+ *   and keeps pull-out pantries in separate units (legacy flag is ignored).
  * - Sets ergonomic obstacle-facing `hingeSide` on single doors next to walls, corners, or fridges.
  */
 export function optimizeBoxUnitsSmart(
@@ -5372,12 +5389,9 @@ export function optimizeBoxUnitsSmart(
       syncDoorHandleSide(pair[0], 'left');
       syncDoorHandleSide(pair[1], 'right');
       pairedUnits++;
-      if (options.allowThreeDoorUnit) {
-        threeDoorUnits++;
-      } else {
-        const seam = pantryIdx === 0 ? run[0].startCm + run[0].widthCm : run[1].startCm + run[1].widthCm;
-        pushDivider(seam);
-      }
+      // A pull-out pantry always has its own carcass, even for legacy callers requesting three leaves.
+      const seam = pantryIdx === 0 ? run[0].startCm + run[0].widthCm : run[1].startCm + run[1].widthCm;
+      pushDivider(seam);
       continue;
     }
 

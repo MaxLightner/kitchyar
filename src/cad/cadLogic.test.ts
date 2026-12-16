@@ -2167,7 +2167,7 @@ test('Criterion 3: Seam click inserts into open gap and multi-door brush shrinks
   assert.ok(failPrev.reason?.includes('برای 4 درب، عرض درب یا دهانه باید حداقل 120cm باشد'));
 });
 
-test('Criterion 4: optimizeBoxUnitsSmart handles pantry beside gas/fridge, 2-door pairs, 3-door option, and ergonomic hinges', () => {
+test('Criterion 4: optimizeBoxUnitsSmart handles pantry beside gas/fridge, 2-door pairs, no 3-door units, and ergonomic hinges', () => {
   const wall = createWall('دیوار ۱', 0, 0, 300, 0, 1);
   const box = createEmptyBox('base', 0, 275);
   box.doors = [
@@ -2199,12 +2199,11 @@ test('Criterion 4: optimizeBoxUnitsSmart handles pantry beside gas/fridge, 2-doo
   // Wall-adjacent single door hinges toward wall (left)
   assert.equal(box.doors.find((d) => d.id === 'd_wall')!.hingeSide, 'left');
 
-  // 2) allowThreeDoorUnit: true keeps [pantry + pair] in one undivided 3-door unit (no divider between d_a and d_b)
+  // 2) Legacy option must not bypass the manufacturing constraint.
   optimizeBoxUnitsSmart(box, wall, [wall], [], { allowThreeDoorUnit: true });
-  assert.ok(!box.unitDividers.some((u) => Math.abs(u - 195) < 1));
+  assert.ok(box.unitDividers.some((u) => Math.abs(u - 195) < 1));
   const units = getUnitsInBox(box, []);
-  const threeUnit = units.find((u) => Math.abs(u.startCm - 155) < 1);
-  assert.ok(threeUnit && threeUnit.hingedCount === 3 && threeUnit.canHaveShelves === true);
+  assert.ok(units.every(u=>u.hingedCount<=2));
 });
 
 test('Criterion 5: buildKitchen3DScene generates 3D drawer resize handles and door seam handles in select mode', () => {

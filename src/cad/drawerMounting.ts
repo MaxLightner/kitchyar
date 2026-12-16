@@ -7,7 +7,7 @@ export const DRAWER_SIDE_CLEARANCE_CM=1.25;
 export function drawerSupportSeams(box:CabinetBox):number[]{
  const seams=[...box.unitDividers];
  for(const d of box.doors){
-  if(d.kind!=='drawer')continue;
+  if(d.kind!=='drawer'&&!d.lowerDrawers)continue;
   for(const x of [d.startCm,d.startCm+d.widthCm]){
    if(x>2&&x<box.width-2&&!seams.some(s=>Math.abs(s-x)<.1))seams.push(x);
   }
@@ -22,5 +22,5 @@ export function drawerMountingBounds(box:CabinetBox,door:DoorUnit,insets:{left:n
  const left=s<=.1?CABINET_BOARD_CM:insets.left+(sl??s)*scaleX+CABINET_BOARD_CM;
  const right=e>=box.width-.1?box.width-CABINET_BOARD_CM:insets.left+(sr??e)*scaleX-CABINET_BOARD_CM;
  // Corner trims belong to facade, not to the structural mounting faces.
- return {left,right,clearance:DRAWER_SIDE_CLEARANCE_CM,leftSeam:sl,rightSeam:sr};
+ return {left,right,clearance:Math.max(1,Math.min(2,box.drawerRailClearanceCm??DRAWER_SIDE_CLEARANCE_CM)),leftSeam:sl,rightSeam:sr};
 }

@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>کمدساز KitchyAR</title>
+<meta name="claude:search" content="کمدساز سه‌بعدی: کمد مستقیم، L و کنج ۴۵ درجه با اندازه و چیدمان مستقل دو بازو. ابعاد و محتویات را می‌دهید، چیدمان پیشنهادی می‌سازد و با زدن روی در و کشو آن را باز می‌کنید.">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9e8e4;--panel:#fff;--ink:#222a33;--acc:#7a3f5c;--line:#cbc8c2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16181d;--panel:#22262d;--ink:#e9e7e3;--acc:#e29ab8;--line:#3b404a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#16181d;--panel:#22262d;--ink:#e9e7e3;--acc:#e29ab8;--line:#3b404a;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 Vazirmatn,Tahoma,sans-serif}
+main{max-width:1100px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 290px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+#view{height:68vh;min-height:360px;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
+form,#info{background:var(--panel);border-radius:10px;padding:10px 12px}
+aside{display:flex;flex-direction:column;gap:10px}
+label{display:flex;justify-content:space-between;gap:8px;margin:4px 0}
+input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+input[type=number]{width:90px}fieldset{border:1px solid var(--line);border-radius:8px;padding:6px 9px;margin:6px 0;min-width:0}legend{color:var(--acc);font-weight:700}#edit h3{font-size:14px;color:var(--acc);margin:8px 0 3px} #edit select{min-width:0;max-width:110px}input[type=checkbox]{accent-color:var(--acc)}
+#again{width:100%;background:var(--acc);color:var(--panel);border:0;padding:6px;margin-top:8px}
+p{margin:4px 0}
+</style></head><body><main>
+<div id="view"></div>
+<aside><form id="f" onsubmit="return false">
+<label>کاربری<select name="use"><option value="bed">کمد اتاق</option><option value="kit">قدی آشپزخانه</option><option value="lock">رختکن استخر و باشگاه</option><option value="van">میز آرایش تنها</option></select></label>
+<div id="shapeRow"><label>فرم کلی<select name="shape"><option value="straight">مستقیم</option><option value="l">L با کنج معمولی</option><option value="diag" selected>L با در کنج ۴۵°</option></select></label></div>
+<label><span id="wl">عرض کل</span><input type="number" name="W" step="50"></label>
+<label><span id="hl">ارتفاع کل</span><input type="number" name="H" step="50"></label>
+<label><span id="dl">عمق</span><input type="number" name="D" step="10"></label>
+<fieldset id="leg2"><legend>بازوی دوم</legend>
+<label>طول بازو<input name="W2" type="number" step="50" value="2000"></label>
+<label>ارتفاع<input name="H2" type="number" step="50" value="2600"></label>
+<label>عمق<input name="D2" type="number" step="10" value="550"></label>
+<div data-u="bed kit"><label>تعداد کشو<input name="n2" type="number" min="0" max="8" value="2"></label></div>
+</fieldset>
+<fieldset id="joint"><legend>یونیت مشترک کنج</legend>
+<label>پیشروی کنج از هر بازو<input name="C" type="number" step="10" value="420" min="250" max="650"></label>
+<label>تعداد طبقات کنج<input name="S" type="number" step="1" value="5" min="0" max="15"></label>
+<p id="cornerDims"></p>
+</fieldset>
+<label><span id="ll">سمت چپ</span><select name="L"><option value="wall">دیوار</option><option value="side" selected>نمایان</option></select></label>
+<label><span id="rl">سمت راست</span><select name="R"><option value="wall">دیوار</option><option value="side" selected>نمایان</option></select></label>
+<div data-u="bed kit van"><label><span id="nl">تعداد کشو</span><input type="number" name="n" value="3" min="0" max="8"></label></div>
+<div data-u="bed kit"><label>نوع کشو<select name="dt"><option value="over">روکار</option><option value="in">توکار</option></select></label></div>
+<div data-u="bed kit"><label>محل کشوها<select name="ds"><option value="spread">پخش</option><option value="left">سمت چپ</option><option value="right">سمت راست</option></select></label></div>
+<div data-u="bed kit lock"><label>لبه‌ی دور کار<select name="edge"><option value="0">معمولی</option><option value="50">پهن ۵ سانت</option><option value="80">پهن ۸ سانت</option></select></label></div>
+<div data-u="bed"><label>آویز بلند<input type="checkbox" name="long" checked></label><label>آویز کوتاه<input type="checkbox" name="short" checked></label><label>طبقه<input type="checkbox" name="shelf" checked></label><label>میز آرایش داخل کمد<input type="checkbox" name="van"></label></div>
+<div data-u="kit"><label>جای فر<input type="checkbox" name="oven" checked></label><label>جای مایکروفر<input type="checkbox" name="micro" checked></label></div>
+<div data-u="lock"><label>ردیف در<select name="tier"><option value="1">یک طبقه</option><option value="2">دو طبقه</option></select></label></div>
+<label>مخفی کردن درها<input type="checkbox" name="hide"></label>
+<button type="button" id="all">باز و بسته کردن همه</button>
+<button type="button" id="again">طرح دیگر</button>
+<div id="edit"></div></form><div id="info"></div></aside></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=16,f=document.querySelector('#f'),view=document.querySelector('#view'),info=document.querySelector('#info');
+const DEF={bed:[2500,2600,600],kit:[1800,2300,580],lock:[1400,1900,500],van:[1200,750,450]};
+let seed=1,parts=[],notes=[],desc=[];
+const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const add=(n,c,x,y,z,X,Y,Z,m)=>parts.push({n,c,b:[x,y,z,X,Y,Z],m});
+
+let lay=null,armLay={a:null,b:null};
+function carcass(x,X,z,Z,D){
+ add('بدنه','body',x,0,z,x+T,D,Z);add('بدنه','body',X-T,0,z,X,D,Z);
+ add('کف','body',x+T,0,z,X-T,D,z+T);add('پشت','back',x+T,D-19,z+T,X-T,D-16,Z);
+}
+const door=(x,X,z,Z,left)=>add('در','front',x+1,-18,z+2,X-1,-2,Z-2,{px:left?x+9:X-9,s:left?-1:1});
+// x,X: داخل دیواره‌ها؛ fa,fb: پهنای نمای روکار
+function drawer(x,X,z,Z,D,inner,fa=x,fb=X){
+ const m={slide:Math.min(400,D-150)},y=inner?22:-18,o=inner?30:0;
+ add(inner?'نمای کشوی توکار':'نمای کشوی روکار','front',inner?x+o+1:fa+1,y,z+2,inner?X-o-1:fb-1,y+16,Z-2,m);
+ const l=x+o+13,r=X-o-13,s=y+16,e=D-60,t=Z-30;
+ add('بغل کشو','shelf',l,s,z+20,l+T,e,t,m);add('بغل کشو','shelf',r-T,s,z+20,r,e,t,m);
+ add('جلوی باکس کشو','shelf',l+T,s,z+20,r-T,s+T,t,m);add('پشت باکس کشو','shelf',l+T,e-T,z+20,r-T,e,t,m);
+ add('کف کشو (داخل شیار)','back',l+T-4,s+T-4,z+28,r-T+4,e-T+4,z+34,m);
+ add('ریل','metal',x+o,s,z+55,l,e,z+90);add('ریل','metal',r,s,z+55,X-o,e,z+90);
+}
+const shelf=(a,b,z,D)=>add('طبقه','shelf',a,20,z,b,D-20,z+T);
+const rod=(a,b,z,D)=>add('میله‌ی آویز','metal',a,D/2-12,z,b,D/2+12,z+25);
+function vanityOnly(W,H,D,n){
+ const p=W>=1400?2:W>=1000?1:0;
+ add('صفحه‌ی میز','front',0,-18,H-25,W,D,H);
+ if(!p){add('پایه','body',0,0,0,T,D,H-25);add('پایه','body',W-T,0,0,W,D,H-25);
+  const k=Math.min(n,2),w=(W-2*T)/k;for(let i=0;i<k;i++)drawer(T+i*w,T+(i+1)*w,H-165,H-25,D,false);
+  if(n>k)notes.push('زیر صفحه فقط دو کشو جا می‌شود.')}
+ else for(let j=0;j<p;j++){
+  const x=j?W-400:0,k=Math.min(4,p===2?(j?n>>1:Math.ceil(n/2)):n),h=(H-157)/k;
+  carcass(x,x+400,100,H-25,D);
+  for(let i=0;i<k;i++)drawer(x+T,x+400-T,116+i*h,116+(i+1)*h,D,false,x,x+400)}
+ if(W-p*400<600)notes.push('جای پا کمتر از ۶۰ سانت است.');
+ const c=p===1?400+(W-400)/2:W/2,hw=Math.min(300,W/2-50);
+ add('آینه','mirror',c-hw,D-16,H+150,c+hw,D,H+1000);desc.push('میز آرایش، آینه روی دیوار');
+}
+function plan(v,IW){
+ const{use,n}=v,oven=use==='kit'&&(v.oven||v.micro)&&IW>=600,rest=IW-(oven?600:0);
+ let k=Math.round(rest/500);while(k&&rest/k>600)k++;while(k>1&&rest/k<400)k--;if(rest>0&&!k)k=1;
+ const cols=[];for(let i=0;i<k;i+=2)cols.push({d:Math.min(2,k-i),bays:[]});shuffle(cols);
+ if(oven)cols[rnd()<.5?'unshift':'push']({d:1,oven:true,bays:[]});
+ if(use==='bed'&&v.van){const c=cols.find(c=>c.d===2);c?c.van=true:notes.push('میز آرایش داخل کمد بخش دو‌در می‌خواهد.')}
+ let pool=use==='kit'?['shelf']:['long','short','shelf'].filter(m=>v[m]);if(!pool.length)pool=['shelf'];
+ const bays=[];
+ for(const c of cols)if(!c.van&&!c.oven){const w=c.d*rest/k;c.split=c.d===2&&(rnd()<.5||(w>832&&pool.join()==='shelf'));
+  for(let i=0;i<(c.split?2:1);i++){const q={dr:0,wide:!c.split&&w>832};c.bays.push(q);bays.push(q)}}
+ const hang=pool.filter(m=>m!=='shelf'),queue=shuffle([...pool]);
+ for(const q of[...bays].sort((a,b)=>b.wide-a.wide)){
+  if(q.wide&&hang.length){const i=queue.findIndex(m=>m!=='shelf');q.mod=i<0?hang[0]:queue.splice(i,1)[0]}
+  else q.mod=queue.shift()||pool[rnd()*pool.length|0]}
+ if(queue.length)notes.push('همه‌ی محتویات جا نشد.');
+ let left=n;const ok=bays.filter(q=>q.mod!=='short');
+ if(v.ds==='right')ok.reverse();
+ if(v.ds==='spread'){shuffle(ok);for(let r=0;r<4;r++)for(const q of ok)if(left>0){q.dr++;left--}}
+ else for(const q of ok){q.dr=Math.min(5,left);left-=q.dr}
+ if(left>0)notes.push(`${left} کشو جا نشد.`);
+ return cols;
+}
+function buildLinear(v){
+ parts=[];notes=[];desc=[];
+ const{use,W,H,D,L,R,n,tier}=v,inner=v.dt==='in',E=+v.edge;
+ if(!(W>=(v.arm?300:600)&&W<=5000&&D>=350&&D<=700&&(use==='van'?H>=650&&H<=850:H>=1500&&H<=2800)))throw Error('ابعاد خارج از محدوده است: عرض ۶۰۰ تا ۵۰۰۰، عمق ۳۵۰ تا ۷۰۰.');
+ if(use==='van'){lay=null;return vanityOnly(W,H,D,n)}
+ const pl=use==='lock'?150:100,x0=L==='wall'?30:0,x1=W-(R==='wall'?30:0),IW=x1-x0;
+ const top=use!=='lock'&&H>2300?Math.max(350,H-2200):0,Z=H-top,HD=E?H-E:H,zb=pl+T;
+ // دیواره‌ی بیرونی: یک ورق؛ در سمت نمایان هم‌رنگ نما
+ for(const[s,a,fill]of[[L,x0,0],[R,x1-T,x1]]){const open=s!=='wall';
+  add(open?'بدنه‌ی نمایان':'بدنه',open?'front':'body',a,0,open?0:pl,a+T,D,H);
+  if(!open)add('فیلر کنار دیوار','front',fill,-18,pl,fill+30,0,H);}
+ if(E){add('لبه‌ی پهن بالا (نوار فارسی)','front',0,-18,H-E,W,-2,H);
+  if(L!=='wall'&&v.frameL!==false){add('لبه‌ی پهن چپ (نوار فارسی)','front',0,-18,0,E,-2,H-E);add('زیرکار لولا','shelf',T,0,zb,E,60,H-E)}
+  if(R!=='wall'&&v.frameR!==false){add('لبه‌ی پهن راست (نوار فارسی)','front',W-E,-18,0,W,-2,H-E);add('زیرکار لولا','shelf',W-E,0,zb,W-T,60,H-E)}}
+ add('پاخور','body',x0+T,30,0,x1-T,46,pl);
+ const dmin=E&&L!=='wall'&&v.frameL!==false?E:x0,dmax=E&&R!=='wall'&&v.frameR!==false?W-E:x1;
+ const dr=(a,b,z,Z2,l)=>door(Math.max(a,dmin),Math.min(b,dmax),z,Math.min(Z2,HD),l);
+ let cols;
+ if(use==='lock'){lay=null;const k=Math.max(1,Math.round(IW/350));cols=Array.from({length:k},()=>({d:1,w:IW/k}))}
+ else{lay=lay||plan(v,IW);cols=lay;const ov=cols.filter(c=>c.oven).length,k=cols.reduce((s,c)=>s+(c.oven?0:c.d),0);
+  for(const c of cols)c.w=c.oven?600:c.d*(IW-600*ov)/k}
+ let x=x0;
+ cols.forEach((c,i)=>{
+  const X=x+c.w,a=i?x+8:x+T,b=i<cols.length-1?X-8:X-T,half=c.w/c.d;
+  if(i)add('دیواره‌ی مشترک','body',x-8,0,pl,x+8,D,H);
+  add('کف','body',a,0,pl,b,D,zb);add('سقف','body',a,0,H-T,b,D,H);add('پشت','back',a,D-19,zb,b,D-16,H-T);
+  const doors=(z0,z1,j)=>dr(x+j*half,x+(j+1)*half,z0,z1,c.d===2?j===0:i<cols.length/2);
+  if(top){add('طبقه‌ی باکس بالا','body',a,0,Z,b,D-19,Z+T);for(let j=0;j<c.d;j++)doors(Z,H,j)}
+  if(use==='lock'){const t=+tier,h=(H-pl)/t;
+   for(let j=0;j<t;j++){const z=pl+j*h;if(j)shelf(a,b,z,D);shelf(a,b,z+h-280,D);rod(a,b,z+h-340,D);dr(x,X,z+18,z+h-18,true)}}
+  else if(c.van){add('صفحه‌ی میز','front',a,0,750,b,D-20,775);const w=(b-a)/2;
+   for(let j=0;j<2;j++)drawer(a+j*w,a+(j+1)*w,620,750,D,false);
+   add('آینه','mirror',x+c.w/2-300,D-25,850,x+c.w/2+300,D-19,1700);shelf(a,b,1800,D);desc.push(`ستون ${i+1}: میز آرایش`)}
+  else if(c.oven){const zl=v.oven?800:1100,zh=zl+(v.oven?600:0)+(v.micro?400:0),nd=v.oven?2:3,h=(zl-T-zb)/nd;
+   for(let j=0;j<nd;j++)drawer(a,b,zb+j*h,zb+(j+1)*h,D,false,x,X);
+   shelf(a,b,zl-T,D);shelf(a,b,zh,D);if(v.oven&&v.micro)shelf(a,b,1400-T,D);
+   if(v.oven)add('فر','dark',a+4,0,zl,b-4,D-60,zl+580);
+   if(v.micro){const z=v.oven?1400:zl;add('مایکروفر','dark',a+4,0,z,b-4,D-100,z+380)}
+   dr(x,X,zh,Z,true);desc.push(`ستون ${i+1}: ${[v.oven&&'فر',v.micro&&'مایکروفر'].filter(Boolean).join(' و ')}`)}
+  else{const m=c.split?2:1,w=(b-a-(m-1)*T)/m;
+   if(c.split)add('دیواره‌ی وسط','body',x+c.w/2-8,0,zb,x+c.w/2+8,D-19,Z);
+   c.bays.forEach((q,j)=>{
+    const qa=a+j*(w+T),qb=qa+w,zs=zb+q.dr*200,zt=top?Z:H-T;
+    for(let r=0;r<q.dr;r++)drawer(qa,qb,zb+r*200,zb+(r+1)*200,D,inner,x+j*c.w/m,x+(j+1)*c.w/m);
+    if(q.dr){shelf(qa,qb,zs,D);if(inner)for(const s of[qa,qb-30])for(const y of[40,D-160])add('فیلر کشوی توکار','shelf',s,y,zb,s+30,y+100,zs)}
+    if(q.mod==='long'){const extra=zt-zs>1900,z=extra?zt-350:zt;if(extra)shelf(qa,qb,z,D);rod(qa,qb,z-90,D);if(z-zs<1300)notes.push(`ستون ${i+1}: آویز بلند کوتاه‌تر از ۱۳۰ سانت شده.`)}
+    else if(q.mod==='short'){const mid=(zs+zt)/2;shelf(qa,qb,mid,D);rod(qa,qb,zt-90,D);rod(qa,qb,mid-90,D)}
+    else{const k=Math.max(1,Math.round((zt-zs)/350));for(let r=1;r<k;r++)shelf(qa,qb,zs+r*(zt-zs)/k,D)}});
+   for(let j=0;j<c.d;j++){const q=c.bays[c.split?j:0];doors(!inner&&q.dr?zb+q.dr*200:pl,Z,j)}
+   desc.push(`ستون ${i+1}: ${c.d} در، ${Math.round(c.w/10)} سانت`)}
+  x=X;
+ });
+ if(use==='lock')desc.push(`${cols.length*tier} کمد؛ ورق مقاوم به رطوبت لازم است.`);
+}
+// یونیت L: دستگاه مشترک مختصات گوشه‌ی دو دیوار در (0,0).
+// بازوی A روی محور X و بازوی B روی محور Y؛ هر بازو با همان منطق buildLinear.
+// ورودی W و W2 طول کل روی دیوار هستند؛ D و D2 عمق مستقل.
+// فضای مشترک: A0=D2+C، B0=D+C. طول بازوهای مستقیم = W-A0 و W2-B0.
+// خط درِ مورب از (A0,D) تا (D2,B0) است و همیشه شیب -1 دارد.
+const isCorner=v=>v.use!=='van'&&(v.shape==='l'||v.shape==='diag');
+const positive=(...xs)=>xs.every(x=>Number.isFinite(x)&&x>0);
+const check=(v,m)=>{if(!v)throw Error(m)};
+function prism(n,c,pts,z,Z,m,dim){
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ check(Z>z,'ارتفاع قطعه‌ی '+n+' نامعتبر است.');
+ const p={n,c,b:[Math.min(...xs),Math.min(...ys),z,Math.max(...xs),Math.max(...ys),Z],poly:pts,m,dim};
+ parts.push(p);
+ return p;
+}
+function transformArm(raw,point,dir,tag,innerSide,span,depth){
+ const motions=new Map();
+ return raw.map(p=>{
+  const [x,y,z,X,Y,Z]=p.b,a=point(x,y),b=point(X,Y);
+  let m;
+  if(p.m){
+   if(!motions.has(p.m)){
+    const old=p.m;
+    if(old.slide)motions.set(old,{...old,vec:dir});
+    else{
+     const pivot=point(old.px,0);
+     // تقریب حرکت لولای گازور: چرخش حول لبه‌ی بدنه به‌همراه خلاصی بازشو.
+     const clear=dir[0]?[10,-old.s*20]:[old.s*20,10];
+     motions.set(old,{...old,px:pivot[0],py:pivot[1],clear});
+    }
+   }
+   m=motions.get(p.m);
+  }
+  const inner=p.n==='بدنه‌ی نمایان'&&(innerSide==='right'?x>span-T-1:x<T+1);
+  return {...p,n:tag+' · '+(inner?'بدنه‌ی اتصال':p.n),c:inner?'body':p.c,
+    b:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),z,Math.max(a[0],b[0]),Math.max(a[1],b[1]),Z],m,
+    isDoor:p.n==='در'};
+ });
+}
+function buildCorner(v){
+ const {W,H,D,W2,H2,D2,C,S,use}=v, diag=v.shape==='diag', E=+v.edge;
+ check(positive(W,H,D,W2,H2,D2,C)&&[D,D2].every(d=>d>=350&&d<=700)&&
+       [H,H2].every(h=>h>=1500&&h<=2800)&&W<=5000&&W2<=5000,
+       'ابعاد هر بازو: ارتفاع ۱۵۰۰ تا ۲۸۰۰، عمق ۳۵۰ تا ۷۰۰ و طول حداکثر ۵۰۰۰ میلی‌متر.');
+ check(C>=250&&C<=650&&Number.isInteger(S)&&S>=0&&S<=15,
+       'پیشروی کنج ۲۵۰ تا ۶۵۰ و تعداد طبقات صفر تا ۱۵ باشد.');
+ const A0=D2+C,B0=D+C,aW=W-A0,bW=W2-B0,Hc=Math.min(H,H2);
+ check(aW>=300&&bW>=300,'بعد از کسر کنج، هر بازوی مستقیم دست‌کم ۳۰۰ میلی‌متر باشد. طول کل را زیاد یا پیشروی کنج را کم کنید.');
+ const pl=use==='lock'?150:100,zb=pl+T,Z=Hc-T;
+ const top=use!=='lock'&&Hc>2300?Math.max(350,Hc-2200):0, split=top?Hc-top:Z;
+ const bay=(split-zb-S*T)/(S+1);
+ check(bay>=75,'ارتفاع آزاد طبقات کنج کم است؛ تعداد طبقات را کاهش دهید.');
+ // هر بازو با طرح مستقل و دسترسی به ویرایشگر همان بازو.
+ lay=armLay.a;
+ buildLinear({...v,arm:true,W:aW,D,H,L:v.L,R:'side',frameR:false});
+ armLay.a=lay;
+ const aParts=transformArm(parts,(x,y)=>[W-x,D-y],[0,1],'بازوی اول','right',aW,D);
+ const aNotes=notes.map(t=>'بازوی اول: '+t),aDesc=desc.map(t=>'بازوی اول — '+t);
+ lay=armLay.b;
+ buildLinear({...v,arm:true,W:bW,D:D2,H:H2,n:v.n2,L:'side',R:v.R,frameL:false,oven:false,micro:false,van:false});
+ armLay.b=lay;
+ const bParts=transformArm(parts,(x,y)=>[D2-y,B0+x],[1,0],'بازوی دوم','left',bW,D2);
+ const bNotes=notes.map(t=>'بازوی دوم: '+t),bDesc=desc.map(t=>'بازوی دوم — '+t);
+ parts=[...aParts,...bParts];notes=[...aNotes,...bNotes];desc=[];lay=null;
+ // کف/سقف و طبقات: پلیگون واقعی، نه دو جعبه که روی هم بیفتند.
+ // صفحات جانبی کنج جدا از صفحات بازوها هستند تا هر یونیت مونتاژپذیر باشد.
+ add('کنج · بدنه‌ی اتصال اول','body',A0-T,0,pl,A0,D,Hc);
+ add('کنج · بدنه‌ی اتصال دوم','body',0,B0-T,pl,D2,B0,Hc);
+ const sum=D+D2+C;
+ function planPolygon(back,side,front){
+  const x=A0-T-side,y=B0-T-side;
+  if(diag){
+   const line=sum-front*Math.SQRT2;
+   return [[back,back],[x,back],[x,line-x],[line-y,y],[back,y]];
+  }
+  return [[back,back],[x,back],[x,D-front],[D2-front,D-front],[D2-front,y],[back,y]];
+ }
+ const cap=planPolygon(0,0,0);
+ prism('کنج · کف','body',cap,pl,zb);
+ prism('کنج · سقف','body',cap,Z,Hc);
+ // دو پشت فیبر عمود؛ لبه‌ی مشترک بدون تداخل قرار می‌گیرد.
+ add('کنج · فیبر پشت بازوی اول','back',3,0,zb,A0-T,3,Z);
+ add('کنج · فیبر پشت بازوی دوم','back',0,0,zb,3,B0-T,Z);
+ // پاخور از لبه‌ی قابل رؤیت عقب می‌نشیند، شکل با خود کنج هم‌خوان است.
+ const inset=35;
+ if(diag){
+  const line=sum-inset*Math.SQRT2,q=line-T*Math.SQRT2;
+  prism('کنج · پاخور مورب','body',[[A0-T,line-(A0-T)],[line-(B0-T),B0-T],[q-(B0-T),B0-T],[A0-T,q-(A0-T)]],0,pl);
+ }else{
+  add('کنج · پاخور اول','body',D2-inset,D-inset-T,0,A0-T,D-inset,pl);
+  add('کنج · پاخور دوم','body',D2-inset-T,D-inset,0,D2-inset,B0-T,pl);
+ }
+ const shelfPoly=planPolygon(19,1,20);
+ for(let i=0;i<S;i++){
+  const z=zb+(i+1)*bay+i*T;
+  prism('کنج · طبقه '+(i+1),'shelf',shelfPoly,z,z+T);
+ }
+ if(top)prism('کنج · طبقه‌ی باکس بالا','body',planPolygon(3,0,0),split,split+T);
+ // نماها با محور روی لبه‌ی جلوی بدنه و درز ۲ میلی‌متری.
+ // در ۴۵ درجه از دو انتها فارسی می‌شود؛ عمق دو بازو هر قدر متفاوت باشد،
+ // زاویه به واسطه‌ی C مشترک ۴۵° می‌ماند و با نمای بازوها تداخل بسته ندارد.
+ const cutH=Hc-E;
+ if(!diag)add('کنج · فیلر اتصال دو نما','front',D2+2,D+2,pl,D2+18,D+18,Hc);
+ function frontBand(z0,z1,band){
+  if(z1-z0<=4)return;
+  const bottom=band?z0:z0+2, height=band?z1:z1-2, m=(px,py,s,clear)=>band?undefined:{px,py,s,clear};
+  if(diag){
+   const q=Math.SQRT1_2,L=C*Math.SQRT2, gap=2/q;
+   const at=(u,o)=>[A0+q*(o-u),D+q*(o+u)];
+   const pts=[at(2+gap,2),at(L-2-gap,2),at(L-18-gap,18),at(18+gap,18)];
+   const p=prism(band?'کنج · لبه‌ی پهن مورب':'کنج · در ۴۵ درجه','front',pts,bottom,height,
+    m(A0,D,-1,[-20,20]),[height-bottom,L-4-2*gap,16]);p.isDoor=!band;
+  }else{
+   const p1={n:band?'کنج · لبه‌ی بالای اول':'کنج · در اول',c:'front',b:[D2+20,D+2,bottom,A0-2,D+18,height],m:m(A0,D,-1,[-20,0]),isDoor:!band};
+   const p2={n:band?'کنج · لبه‌ی بالای دوم':'کنج · در دوم',c:'front',b:[D2+2,D+20,bottom,D2+18,B0-2,height],m:m(D2,B0,1,[0,-20]),isDoor:!band};
+   parts.push(p1,p2);
+  }
+ }
+ frontBand(pl,top?split:cutH,false);
+ if(top)frontBand(split,cutH,false);
+ if(E)frontBand(cutH,Hc,true);
+ if(H!==H2)notes.push('ارتفاع یونیت کنج برابر ارتفاع بازوی کوتاه‌تر است؛ بازوی بلندتر مستقل ادامه دارد.');
+ if(use==='kit'&&(v.oven||v.micro))notes.push('فر و مایکروفر در بازوی اول جانمایی می‌شوند تا تکرار نشوند.');
+ if(use==='bed'&&v.van)notes.push('میز آرایش داخلی در بازوی اول برنامه‌ریزی می‌شود.');
+ desc.push(`کنج ${diag?'۴۵ درجه':'معمولی'} · طول دو ضلع ${Math.round(A0/10)} و ${Math.round(B0/10)} سانت · ${S} طبقه`);
+ if(diag)desc.push(`عرض دهانه‌ی مورب: ${Math.round(C*Math.SQRT2/10)} سانت`);
+ desc.push(`بازوی اول: ${Math.round(aW/10)} سانت بخش مستقیم`,...aDesc,
+           `بازوی دوم: ${Math.round(bW/10)} سانت بخش مستقیم`,...bDesc);
+}
+function build(v){if(isCorner(v))buildCorner(v);else buildLinear(v)}
+// کنترل تداخل بازشوهای واحدهای مجاور در پلان؛ بدنه‌های داخلی همان
+// الگوریتم اصلی کمدساز هستند. برای L، بازشو تا بیشترین زاویه‌ی آزاد می‌رود.
+const rectPoly=(x,y,X,Y)=>[[x,y],[X,y],[X,Y],[x,Y]];
+function pointInPoly(x,y,P){
+ let inside=false;
+ for(let i=0,j=P.length-1;i<P.length;j=i++){
+  const [a,b]=P[i],[c,d]=P[j];
+  if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+ }
+ return inside;
+}
+function partPolys(p){
+ if(p.planCells)return p.planCells;
+ if(!p.poly)return p.planCells=[rectPoly(p.b[0],p.b[1],p.b[3],p.b[4])];
+ if(p.poly.length!==6)return p.planCells=[p.poly];
+ const X=[...new Set(p.poly.map(q=>q[0]))].sort((a,b)=>a-b),
+       Y=[...new Set(p.poly.map(q=>q[1]))].sort((a,b)=>a-b),out=[];
+ for(let i=1;i<X.length;i++)for(let j=1;j<Y.length;j++)
+  if(pointInPoly((X[i]+X[i-1])/2,(Y[j]+Y[j-1])/2,p.poly))
+   out.push(rectPoly(X[i-1],Y[j-1],X[i],Y[j]));
+ return p.planCells=out;
+}
+const fraction=m=>m?(m.f??(m.open?1:0)):0;
+function posedPolys(p,amount=fraction(p.m)){
+ const pp=partPolys(p),m=p.m;
+ if(!m||amount<=0)return pp;
+ if(m.slide){const [x,y]=m.vec||[0,-1];return pp.map(P=>P.map(([a,b])=>[a+x*m.slide*amount,b+y*m.slide*amount]));}
+ const r=m.s*Math.PI/2*amount,px=m.px,py=m.py??-10,
+       [dx,dy]=m.clear||[0,0],k=Math.sin(Math.abs(r)),c=Math.cos(r),s=Math.sin(r);
+ return pp.map(P=>P.map(([x,y])=>[px+(x-px)*c-(y-py)*s+dx*k,py+(x-px)*s+(y-py)*c+dy*k]));
+}
+function polygonHit(A,B){
+ return ![A,B].some(P=>P.some((p,i)=>{
+  const q=P[(i+1)%P.length],nx=q[1]-p[1],ny=p[0]-q[0],len=Math.hypot(nx,ny);
+  if(len<1e-8)return false;
+  const pr=pts=>pts.map(([x,y])=>(x*nx+y*ny)/len),a=pr(A),b=pr(B);
+  return Math.max(...a)<=Math.min(...b)+.15||Math.max(...b)<=Math.min(...a)+.15;
+ }));
+}
+const zone=p=>p.n.split(' · ')[0];
+function collisionAt(m,amount){
+ const moving=parts.filter(p=>p.m===m),others=parts.filter(p=>p.m!==m);
+ return moving.some(a=>{
+  const A=posedPolys(a,amount);
+  return others.some(b=>{
+   if(zone(a)===zone(b)&&zone(a)!=='کنج')return false;
+   if(Math.min(a.b[5],b.b[5])-Math.max(a.b[2],b.b[2])<=.15)return false;
+   const B=posedPolys(b);
+   return A.some(P=>B.some(Q=>polygonHit(P,Q)));
+  });
+ });
+}
+function moveSafe(m,target){
+ const from=fraction(m);
+ if(Math.abs(target-from)<1e-6)return true;
+ const steps=Math.ceil(Math.abs(target-from)*20);
+ let allowed=from;
+ for(let i=1;i<=steps;i++){
+  const a=from+(target-from)*i/steps;
+  if(collisionAt(m,a))break;
+  allowed=a;
+ }
+ m.f=allowed;m.open=allowed>1e-6;
+ return Math.abs(target-allowed)<1e-6;
+}
+function editor(){
+ const box=document.querySelector('#edit');box.textContent='';
+ const groups=f.shape.value!=='straight'&&f.use.value!=='van'
+  ?[['بازوی اول',armLay.a],['بازوی دوم',armLay.b]]:[['',lay]];
+ for(const [title,plan] of groups){
+  if(!plan||!plan.some(c=>c.bays?.length))continue;
+  const h=document.createElement('h3');h.textContent=title||'ویرایش چیدمان داخلی';box.append(h);
+  plan.forEach((c,i)=>c.bays.forEach((q,j)=>{
+   const l=document.createElement('label');l.append(`ستون ${i+1}${c.split?(j?' راست':' چپ'):''}`);
+   const s=document.createElement('select');[['long','آویز بلند'],['short','آویز دو طبقه'],['shelf','طبقه']].forEach(([a,t])=>s.add(new Option(t,a,false,q.mod===a)));
+   const d=document.createElement('input');Object.assign(d,{type:'number',min:0,max:5,value:q.dr,title:'تعداد کشو'});d.style.width='50px';
+   s.onchange=()=>{q.mod=s.value;render(true)};d.onchange=()=>{q.dr=Math.max(0,Math.min(5,d.value|0));render(true)};
+   l.append(s,d);box.append(l)
+  }));
+ }
+}
+
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,10,40000);
+let ren,root,meshes=[],th=.4,ph=1.35,dist=6000,mid=new THREE.Vector3(),picked='';
+try{ren=new THREE.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));view.append(ren.domElement)}catch(e){view.textContent='نمایش سه‌بعدی در این مرورگر پشتیبانی نمی‌شود.'}
+scene.add(new THREE.HemisphereLight(0xffffff,0x666670,.85));
+const sun=new THREE.DirectionalLight(0xffffff,.4);sun.position.set(1,2,3);scene.add(sun);
+const COL={body:0xd9bd8f,front:0x9a6680,shelf:0xecdcbc,back:0x9a7b5a,metal:0x8a979c,mirror:0xbfe0ea,dark:0x333b3f};
+function draw(){if(!ren)return;cam.position.set(Math.sin(ph)*Math.sin(th),Math.cos(ph),Math.sin(ph)*Math.cos(th)).multiplyScalar(dist).add(mid);cam.lookAt(mid);ren.render(scene,cam)}
+function pose(){
+ for(const o of meshes){
+  const p=o.userData,m=p.m;o.position.copy(o.home);o.rotation.y=0;
+  o.visible=!(f.hide.checked&&(p.isDoor||p.n==='در'));
+  const amount=fraction(m);if(!m||!amount)continue;
+  if(m.slide){const v=m.vec||[0,-1];o.position.x+=v[0]*m.slide*amount;o.position.z-=v[1]*m.slide*amount}
+  else{
+   const r=m.s*Math.PI/2*amount,up=new THREE.Vector3(0,1,0),pv=new THREE.Vector3(m.px,0,-(m.py??-10));
+   o.position.sub(pv).applyAxisAngle(up,r).add(pv);o.rotation.y=r;
+   const d=m.clear||[0,0],k=Math.sin(Math.abs(r));o.position.x+=d[0]*k;o.position.z-=d[1]*k;
+  }
+ }
+ draw();
+}
+let motionMessage='';
+function show(){info.innerHTML=[...desc,...notes.map(t=>'⚠️ '+t),...(motionMessage?[motionMessage]:[]),picked||'روی در یا کشو بزنید تا باز شود.'].map(t=>`<p>${t}</p>`).join('')}
+function render(keep){
+ if(!keep){lay=null;armLay={a:null,b:null}}
+ const v={};for(const e of f.elements)if(e.name)v[e.name]=e.type==='checkbox'?e.checked:e.type==='number'?+e.value:e.value;
+ const s=seed;picked='';motionMessage='';opened=false;
+ try{build(v)}catch(e){info.textContent=e.message;return}finally{seed=s}
+ if(root){scene.remove(root);root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})}
+ root=new THREE.Group();scene.add(root);
+ meshes=parts.map(p=>{
+  const[x,y,z,X,Y,Z]=p.b,cx=(x+X)/2,cy=(y+Y)/2;
+  let g;
+  if(p.poly){
+   const path=new THREE.Shape(p.poly.map(([a,b])=>new THREE.Vector2(a-cx,b-cy)));
+   g=new THREE.ExtrudeGeometry(path,{depth:Z-z,bevelEnabled:false});
+   g.rotateX(-Math.PI/2);g.translate(0,-(Z-z)/2,0);
+  }else g=new THREE.BoxGeometry(X-x,Z-z,Y-y);
+  const o=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:COL[p.c]}));
+  o.add(new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:0x2c2228})));
+  o.position.set((x+X)/2,(z+Z)/2,-(y+Y)/2);o.home=o.position.clone();o.userData=p;root.add(o);return o});
+ new THREE.Box3().setFromObject(root).getCenter(mid);
+ if(isCorner(v)){
+  const sphere=new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere());
+  const a=Math.max(.35,view.clientWidth/Math.max(1,view.clientHeight));
+  dist=sphere.radius/Math.sin(Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(1,a)))*1.14;
+ }else dist=Math.max(v.W,v.use==='van'?1800:v.H)*2.1;
+ editor();show();pose();
+}
+function setShape(resetCamera=true){
+ const corner=f.use.value!=='van'&&f.shape.value!=='straight';
+ document.querySelector('#shapeRow').hidden=f.use.value==='van';
+ document.querySelector('#leg2').hidden=!corner;document.querySelector('#joint').hidden=!corner;
+ document.querySelector('#wl').textContent=corner?'طول کل بازوی اول':'عرض کل';
+ document.querySelector('#hl').textContent=f.use.value==='van'?'ارتفاع صفحه':corner?'ارتفاع بازوی اول':'ارتفاع کل';
+ document.querySelector('#dl').textContent=corner?'عمق بازوی اول':'عمق';
+ document.querySelector('#ll').textContent=corner?'انتهای بازوی اول':'سمت چپ';
+ document.querySelector('#rl').textContent=corner?'انتهای بازوی دوم':'سمت راست';
+ document.querySelector('#nl').textContent=corner?'کشوهای بازوی اول':'تعداد کشو';
+ if(resetCamera){th=corner?2.35:.4;ph=corner?1.2:1.35}
+ updateCornerDims();
+}
+function updateCornerDims(){
+ if(f.shape.value==='straight'||f.use.value==='van')return;
+ const a=+f.D2.value + +f.C.value,b=+f.D.value + +f.C.value;
+ document.querySelector('#cornerDims').textContent=`ضلع‌های کنج: ${a} × ${b} میلی‌متر`+
+  (f.shape.value==='diag'?`؛ دهانه‌ی مورب ${Math.round(+f.C.value*Math.SQRT2)} میلی‌متر`:'');
+}
+function setUse(){
+ const u=f.use.value;[f.W.value,f.H.value,f.D.value]=DEF[u];
+ f.W2.value=Math.max(1400,DEF[u][0]-500);f.H2.value=DEF[u][1];f.D2.value=Math.max(350,DEF[u][2]-50);
+ document.querySelectorAll('[data-u]').forEach(d=>d.hidden=!d.dataset.u.split(' ').includes(u));
+ if(u==='van')f.shape.value='straight';
+ setShape();render();
+}
+f.onchange=e=>{
+ const k=e.target.name;if(!k)return;
+ if(k==='use')setUse();
+ else if(k==='shape'){setShape();render()}
+ else if(k==='hide')pose();
+ else{updateCornerDims();render(['L','R','dt','edge'].includes(k))}
+};
+let opened=false;
+const cornerMode=()=>f.use.value!=='van'&&f.shape.value!=='straight';
+document.querySelector('#all').onclick=()=>{
+ opened=!opened;motionMessage='';
+ const motions=[...new Set(parts.filter(p=>p.m).map(p=>p.m))];
+ if(!cornerMode()||!opened){for(const m of motions){m.open=opened;m.f=opened?1:0}}
+ else{
+  let blocked=0;
+  // اول درهای کنج باز شوند؛ در و کشوی مجاور فقط تا محدوده‌ی آزاد.
+  const ordered=[...new Set([...parts.filter(p=>zone(p)==='کنج'&&p.m),...parts.filter(p=>p.m)].map(p=>p.m))];
+  for(const m of ordered)if(!moveSafe(m,1))blocked++;
+  if(blocked)motionMessage='برخی بازشوها به دلیل تداخل با یونیت مجاور محدود شدند.';
+ }
+ show();pose();
+};
+document.querySelector('#again').onclick=()=>{rnd();render()};
+const pts=new Map();let moved=0;
+view.onpointerdown=e=>{pts.set(e.pointerId,e);view.setPointerCapture(e.pointerId);if(pts.size===1)moved=0};
+view.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;
+ if(pts.size===2){const q=[...pts.values()].find(a=>a!==o);dist*=Math.hypot(o.clientX-q.clientX,o.clientY-q.clientY)/Math.max(1,Math.hypot(e.clientX-q.clientX,e.clientY-q.clientY));moved=9}
+ else{const dx=e.clientX-o.clientX,dy=e.clientY-o.clientY;th-=dx*.008;ph=Math.max(.2,Math.min(2.6,ph-dy*.008));moved+=Math.abs(dx)+Math.abs(dy)}
+ pts.set(e.pointerId,e);draw()};
+view.onpointercancel=e=>pts.delete(e.pointerId);
+view.onpointerup=e=>{pts.delete(e.pointerId);if(moved>6||!ren)return;
+ const r=view.getBoundingClientRect(),ray=new THREE.Raycaster();
+ ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
+ const hit=ray.intersectObjects(meshes.filter(o=>o.visible),false)[0];if(!hit)return;
+ const p=hit.object.userData,b=p.b;motionMessage='';
+ if(p.m){
+  const target=fraction(p.m)>0?0:1;
+  if(cornerMode()){if(!moveSafe(p.m,target))motionMessage='بازشو به قطعه یا بازشوی مجاور می‌رسد؛ ابتدا بازشوی مزاحم را ببندید.'}
+  else{p.m.open=!!target;p.m.f=target}
+ }
+ picked=`${p.n}: ${(p.dim||[b[3]-b[0],b[4]-b[1],b[5]-b[2]]).sort((a,c)=>c-a).map(Math.round).join(' × ')} میلی‌متر${p.poly&&!p.dim?' (ابعاد محیطی)':''}`;show();pose()};
+view.addEventListener('wheel',e=>{e.preventDefault();dist*=Math.exp(e.deltaY*.001);draw()},{passive:false});
+new ResizeObserver(()=>{if(!ren)return;ren.setSize(view.clientWidth,view.clientHeight);cam.aspect=view.clientWidth/view.clientHeight;cam.updateProjectionMatrix();draw()}).observe(view);
+setUse();
+</script></body></html>
