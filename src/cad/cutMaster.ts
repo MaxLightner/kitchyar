@@ -4,7 +4,7 @@ export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
 export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations};
-export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number};
+export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number; packingCertificate?:string};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
 export function edgeLength(p:CutPiece,edge:CutEdge){return edge==='top'||edge==='bottom'?p.w:p.h;}
