@@ -3,7 +3,7 @@ export type CutEdge=typeof CUT_EDGES[number];
 export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
-export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; operations?:EdgeOperations};
+export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; operations?:EdgeOperations};
 export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
@@ -30,12 +30,22 @@ export const cutRowId=(p:CutPiece)=>p.rowId??p.id;
 export function cutRows(pieces:CutPiece[]){
  const map=new Map<number,CutPiece[]>();
  for(const p of pieces){const id=cutRowId(p),group=map.get(id)||[];group.push(p);map.set(id,group);}
- return [...map.entries()].map(([id,parts])=>({id,parts,piece:parts[0],quantity:parts.length}));
+ return [...map.entries()].map(([id,parts])=>({id,parts,piece:canonicalCutPiece(parts[0]),quantity:parts.length}));
 }
 export function rotateCutPiece(p:CutPiece):CutPiece{
  const operations:EdgeOperations={};
  for(const op of CUT_OPERATIONS){const edges:Partial<Record<CutEdge,boolean>>={};CUT_EDGES.forEach((edge,i)=>{if(p.operations?.[op]?.[edge])edges[CUT_EDGES[(i+1)%4]]=true;});operations[op]=edges;}
- return {...p,w:p.h,h:p.w,operations};
+ return {...p,w:p.h,h:p.w,operations,rowRotation:((p.rowRotation??0)+1)%4};
+}
+export function canonicalCutPiece(p:CutPiece):CutPiece{
+ let result=p;const rotation=((p.rowRotation??0)%4+4)%4;
+ for(let i=0;i<(4-rotation)%4;i++)result=rotateCutPiece(result);
+ return {...result,rowRotation:0};
+}
+export function orientCutPiece(p:CutPiece,rotation:number):CutPiece{
+ let result=canonicalCutPiece(p);
+ for(let i=0;i<((rotation%4+4)%4);i++)result=rotateCutPiece(result);
+ return result;
 }
 export function grooveFits(p:CutPiece,offset:number,width:number){
  return CUT_EDGES.every(edge=>!p.operations?.groove?.[edge]||offset+width<=(edge==='top'||edge==='bottom'?p.h:p.w));
