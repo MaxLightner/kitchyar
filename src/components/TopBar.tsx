@@ -75,6 +75,8 @@ interface TopBarProps {
   onAlignBox?: (pos: 'left' | 'center' | 'right') => void;
   onMoveUnit?: (dir: 'left' | 'right') => void;
   cameraToolbarRef?: React.Ref<HTMLDivElement>;
+  revisionControl?: React.ReactNode;
+  revisionMenu?: React.ReactNode;
 }
 
 const iconBtn =
@@ -128,11 +130,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   onAlignBox,
   onMoveUnit,
   cameraToolbarRef,
+  revisionControl,
+  revisionMenu,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <header className="bg-white border-b border-slate-200 flex flex-col shrink-0 z-30 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <header className="relative bg-white border-b border-slate-200 flex flex-col shrink-0 z-30 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
       <div className="flex min-h-10 flex-nowrap items-center justify-between gap-1 px-2 py-0.5">
         {/* Home and fullscreen remain first/visible on narrow tablet screens. */}
         <div className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar [&>*]:shrink-0">
@@ -386,8 +390,9 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {(viewMode === '3d' || (viewMode === '2d' && (hasActiveBox || hasSelectedUnit || hasSelectedAppliance))) && (
+      {(revisionControl || viewMode === '3d' || (viewMode === '2d' && (hasActiveBox || hasSelectedUnit || hasSelectedAppliance))) && (
         <div className="h-9 bg-slate-50 border-t border-slate-200 flex items-center px-2 gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
+        {revisionControl}
         {(hasActiveBox || hasSelectedUnit || hasSelectedAppliance) && (
         <div
           data-testid="selection-align-toolbar"
@@ -446,6 +451,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {viewMode === '3d' && <div ref={cameraToolbarRef} className="ms-auto shrink-0" />}
         </div>
       )}
+      {revisionMenu}
     </header>
   );
 };
