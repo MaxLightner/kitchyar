@@ -583,7 +583,7 @@ export const BOX_PRESETS: Record<BoxKind, BoxPresetConfig> = {
     countertopCm: 0,
   },
   'wall-deep': {
-    name: 'هوایی عمق‌دار (ردیف بالا)',
+    name: 'هوایی پله‌ای (ردیف بالا)',
     height: 60,
     depth: 58,
     elevY: WALL_DOUBLE_UPPER_ELEV_CM,
