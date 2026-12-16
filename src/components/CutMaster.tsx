@@ -83,7 +83,7 @@ function PiecePreview({piece,onResize,operation,onOperation,offset,blade}:{piece
  const factor=Math.min(220/w,118/h),rw=w*factor,rh=h*factor,x=(300-rw)/2,y=(170-rh)/2+5;
  return <div className="h-full min-h-0 flex flex-col rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
    <div className="flex shrink-0 justify-between items-center px-3 pt-2 text-sm font-bold text-slate-700"><span>پیش‌نمایش قطعه {piece.id}</span><bdi>{w} × {h} mm</bdi></div>
-   <svg ref={svg} className="flex-1 min-h-0 w-full touch-none select-none" viewBox="0 0 300 185" dir="ltr">
+   <svg ref={svg} className="flex-1 min-h-0 w-full touch-none select-none" viewBox="0 0 300 185">
      <rect x={x} y={y} width={rw} height={rh} fill="#dbeafe" stroke="#4f46e5" strokeWidth="2"/>
      <Marks piece={piece} x={x} y={y} w={rw} h={rh} scale={factor} offset={offset} blade={blade} stroke={2.5}/>
      <g fill="#334155" fontSize="12" fontWeight="bold" pointerEvents="none"><text x={150} y={Math.max(12,y-8)} textAnchor="middle">{w} mm</text><text x={x+rw+9} y={y+rh/2} transform={'rotate(90 '+(x+rw+9)+' '+(y+rh/2)+')'} textAnchor="middle">{h} mm</text></g>
@@ -104,6 +104,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const [topPct,setTopPct]=useState(55);
  const [operation,setOperation]=useState<OperationTool>('resize');
  const [blank,setBlank]=useState({w:'',h:''});
+ const blankRef=useRef<HTMLInputElement>(null);
  const [armedDelete,setArmedDelete]=useState<string|null>(null);
  const armed=useRef<string|null>(null);
  const arm=(key:string|null)=>{armed.current=key;setArmedDelete(key);};
@@ -116,6 +117,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const recognition=useRef<Recognition|null>(null);
  const [listening,setListening]=useState(false),[voiceMessage,setVoiceMessage]=useState('');
  const voiceHandler=useRef<(text:string,target:VoiceTarget)=>void>(()=>{});
+ const dictationTarget=useRef<VoiceTarget>({field:'add'});
  const rowRefs=useRef(new Map<number,HTMLTableRowElement>());
  useEffect(()=>()=>{recognition.current?.abort();},[]);
  const [ghost,setGhost]=useState<CutPiece[]|null>(null);
@@ -141,7 +143,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  };
  const commitBlank=(field:'w'|'h',value:string)=>{
    const next={...blank,[field]:value},w=Number(latin(next.w)),h=Number(latin(next.h));
-   if(next.w.trim()&&next.h.trim()&&Number.isFinite(w)&&Number.isFinite(h)&&w>=1&&h>=1){add([[num(next.w),num(next.h)]]);setBlank({w:'',h:''});}
+   if(next.w.trim()&&next.h.trim()&&Number.isFinite(w)&&Number.isFinite(h)&&w>=1&&h>=1){add([[num(next.w),num(next.h)]]);setBlank({w:'',h:''});requestAnimationFrame(()=>blankRef.current?.focus());}
    else setBlank(next);
  };
  const editDimensions=(id:number,w:number,h:number)=>{
@@ -167,6 +169,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
    }
  };
  const startVoice=(target:VoiceTarget)=>{
+   dictationTarget.current=target;
    if(recognition.current){recognition.current.stop();return;}
    const win=window as RecognitionWindow,Ctor=win.SpeechRecognition||win.webkitSpeechRecognition;
    if(!Ctor){setShowDictation(true);setVoiceMessage('مرورگر از تایپ صوتی پشتیبانی نمی‌کند؛ Chrome را امتحان کنید.');return;}
@@ -202,7 +205,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const gaps=sheetClearances({...l,pieces:display});
  const dimension=(x1:number,y1:number,x2:number,y2:number,value:number,vertical=false)=>{const color=value<0?'#dc2626':'#0f766e',cx=(x1+x2)/2,cy=(y1+y2)/2;return <g pointerEvents="none" stroke={color} fill={color} strokeWidth={scale()*1.3}><path d={'M'+x1+' '+y1+'L'+x2+' '+y2} strokeDasharray={scale()*5+' '+scale()*3}/><path d={vertical?'M'+(x1-fs*.35)+' '+y1+'h'+fs*.7+' M'+(x2-fs*.35)+' '+y2+'h'+fs*.7:'M'+x1+' '+(y1-fs*.35)+'v'+fs*.7+' M'+x2+' '+(y2-fs*.35)+'v'+fs*.7}/><text x={cx+(vertical?fs*.6:0)} y={cy-(vertical?0:fs*.5)} textAnchor={vertical?'start':'middle'} dominantBaseline={vertical?'middle':'auto'} fontSize={fs} fontWeight="600" stroke="#fff" strokeWidth={scale()*3.5} paintOrder="stroke">{round(value)} mm</text></g>;};
  const exportPdf=()=>{const u=URL.createObjectURL(cutPdf(l));const a=document.createElement('a');a.href=u;a.download='kitchyar-cut-master.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);};
- const field=(p:CutPiece,name:'w'|'h')=><input key={p.id+':'+name+':'+p[name]} className="w-full min-w-[70px] h-9 rounded-md border border-slate-300 bg-white px-2 text-center text-base font-medium tabular-nums" inputMode="numeric" dir="ltr" defaultValue={p[name]} aria-label={(name==='w'?'طول':'عرض')+' قطعه '+p.id} onFocus={()=>setIds([p.id])} onBlur={e=>{const v=latin(e.target.value.trim());if(!v||!Number.isFinite(Number(v))||Number(v)<1){e.target.value=String(p[name]);return;}const n=num(v);if(n!==p[name])editDimensions(p.id,name==='w'?n:p.w,name==='h'?n:p.h);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>;
+ const field=(p:CutPiece,name:'w'|'h')=><input key={p.id+':'+name+':'+p[name]} className="w-full min-w-[50px] h-10 rounded-md border border-slate-300 bg-white px-2 text-center text-base font-medium tabular-nums" inputMode="numeric" dir="ltr" defaultValue={p[name]} aria-label={(name==='w'?'طول':'عرض')+' قطعه '+p.id} onFocus={()=>setIds([p.id])} onBlur={e=>{const v=latin(e.target.value.trim());if(!v||!Number.isFinite(Number(v))||Number(v)<1){e.target.value=String(p[name]);return;}const n=num(v);if(n!==p[name])editDimensions(p.id,name==='w'?n:p.w,name==='h'?n:p.h);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>;
  const deleteButton=(key:string,label:string,action:()=>void)=> <button type="button" data-delete-key={key} aria-label={armedDelete===key?'تأیید '+label:label} title={armedDelete===key?'برای حذف دوباره کلیک کنید':label} className={'inline-flex h-10 w-10 items-center justify-center rounded transition '+(armedDelete===key?'bg-red-600 text-white':'text-red-600 hover:bg-red-100')} onClick={e=>{e.stopPropagation();confirmDelete(key,action);}}><Trash2 size={armedDelete===key?30:20}/></button>;
  const changeGroove=(field:'grooveOffset'|'grooveWidth',v:string)=>{const n=Number(latin(v));if(Number.isFinite(n)&&n>0&&n<=1000)commit({...l,[field]:n});};
  return <section className="absolute inset-0 z-[80] bg-slate-50 flex flex-col text-slate-800" data-testid="cut-master" dir="rtl">
@@ -250,14 +253,14 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
    onDoubleClick={()=>setTopPct(55)} onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='Home'){e.preventDefault();setTopPct(v=>e.key==='Home'?55:Math.max(32,Math.min(76,v+(e.key==='ArrowUp'?-4:4))));}}}><GripHorizontal size={18} className="text-slate-600"/></div>
  <div className="flex flex-1 min-h-0 min-w-0 gap-3 bg-white p-2 overflow-hidden" dir="ltr">
    <div className="flex min-w-0 flex-[3] flex-col gap-1" dir="rtl">
-     <div className="grid grid-cols-2 gap-1 shrink-0">
-       <strong className="flex items-center text-base col-span-2">جدول قطعات (mm) · {l.pieces.length} قطعه</strong>
-       <button type="button" className={btn+(listening?' !bg-red-600 !text-white':'')} onClick={()=>startVoice({field:'add'})}>{listening?<MicOff size={22}/>:<Mic size={22}/>} ورود صوتی</button>
-       <button type="button" className={btn} onClick={()=>setShowDictation(v=>!v)}>ورود متن صوتی</button>
-       <button type="button" disabled={!selected||listening} className={btn+' col-span-2'} onClick={()=>{if(selected)startVoice({id:selected.id,field:'both'});}}><Mic size={22}/> ابعاد ردیف انتخابی</button>
+     <div className="grid grid-cols-3 gap-1 shrink-0">
+       <strong className="flex items-center text-base col-span-3">جدول قطعات (mm) · {l.pieces.length} قطعه</strong>
+       <button type="button" className={btn+(listening?' !bg-red-600 !text-white':'')} onClick={()=>startVoice({field:'add'})}>{listening?<MicOff size={22}/>:<Mic size={22}/>} صوتی</button>
+       <button type="button" className={btn} onClick={()=>{dictationTarget.current={field:'add'};setShowDictation(v=>!v);}}>متن صوتی</button>
+       <button type="button" disabled={!selected||listening} className={btn+' !px-1 min-w-0'} onClick={()=>{if(selected)startVoice({id:selected.id,field:'both'});}}><Mic size={22}/> ابعاد</button>
      </div>
      {voiceMessage&&<div role="status" className="text-sm text-slate-600 shrink-0" title={voiceMessage}>{voiceMessage}</div>}
-     {showDictation&&<div className="flex gap-1 shrink-0"><input className="min-w-0 flex-1 border rounded px-2 text-base" value={dictation} onChange={e=>setDictation(e.target.value)} placeholder="۶۰۰ در ۷۲۰ (تایپ یا گفتار سیستم)" onKeyDown={e=>{if(e.key==='Enter'){voiceHandler.current(dictation,{field:'add'});setDictation('');}}}/><button className={btn} onClick={()=>{voiceHandler.current(dictation,{field:'add'});setDictation('');}}>ثبت</button></div>}
+     {showDictation&&<div className="flex gap-1 shrink-0"><input className="min-w-0 flex-1 border rounded px-2 text-base" value={dictation} onChange={e=>setDictation(e.target.value)} placeholder="۶۰۰ در ۷۲۰ (تایپ یا گفتار سیستم)" onKeyDown={e=>{if(e.key==='Enter'){voiceHandler.current(dictation,dictationTarget.current);setDictation('');}}}/><button className={btn} onClick={()=>{voiceHandler.current(dictation,dictationTarget.current);setDictation('');}}>ثبت</button></div>}
      <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
        <table className="w-full border-collapse text-sm">
          <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
@@ -270,8 +273,8 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
            <td className="p-1 text-center">{deleteButton('row:'+p.id,'حذف ردیف '+p.id,()=>{commit({...l,pieces:l.pieces.filter(q=>q.id!==p.id)});setIds(v=>v.filter(id=>id!==p.id));})}</td>
            {CUT_OPERATIONS.map(op=><td key={op} className="p-1"><OperationCell piece={p} op={op}/></td>)}
          </tr>)}
-         <tr className="border-t border-indigo-200 bg-indigo-50" onClick={()=>setIds([])}><td className="px-1 text-center text-indigo-700"><Plus size={24} className="mx-auto"/></td>
-          {(['w','h'] as const).map(field=><td key={field} className="p-1"><input aria-label={field==='w'?'طول قطعه جدید':'عرض قطعه جدید'} placeholder="—" className="w-full min-w-[50px] h-10 rounded-md border border-indigo-300 bg-white px-1 text-center text-base" inputMode="numeric" dir="ltr" value={blank[field]} onChange={e=>setBlank(v=>({...v,[field]:e.target.value}))} onFocus={()=>setIds([])} onBlur={e=>commitBlank(field,e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></td>)}
+         <tr className="border-t border-indigo-200 bg-indigo-50"><td className="px-1 text-center text-indigo-700"><Plus size={24} className="mx-auto"/></td>
+          {(['w','h'] as const).map(field=><td key={field} className="p-1"><input ref={field==='w'?blankRef:undefined} aria-label={field==='w'?'طول قطعه جدید':'عرض قطعه جدید'} placeholder="—" className="w-full min-w-[50px] h-10 rounded-md border border-indigo-300 bg-white px-1 text-center text-base" inputMode="numeric" dir="ltr" value={blank[field]} onChange={e=>setBlank(v=>({...v,[field]:e.target.value}))} onFocus={()=>setIds([])} onBlur={e=>commitBlank(field,e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></td>)}
           <td colSpan={4} className="text-center text-slate-500">قطعه جدید</td></tr>
          </tbody>
        </table>
