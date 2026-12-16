@@ -450,7 +450,7 @@ export const CursorToolPreview: React.FC<CursorToolPreviewProps> = ({
     badgeLabel = cfg.shortLabel;
     const texture = getFinishSwatch(kind, id);
     graphic = (
-      <div data-testid="material-swatch" className="h-[72px] w-[120px] shrink-0 overflow-hidden rounded-lg border border-slate-800/30"
+      <div data-testid="material-swatch" className="h-[64px] w-[160px] shrink-0 overflow-hidden rounded-lg border border-slate-800/30"
         style={{ backgroundColor: 'baseHex' in cfg ? cfg.baseHex : cfg.hex }}>
         {texture && <img src={texture} className="h-full w-full object-cover" alt="" />}
       </div>
@@ -505,11 +505,11 @@ export const CursorToolPreview: React.FC<CursorToolPreviewProps> = ({
       data-target-status={targetStatus}
       className={`pointer-events-none flex min-w-0 items-center gap-2 rounded-lg px-2 select-none ${statusToneClass}`}
     >
-      {graphic}
+      <div className="flex shrink-0 items-center justify-center [&>svg]:w-[80px] [&>svg]:h-[64px] [&>span]:text-[40px]">{graphic}</div>
       {badgeLabel && (
         <span
           data-testid={`${testId}-label`}
-          className="text-[12px] font-extrabold leading-none text-slate-800 whitespace-nowrap tabular-nums"
+          className="text-[16px] font-extrabold leading-none text-slate-800 whitespace-nowrap tabular-nums"
         >
           {badgeLabel.split(/(\d+(?:×\d+)?(?:cm)?)/g).map((part, idx) =>
             /^\d+(?:×\d+)?(?:cm)?$/.test(part) ? (
