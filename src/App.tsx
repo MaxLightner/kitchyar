@@ -350,7 +350,9 @@ export default function App() {
   const [measurePoints,setMeasurePoints]=useState<MeasurePoint[]>([]);
   const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
 
-  const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; customer: string; customerPhone: string; address: string; sourceId: string} | null>(null);
+  const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; name: string; customer: string; customerPhone: string; address: string} | null>(null);
+  const [revisionMenuOpen, setRevisionMenuOpen] = useState(false);
+  const [measurementError, setMeasurementError] = useState('');
   const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
   const [toolGuideHost, setToolGuideHost] = useState<HTMLDivElement | null>(null);
@@ -506,7 +508,7 @@ export default function App() {
   const dragBaseRef = useRef<{ id: string; project: ProjectState } | null>(null);
 
   const activeProjectRecord = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
+    () => projects.find((p) => p.id === activeProjectId) || null,
     [projects, activeProjectId]
   );
 
@@ -578,12 +580,14 @@ export default function App() {
   }, [project, activeProjectId, viewMode, tool]);
 
   useEffect(() => {
-    if(!activeProjectId)return;
-    const recName = activeProjectRecord?.name || 'آشپزخانه من';
-    setProjects(upsertProjectRecord(projects, activeProjectId, recName, project, viewMode));
+    if (screen !== 'editor' || !activeProjectId || getProject() !== project) return;
+    setProjects(previous => {
+      const record = previous.find(p => p.id === activeProjectId);
+      if (!record || (record.state === project && record.preferredMode === viewMode)) return previous;
+      return upsertProjectRecord(previous, record.id, record.name, project, viewMode);
+    });
     persistActiveProjectId(activeProjectId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, activeProjectId, viewMode]);
+  }, [screen, project, activeProjectId, viewMode, getProject]);
 
   const handleUndo = useCallback(() => {
     if (!travelHistory(-1, normalizeProject)) return;
@@ -3027,6 +3031,9 @@ export default function App() {
     (rec: SavedProjectRecord, mode: ViewMode) => {
       const normalized = normalizeProject(rec.state);
       dragBaseRef.current = null;
+      setRevisionMenuOpen(false);
+      setMeasurePoints([]);
+      setMeasurement(null);
       setActiveProjectId(rec.id);
       persistActiveProjectId(rec.id);
       resetHistory(normalized);
@@ -3043,41 +3050,37 @@ export default function App() {
 
   const handleCreateAndOpenProject = useCallback(
     (mode: ViewMode, preset?: PresetMode) => {
-      setNewProjectDraft({mode, preset, customer: '', customerPhone: '', address: '', sourceId: ''});
+      setNewProjectDraft({mode, preset, name: '', customer: '', customerPhone: '', address: ''});
     }, []
   );
   const confirmNewProject = () => {
       if (!newProjectDraft) return;
-      const {mode,preset,customer,customerPhone,address,sourceId} = newProjectDraft;
+      const {mode,preset,name,customer,customerPhone,address} = newProjectDraft;
       const phone = normalizeCustomerPhone(customerPhone);
-      if (!sourceId && customerPhone.trim() && !phone) return;
-      const labelMap: Record<PresetMode, string> = {
-        single: 'آشپزخانه تک‌دیوار',
-        L: 'آشپزخانه L-شکل',
-        U: 'آشپزخانه U-شکل',
-        closet: 'کمد دیواری',
-      };
-      const name = preset
-        ? `${labelMap[preset]} #${projects.length + 1}`
-        : mode === 'ar'
-        ? `پروژه AR #${projects.length + 1}`
-        : `پروژه جدید #${projects.length + 1}`;
-      const source = projects.find(p => p.id === sourceId);
-      const rec = source ? createRevisionRecord(source, projects, mode) : createProjectRecord(customer.trim() || name, mode, preset);
-      if (!source) {
-        rec.customer = customer.trim();
-        rec.customerPhone = phone;
-        rec.address = address.trim();
-        rec.projectGroupId = rec.id;
-        rec.revision = 1;
-      }
+      if (!name.trim() || !customer.trim() || (customerPhone.trim() && !phone)) return;
+      const rec = createProjectRecord(name.trim(), mode, preset);
+      rec.customer = customer.trim();
+      rec.customerPhone = phone;
+      rec.address = address.trim();
+      rec.projectGroupId = rec.id;
+      rec.revision = 1;
       setNewProjectDraft(null);
       const updated = [rec, ...projects];
       setProjects(updated);
       saveProjectsList(updated);
       handleLoadRecordIntoEditor(rec, mode);
   };
-  const hasInvalidPhone = Boolean(newProjectDraft && !newProjectDraft.sourceId &&
+  const createProjectRevision = (id: string) => {
+    const source = projects.find(p => p.id === id);
+    if (!source) return;
+    const liveSource = screen === 'editor' && id === activeProjectId ? {...source, state: getProject()} : source;
+    const rec = createRevisionRecord(liveSource, projects, '2d');
+    const updated = [rec, ...projects.map(p => p.id === id ? liveSource : p)];
+    setProjects(updated);
+    saveProjectsList(updated);
+    handleLoadRecordIntoEditor(rec, '2d');
+  };
+  const hasInvalidPhone = Boolean(newProjectDraft &&
     newProjectDraft.customerPhone.trim() && !normalizeCustomerPhone(newProjectDraft.customerPhone));
   const newProjectModal = newProjectDraft && (
     <div dir="rtl" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4">
@@ -3085,15 +3088,10 @@ export default function App() {
         onSubmit={event => { event.preventDefault(); confirmNewProject(); }}>
         <h2 className="font-black">پروژه جدید</h2>
         <label className="block text-sm">
-          نوع پروژه
-          <select className="block w-full rounded border p-2" value={newProjectDraft.sourceId}
-            onChange={event => setNewProjectDraft({ ...newProjectDraft, sourceId: event.target.value })}>
-            <option value="">نسخه اول</option>
-            {projects.map(item => <option key={item.id} value={item.id}>{item.name} — R{item.revision || 1}</option>)}
-          </select>
+          نام پروژه
+          <input required className="block w-full rounded border p-2" value={newProjectDraft.name}
+            onChange={event => setNewProjectDraft({...newProjectDraft, name:event.target.value})} />
         </label>
-        {!newProjectDraft.sourceId && (
-          <>
             <label className="block text-sm">
               نام مالک / مشتری
               <input required className="block w-full rounded border p-2" value={newProjectDraft.customer}
@@ -3113,8 +3111,6 @@ export default function App() {
               <textarea className="block w-full rounded border p-2" value={newProjectDraft.address}
                 onChange={event => setNewProjectDraft({ ...newProjectDraft, address: event.target.value })} />
             </label>
-          </>
-        )}
         <div className="flex gap-2">
           <button type="submit" disabled={hasInvalidPhone}
             className="flex-1 rounded bg-indigo-600 p-2 text-white disabled:opacity-50">ایجاد</button>
@@ -3255,33 +3251,25 @@ export default function App() {
           if (found) handleLoadRecordIntoEditor(found, mode);
         }}
         onCreateProject={(mode, preset) => handleCreateAndOpenProject(mode, preset)}
-        onDuplicateProject={(id) => {
-          const src = projects.find((p) => p.id === id);
-          if (!src) return;
-          const copy: SavedProjectRecord = {
-            ...JSON.parse(JSON.stringify(src)),
-            id: `proj_${Math.random().toString(36).slice(2, 9)}`,
-            name: `${src.name} (کپی)`,
-            projectGroupId: undefined, revision: 1,
-            updatedAt: Date.now(),
-          };
-          const next = [copy, ...projects];
-          setProjects(next);
-          saveProjectsList(next);
-        }}
+        onCreateRevision={createProjectRevision}
         onRenameProject={(id, name) => {
           const next = projects.map((p) => (p.id === id ? { ...p, name, updatedAt: Date.now() } : p));
           setProjects(next);
           saveProjectsList(next);
         }}
-        onDeleteProject={(id) => {
-          if (projects.length <= 1) return;
-          const next = projects.filter((p) => p.id !== id);
+        onDeleteProject={(id, entireGroup) => {
+          const target = projects.find(p => p.id === id);
+          if (!target) return;
+          const groupId = target.projectGroupId || target.id;
+          const next = projects.filter(p => entireGroup ? (p.projectGroupId || p.id) !== groupId : p.id !== id);
+          if (!saveProjectsList(next)) { showToast('حذف پروژه ذخیره نشد'); return; }
           setProjects(next);
-          saveProjectsList(next);
-          if (activeProjectId === id && next[0]) {
-            setActiveProjectId(next[0].id);
-            persistActiveProjectId(next[0].id);
+          if (!next.some(p => p.id === activeProjectId)) {
+            const fallback = next[0];
+            dragBaseRef.current = null;
+            setActiveProjectId(fallback?.id || '');
+            persistActiveProjectId(fallback?.id || '');
+            if (fallback) resetHistory(normalizeProject(fallback.state));
           }
         }}
         onExportProjectRecord={(rec) => {
@@ -3393,7 +3381,16 @@ export default function App() {
     >
       {newProjectModal}
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
-      {activeProjectRecord && <div className="flex items-center justify-end gap-2 bg-white px-2 text-xs" dir="rtl"><span className="truncate">{activeProjectRecord.customer || activeProjectRecord.name}</span><CustomerPhoneLink phone={activeProjectRecord.customerPhone} /><select aria-label="ریویژن پروژه" value={activeProjectId} onChange={e=>{const rec=projects.find(p=>p.id===e.target.value);if(rec){setActiveProjectId(rec.id);persistActiveProjectId(rec.id);resetHistory(normalizeProject(rec.state));setTool('select');}}}>{projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=><option key={p.id} value={p.id}>R{p.revision||1}</option>)}</select></div>}
+      {activeProjectRecord && <div className="relative flex items-center justify-end gap-2 bg-white px-2 text-sm" dir="rtl">
+        <span className="truncate font-bold">{activeProjectRecord.name}</span>
+        <CustomerPhoneLink phone={activeProjectRecord.customerPhone} />
+        <button type="button" aria-expanded={revisionMenuOpen} className="rounded border px-3 font-bold" onClick={()=>setRevisionMenuOpen(v=>!v)}>R{activeProjectRecord.revision||1} ▾</button>
+        {revisionMenuOpen && <div className="absolute left-2 top-full z-[90] min-w-[180px] rounded-lg border bg-white p-2 shadow-lg">
+          {projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=>
+            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>handleLoadRecordIntoEditor(p,'2d')}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
+          <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>createProjectRevision(activeProjectId)}>⑂ ریویژن جدید</button>
+        </div>}
+      </div>}
       <TopBar
         onOpenUnitBuilder={() => { setApplyAll(false); setWorkshop('units'); }}
         onOpenCutMaster={() => setWorkshop('cut')}
@@ -3457,7 +3454,7 @@ export default function App() {
       </div>
 
       <div hidden={dialogOpen || ((tool === 'select' || tool === 'move') && !toast)} className="shrink-0 border-b border-slate-200 bg-slate-50">
-        <div className="flex h-10 items-center justify-center gap-2 overflow-hidden px-2">
+        <div className="flex min-h-[76px] items-center justify-center gap-2 overflow-hidden px-2">
           <div ref={setToolGuideHost} className="kitchyar-tool-guides flex min-w-0 items-center" />
           {toast && <div role="status" title={toast} className="min-w-0 truncate rounded-lg bg-slate-900 px-3 py-1 text-[13px] font-bold text-white">{toast}</div>}
         </div>
@@ -4444,15 +4441,16 @@ export default function App() {
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
-      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg"><span className="text-sm font-bold">{measurePoints.length===0?(rulerAxis==='horizontal'?'افقی · لبهٔ اول':'عمودی · لبهٔ اول'):measurePoints.length===1?'نقطه دوم':`${measureDistance(measurePoints[0],measurePoints[1]).toFixed(1)} cm`}</span>{measurePoints.length===2&&rulerEditable(measurePoints[0],measurePoints[1])&&<button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{const base=getProject(),[a,b]=measurePoints;setMeasurement({label:'فاصله',initial:measureDistance(a,b),min:0,max:10000,base,resolve:v=>applyRulerDistance(base,a,b,v),onApplied:()=>setMeasurePoints([])});}}>تغییر</button>}<button type="button" className="border rounded px-2 py-1" onClick={()=>setMeasurePoints([])}>پاک کردن</button></div>}
+      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg"><span className="text-sm font-bold">{measurePoints.length===0?(rulerAxis==='horizontal'?'افقی · لبهٔ اول':'عمودی · لبهٔ اول'):measurePoints.length===1?'نقطه دوم':`${measureDistance(measurePoints[0],measurePoints[1]).toFixed(1)} cm`}</span>{measurePoints.length===2&&rulerEditable(measurePoints[0],measurePoints[1])&&<button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{const base=getProject(),[a,b]=measurePoints;setMeasurementError('');setMeasurement({label:'فاصله',initial:measureDistance(a,b),min:0,max:10000,base,resolve:v=>applyRulerDistance(base,a,b,v),onApplied:()=>{setMeasurePoints([]);showToast('اندازه اعمال شد');}});}}>تغییر</button>}<button type="button" className="border rounded px-2 py-1" onClick={()=>setMeasurePoints([])}>پاک کردن</button></div>}
       {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
-          max={measurement.max} allowRow={measurement.allowRow} other={measurement.other}
-          onClose={() => { setProject(measurement.base); setMeasurement(null); }}
+          max={measurement.max} allowRow={measurement.allowRow} other={measurement.other} error={measurementError}
+          onClose={() => { setProject(measurement.base); setMeasurement(null); setMeasurementError(''); }}
           onApply={(value, row, secondary) => {
             const next = measurement.resolve(value, row, secondary);
-            if (!next) { showToast('این اندازه با فضای موجود یا کابینت مجاور تداخل دارد'); return; }
+            if (!next) { setMeasurementError('این اندازه قابل اعمال نیست؛ فضای موجود یا محدودیت هندسی را بررسی کنید.'); return; }
+            setMeasurementError('');
             commitState(next, true);
             measurement.onApplied?.(next);
             setMeasurement(null);
