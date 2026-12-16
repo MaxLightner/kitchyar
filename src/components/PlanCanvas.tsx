@@ -1,4 +1,4 @@
-import {rulerPoint,type MeasurePoint,type RulerAxis} from '../cad/ruler';
+import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/diningLayout';
 import type { ArCalibrationState, DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
@@ -119,8 +119,9 @@ interface PlanCanvasProps {
   selectedColumnId?: string | null;
   selectedApplianceId?: string | null;
   tool: ToolId;
-  onMeasurePoint?: (p:MeasurePoint)=>void;
-  measurePoints?: MeasurePoint[];
+  onRulerGesture?: RulerGesture;
+  rulers?: MeasureRuler[];
+  activeRulerId?: string|null;
   rulerAxis?: RulerAxis;
   drawBoxKind: BoxKind;
   onDrawBoxKindChange?: (k: BoxKind) => void;
@@ -197,7 +198,7 @@ interface PlanCanvasProps {
 }
 
 export const PlanCanvas: React.FC<PlanCanvasProps> = ({
-  arCalibration, onSetARReference, onMeasurePoint, measurePoints, rulerAxis = 'horizontal',
+  arCalibration, onSetARReference, onRulerGesture, rulers, activeRulerId,
   offerSelection,
   onBeginDrag,
   onResizeCabinet,
@@ -506,7 +507,25 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     return flipOverrides;
   };
 
+  const rulerPointer = useRef<number|null>(null);
+  const rulerRaw = (e: React.PointerEvent<SVGSVGElement>): MeasurePoint => {
+    const pt=clientToCm(e.clientX,e.clientY);
+    const selector='[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id],[data-wall-click]';
+    const el=document.elementsFromPoint(e.clientX,e.clientY).map(target=>target.closest(selector)).find(target=>target&&e.currentTarget.contains(target));
+    const wallId=el?.getAttribute('data-plan-wall-id')||el?.getAttribute('data-wall-click')||undefined;
+    return {x:pt.x,y:0,z:pt.y,wallId,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined,plan:true,wallSurface:!!el};
+  };
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(tool==='measure' && e.button===0){
+      if(rulerPointer.current!==null)return;
+      e.preventDefault();e.stopPropagation();
+      const target=(e.target as Element).closest('[data-ruler-id]');
+      const id=target?.getAttribute('data-ruler-id'),node=target?.getAttribute('data-ruler-node');
+      const hit:RulerHit|undefined=id?{id,node:node==='0'?0:node==='1'?1:undefined}:undefined;
+      rulerPointer.current=e.pointerId;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      onRulerGesture?.(rulerRaw(e),'start',hit);return;
+    }
     if(abEditing && onSetARReference && e.button===0){
       e.preventDefault();e.stopPropagation();
       const cm=clientToCm(e.clientX,e.clientY);
@@ -552,7 +571,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     }
 
     const targetEl = e.target as Element;
-    if(tool==='measure'){const pt=clientToCm(e.clientX,e.clientY);const el=targetEl.closest('[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id],[data-wall-click]');const wall=walls.find(w=>w.id===(el?.getAttribute('data-plan-wall-id')||el?.getAttribute('data-wall-click')));onMeasurePoint?.(rulerPoint(wall,{x:pt.x,y:0,z:pt.y,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined,plan:true,wallSurface:!!el},rulerAxis));return;}
+    if(tool==='measure')return;
     if (tool === 'select' && e.button === 0 && !targetEl.closest('[data-corner-key]')) {
       const targets = svgPickTargets(e.currentTarget, e.clientX, e.clientY,
         '[data-dining-id], [data-plan-room-col-id], [data-plan-app-id], [data-plan-opening-id], [data-plan-box-id]');
@@ -983,6 +1002,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(rulerPointer.current===e.pointerId){onRulerGesture?.(rulerRaw(e),'move');return;}
     if (e.pointerType === 'touch' && activePointersRef.current.size > 1) return;
     if (touchTargetPointer.current === e.pointerId) {
       setTouchTarget({ clientX: e.clientX, clientY: e.clientY });
@@ -1180,6 +1200,12 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(rulerPointer.current===e.pointerId){
+      rulerPointer.current=null;
+      onRulerGesture?.(rulerRaw(e),'end');
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
     activePointersRef.current.delete(e.pointerId);
     if (touchTargetPointer.current === e.pointerId) {
       touchTargetPointer.current = null;
@@ -1537,6 +1563,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={(e) => {
+          if(rulerPointer.current===e.pointerId){rulerPointer.current=null;onRulerGesture?.(null,'cancel');return;}
           activePointersRef.current.delete(e.pointerId);
           if (touchTargetPointer.current === e.pointerId) {
             touchTargetPointer.current = null;
@@ -2510,7 +2537,15 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             <text x={ax+9} y={ay-8} fontSize={12} fontWeight={800} fill="#4338ca" stroke="white" strokeWidth={3} paintOrder="stroke">A (0,0)</text>
           </g>;
         })()}
-        {tool==='measure' && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&<line x1={measurePoints[0].x*s} y1={measurePoints[0].z*s} x2={measurePoints[1].x*s} y2={measurePoints[1].z*s} stroke="#dc2626" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>}{measurePoints.map((p,i)=><circle key={i} cx={p.x*s} cy={p.z*s} r={7} fill="#dc2626" stroke="white" strokeWidth={2}/>)}</g>}
+        {rulers?.filter(r=>r.points.every(p=>p.plan)).map(r=>{
+          const [a,b]=r.points,x1=a.x*s,y1=a.z*s,x2=b.x*s,y2=b.z*s,active=r.id===activeRulerId,color=active?'#dc2626':'#0f766e';
+          return <g key={r.id} pointerEvents="none">
+            <line data-ruler-id={r.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={22} pointerEvents={tool==='measure'?'stroke':'none'} vectorEffect="non-scaling-stroke" />
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+            <text x={(x1+x2)/2} y={(y1+y2)/2-12} textAnchor="middle" fontSize={16} fontWeight={800} fill={color} stroke="white" strokeWidth={4} paintOrder="stroke">{measureDistance(a,b).toFixed(1)} cm</text>
+            {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={p.x*s} cy={p.z*s} r={10} fill={color} stroke="white" strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
+          </g>;
+        })}
       </svg>
 
       {touchTarget && isPlanPlacement(tool) && (
