@@ -59,7 +59,7 @@ export function copySelection(project:ProjectState):{next:ProjectState|null;mess
   if(root) {
     const group:CabinetBox[]=[root];
     for(let i=0;i<group.length;i++)for(const child of wall.boxes) {
-      if(child.linkedToBoxId===group[i].id&&!group.includes(child))group.push(child);
+      if((child.linkedToBoxId===group[i].id||(group[i].steppedGroupId&&child.steppedGroupId===group[i].steppedGroupId))&&!group.includes(child))group.push(child);
     }
     const ids=new Set(group.map(b=>b.id));
     const apps=wall.appliances.filter(a=>{const host=findParentBoxForAppliance(wall,a);return host&&ids.has(host.id);});
