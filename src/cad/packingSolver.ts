@@ -61,7 +61,26 @@ export function packingResult(l:CutLayout,csv:string):CutLayout{
 }
 export async function solveWithPackingSolver(l:CutLayout,signal:AbortSignal,onStatus:(s:string)=>void):Promise<CutLayout>{
  if(!l.pieces.length)return l;
- if(!globalThis.crossOriginIsolated)throw Error('محیط اجرای ایزوله موتور فعال نیست. صفحه را یک‌بار مجدداً باز کنید؛ مرورگر باید SharedArrayBuffer را پشتیبانی کند.');
+ if(!globalThis.crossOriginIsolated){
+   if(!window.isSecureContext||!('serviceWorker' in navigator)||sessionStorage.getItem('kitchyar-cut-isolation-attempt'))throw Error('مرورگر محیط ایزوله مورد نیاز موتور برش را فراهم نکرده است. مرورگر دیگری را امتحان کنید.');
+   onStatus('آماده‌سازی یک‌باره محیط موتور برش…');
+   const url=new URL(import.meta.env.BASE_URL+'packing-isolation-sw.js',location.origin);
+   const existing=await navigator.serviceWorker.getRegistration(url.href);
+   if(existing&&![existing.active,existing.waiting,existing.installing].some(w=>w?.scriptURL===url.href))throw Error('سرویس‌ورکر دیگری فعال است؛ محیط موتور برش آماده نیست.');
+   await navigator.serviceWorker.register(url.href,{scope:import.meta.env.BASE_URL});
+   if(navigator.serviceWorker.controller?.scriptURL!==url.href)await new Promise<void>((resolve,reject)=>{
+     const cleanup=()=>{clearTimeout(timer);navigator.serviceWorker.removeEventListener('controllerchange',change);signal.removeEventListener('abort',abort);};
+     const change=()=>{if(navigator.serviceWorker.controller?.scriptURL===url.href){cleanup();resolve();}};
+     const abort=()=>{cleanup();reject(Error('چیدمان لغو شد.'));};
+     const timer=setTimeout(()=>{cleanup();reject(Error('آماده‌سازی موتور برش ناموفق بود.'));},8000);
+     navigator.serviceWorker.addEventListener('controllerchange',change);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();else change();
+   });
+   if(signal.aborted)throw Error('چیدمان لغو شد.');
+   sessionStorage.setItem('kitchyar-cut-isolation-attempt','1');
+   sessionStorage.setItem('kitchyar-resume-cut','1');
+   location.reload();
+   throw Error('پس از باز شدن مجدد Cut Master، چیدمان خودکار را بزنید.');
+ }
  const {instance}=packingInstance(l);
  const worker=new Worker(new URL(import.meta.env.BASE_URL+'packing/packingsolver_worker.js',location.origin));
  return new Promise((resolve,reject)=>{
