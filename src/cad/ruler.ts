@@ -109,3 +109,12 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
  }
  return next;
 }
+
+/** Transient editor measurements. Each ruler owns its endpoints and axis. */
+export interface MeasureRuler {
+  id: string;
+  axis: RulerAxis;
+  points: [MeasurePoint, MeasurePoint];
+}
+export type RulerHit = {id: string; node?: 0 | 1};
+export type RulerGesture = (point: MeasurePoint | null, phase: 'start'|'move'|'end'|'cancel', hit?: RulerHit) => void;
