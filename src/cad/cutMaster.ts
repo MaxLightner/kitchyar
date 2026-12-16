@@ -3,8 +3,8 @@ export type CutEdge=typeof CUT_EDGES[number];
 export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
-export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; operations?:EdgeOperations};
-export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number};
+export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations};
+export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; trim?:number};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
 export function edgeLength(p:CutPiece,edge:CutEdge){return edge==='top'||edge==='bottom'?p.w:p.h;}
@@ -35,7 +35,7 @@ export function cutRows(pieces:CutPiece[]){
 export function rotateCutPiece(p:CutPiece):CutPiece{
  const operations:EdgeOperations={};
  for(const op of CUT_OPERATIONS){const edges:Partial<Record<CutEdge,boolean>>={};CUT_EDGES.forEach((edge,i)=>{if(p.operations?.[op]?.[edge])edges[CUT_EDGES[(i+1)%4]]=true;});operations[op]=edges;}
- return {...p,w:p.h,h:p.w,operations,rowRotation:((p.rowRotation??0)+1)%4};
+ return {...p,w:p.h,h:p.w,grain:p.grain==='horizontal'?'vertical':p.grain==='vertical'?'horizontal':undefined,operations,rowRotation:((p.rowRotation??0)+1)%4};
 }
 export function canonicalCutPiece(p:CutPiece):CutPiece{
  let result=p;const rotation=((p.rowRotation??0)%4+4)%4;
@@ -50,16 +50,18 @@ export function orientCutPiece(p:CutPiece,rotation:number):CutPiece{
 export function grooveFits(p:CutPiece,offset:number,width:number){
  return CUT_EDGES.every(edge=>!p.operations?.groove?.[edge]||offset+width<=(edge==='top'||edge==='bottom'?p.h:p.w));
 }
+export const sheetOf=(p:CutPiece)=>p.sheet??0;
+export const sheetCount=(l:CutLayout)=>Math.max(1,l.sheetCount??1,...l.pieces.map(p=>sheetOf(p)+1));
 const EPS=1e-6;
 export function outside(p:CutPiece,l:CutLayout) {return p.x < -EPS || p.y < -EPS || p.x+p.w > l.width+EPS || p.y+p.h > l.height+EPS;}
 export function conflicts(a:CutPiece,b:CutPiece,k:number) {
-  return a.id!==b.id && a.x < b.x+b.w+k-EPS && a.x+a.w+k > b.x+EPS && a.y < b.y+b.h+k-EPS && a.y+a.h+k > b.y+EPS;
+  return sheetOf(a)===sheetOf(b) && a.id!==b.id && a.x < b.x+b.w+k-EPS && a.x+a.w+k > b.x+EPS && a.y < b.y+b.h+k-EPS && a.y+a.h+k > b.y+EPS;
 }
 export function legal(p:CutPiece,others:CutPiece[],k:number){return !others.some(q=>conflicts(p,q,k));}
 // The nearest feasible point is on a forbidden rectangle edge or its intersection.
 // The sheet boundary is deliberately NOT a constraint: overflow remains editable.
 export function settle(p:CutPiece,others:CutPiece[],k:number,dir?:'left'|'right'|'up'|'down'):CutPiece {
-  const rest=others.filter(q=>q.id!==p.id);
+  const rest=others.filter(q=>q.id!==p.id&&sheetOf(q)===sheetOf(p));
   const valid=(q:CutPiece)=>legal(q,rest,k);
   if(valid(p))return p;
   const xs=[p.x],ys=[p.y];
@@ -77,7 +79,7 @@ export function settle(p:CutPiece,others:CutPiece[],k:number,dir?:'left'|'right'
 }
 export function snap(p:CutPiece,l:CutLayout,tol:number):CutPiece {
   const xs=[0,l.width-p.w],ys=[0,l.height-p.h];
-  for(const q of l.pieces){if(q.id===p.id)continue;xs.push(q.x,q.x+q.w-p.w,q.x-p.w-l.kerf,q.x+q.w+l.kerf);ys.push(q.y,q.y+q.h-p.h,q.y-p.h-l.kerf,q.y+q.h+l.kerf);}
+  for(const q of l.pieces){if(q.id===p.id||sheetOf(q)!==sheetOf(p))continue;xs.push(q.x,q.x+q.w-p.w,q.x-p.w-l.kerf,q.x+q.w+l.kerf);ys.push(q.y,q.y+q.h-p.h,q.y-p.h-l.kerf,q.y+q.h+l.kerf);}
   const nearest=(v:number,options:number[])=>options.reduce((best,n)=>Math.abs(n-v)<Math.abs(best-v)?n:best,Infinity);
   const x=nearest(p.x,xs),y=nearest(p.y,ys);
   return {...p,x:Math.abs(x-p.x)<=tol?x:p.x,y:Math.abs(y-p.y)<=tol?y:p.y};
@@ -108,7 +110,7 @@ export function cutPdf(l:CutLayout):Blob {
 /** Translate the selected set rigidly. Only selected parts may move; sheet overflow is allowed. */
 export function settleGroup(group:CutPiece[],others:CutPiece[],k:number):CutPiece[] {
   if(!group.length)return [];
-  const ids=new Set(group.map(p=>p.id)),rest=others.filter(p=>!ids.has(p.id));
+  const ids=new Set(group.map(p=>p.id)),rest=others.filter(p=>!ids.has(p.id)&&sheetOf(p)===sheetOf(group[0]));
   const translate=(x:number,y:number)=>group.map(p=>({...p,x:p.x+x,y:p.y+y}));
   const free=(g:CutPiece[])=>g.every(p=>legal(p,rest,k));
   if(free(group))return group;
@@ -122,7 +124,7 @@ export function settleGroup(group:CutPiece[],others:CutPiece[],k:number):CutPiec
 }
 export function snapGroup(group:CutPiece[],l:CutLayout,tol:number):CutPiece[]{
   if(!group.length)return [];
-  const ids=new Set(group.map(p=>p.id)),rest=l.pieces.filter(p=>!ids.has(p.id));
+  const ids=new Set(group.map(p=>p.id)),rest=l.pieces.filter(p=>!ids.has(p.id)&&sheetOf(p)===sheetOf(group[0]));
   let dx=Infinity,dy=Infinity;
   for(const p of group){const q=snap(p,{...l,pieces:rest},tol);const x=q.x-p.x,y=q.y-p.y;if(Math.abs(x)>EPS&&Math.abs(x)<Math.abs(dx))dx=x;if(Math.abs(y)>EPS&&Math.abs(y)<Math.abs(dy))dy=y;}
   return group.map(p=>({...p,x:p.x+(Number.isFinite(dx)?dx:0),y:p.y+(Number.isFinite(dy)?dy:0)}));
@@ -133,4 +135,68 @@ export function sheetClearances(l:CutLayout){
   const top=l.pieces.reduce<CutPiece|undefined>((a,p)=>!a||p.y<a.y?p:a,undefined);
   const bottom=l.pieces.reduce<CutPiece|undefined>((a,p)=>!a||p.y+p.h>a.y+a.h?p:a,undefined);
   return {right,left,top,bottom};
+}
+
+/** Order only; similar parts remain distinct with their original dimensions and finishes. */
+export function smartCutRows(pieces:CutPiece[]){
+ const pending=cutRows(pieces).sort((a,b)=>b.piece.w*b.piece.h-a.piece.w*a.piece.h||a.id-b.id);
+ const out:typeof pending=[];
+ const close=(a:CutPiece,b:CutPiece)=>{
+   const [aw,ah]=[a.w,a.h].sort((x,y)=>x-y),[bw,bh]=[b.w,b.h].sort((x,y)=>x-y);
+   return (Math.abs(aw-bw)<=10&&Math.abs(ah-bh)<=10)||Math.abs(aw*ah-bw*bh)<=.05*Math.max(aw*ah,bw*bh);
+ };
+ while(pending.length){const first=pending.shift()!;out.push(first);for(let i=0;i<pending.length;){if(close(first.piece,pending[i].piece))out.push(pending.splice(i,1)[0]);else i++;}}
+ return out;
+}
+export function alignGrain(p:CutPiece,grain:'horizontal'|'vertical'|undefined){
+ if(!p.grain||!grain||p.grain===grain)return p;
+ return rotateCutPiece(p);
+}
+type FreeRect={x:number;y:number;w:number;h:number};
+type PackSheet={free:FreeRect[];parts:CutPiece[]};
+export type ArrangeMode='balanced'|'economy'|'speed';
+/** Multi-start guillotine packing: each split is a full straight cut through its free rectangle. */
+export function arrangeCutLayout(l:CutLayout,mode:ArrangeMode='balanced'):CutLayout{
+ const trim=Math.max(0,l.trim??0),kerf=l.kerf,W=l.width-2*trim,H=l.height-2*trim;
+ if(W<=0||H<=0)throw Error('حاشیه ورق بیش از حد است');
+ if(!l.pieces.length)return {...l,sheetCount:1};
+ const sorters=[(a:CutPiece,b:CutPiece)=>b.w*b.h-a.w*a.h,(a:CutPiece,b:CutPiece)=>Math.max(b.w,b.h)-Math.max(a.w,a.h),(a:CutPiece,b:CutPiece)=>b.h-a.h,(a:CutPiece,b:CutPiece)=>b.w-a.w,(a:CutPiece,b:CutPiece)=>b.w+b.h-a.w-a.h];
+ let best:CutLayout|null=null,bestScore=Infinity;
+ for(const sorter of sorters)for(const splitVertical of [true,false]){
+  const sheets:PackSheet[]=[],failed:CutPiece[]=[];
+  const order=[...l.pieces].sort(sorter);
+  const newSheet=():PackSheet=>({free:[{x:trim,y:trim,w:W,h:H}],parts:[]});
+  const choices=(p:CutPiece)=>p.grain?[alignGrain(p,l.sheetGrain??'horizontal')]:[p,rotateCutPiece(p)];
+  for(const p of order){
+   let winner:{sheet:number;rect:number;part:CutPiece;score:number}|null=null;
+   const find=()=>{
+    for(let i=0;i<sheets.length;i++)for(let j=0;j<sheets[i].free.length;j++){
+     const f=sheets[i].free[j];
+     for(const q of choices(p)){
+      if(q.w>f.w+EPS||q.h>f.h+EPS)continue;
+      const waste=f.w*f.h-q.w*q.h,short=Math.min(f.w-q.w,f.h-q.h);
+      const score=mode==='speed'?i*1e9+j*1e6+short:i*1e9+waste+short*10;
+      if(!winner||score<winner.score)winner={sheet:i,rect:j,part:q,score};
+     }
+    }
+   };
+   find();if(!winner){sheets.push(newSheet());find();}
+   const hit=winner as {sheet:number;rect:number;part:CutPiece;score:number}|null;
+   if(!hit){sheets.pop();failed.push(p);continue;}
+   const sh=sheets[hit.sheet],f=sh.free.splice(hit.rect,1)[0],q={...hit.part,x:f.x,y:f.y,sheet:hit.sheet};
+   sh.parts.push(q);
+   const rw=f.w-q.w-kerf,rh=f.h-q.h-kerf;
+   const vertical=mode==='speed'?splitVertical:splitVertical?(rw*f.h>=rh*f.w):(rw*f.h<rh*f.w);
+   const rest=vertical?[{x:f.x+q.w+kerf,y:f.y,w:rw,h:f.h},{x:f.x,y:f.y+q.h+kerf,w:q.w,h:rh}]:[{x:f.x,y:f.y+q.h+kerf,w:f.w,h:rh},{x:f.x+q.w+kerf,y:f.y,w:rw,h:q.h}];
+   sh.free.push(...rest.filter(r=>r.w>EPS&&r.h>EPS));
+  }
+  if(failed.length)continue;
+  const parts=sheets.flatMap(s=>s.parts);
+  const remnants=sheets.flatMap(s=>s.free).map(f=>f.w*f.h).sort((a,b)=>b-a);
+  const fragmentation=remnants.length;
+  const score=sheets.length*1e15+(mode==='speed'?fragmentation*1e7:-remnants.slice(0,3).reduce((a,b)=>a+b,0)+fragmentation*(mode==='economy'?100:10000));
+  if(score<bestScore){bestScore=score;const map=new Map(parts.map(p=>[p.id,p]));best={...l,sheetCount:sheets.length,pieces:l.pieces.map(p=>map.get(p.id)!)};}
+ }
+ if(!best)throw Error('حداقل یک قطعه با ابعاد، حاشیه یا جهت راه چوب در ورق جا نمی‌شود.');
+ return best;
 }
