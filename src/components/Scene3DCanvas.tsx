@@ -1,4 +1,4 @@
-import {rulerPoint,type MeasurePoint,type RulerAxis} from '../cad/ruler';
+import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { UnifiedARSession, initialARState } from '../ar/unifiedARSession';
 import { ARControls } from './ARControls';
 import { nextDiningSeats } from '../cad/diningLayout';
@@ -146,8 +146,9 @@ interface Scene3DCanvasProps {
   hasAnySelection?: boolean;
   project: ProjectState;
   tool: ToolId;
-  onMeasurePoint?: (p:MeasurePoint)=>void;
-  measurePoints?: MeasurePoint[];
+  onRulerGesture?: RulerGesture;
+  rulers?: MeasureRuler[];
+  activeRulerId?: string|null;
   rulerAxis?: RulerAxis;
   selectionMode: SelectionMode;
   drawBoxKind: BoxKind;
@@ -1519,8 +1520,43 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     const angleBetween = (a: { x: number; y: number }, b: { x: number; y: number }) =>
       Math.atan2(b.y - a.y, b.x - a.x);
 
+    let rulerPointer: number|null = null;
+    const rulerRaw = (x:number,y:number):MeasurePoint|null => {
+      const {topData:data,topPoint}=raycastWithHandleSpots(x,y);
+      let p=topPoint;
+      if(!p){raycaster.setFromCamera(setNdc(x,y),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3());}
+      if(!p)return null;
+      return {x:p.x/CM,y:p.y/CM,z:p.z/CM,wallId:data?.wallId,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId,wallSurface:data?.kind==='wall'};
+    };
+    const hitRuler = (x:number,y:number):RulerHit|undefined => {
+      const rect=dom.getBoundingClientRect();
+      let bestNode:RulerHit|undefined,bestNodeDistance=23,bestLine:RulerHit|undefined,bestLineDistance=13;
+      for(const r of propsRef.current.rulers||[]){
+        const pts=r.points.map(p=>{
+          const v=new THREE.Vector3(p.x*CM,p.y*CM,p.z*CM).project(camera);
+          return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2,z:v.z};
+        });
+        pts.forEach((p,n)=>{
+          if(p.z < -1 || p.z > 1)return;
+          const d=Math.hypot(x-p.x,y-p.y);
+          if(d<bestNodeDistance){bestNodeDistance=d;bestNode={id:r.id,node:n as 0|1};}
+        });
+        const [a,b]=pts;if(a.z < -1 || a.z>1 || b.z < -1 || b.z>1)continue;
+        const dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy;
+        const t=l2?Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/l2)):0;
+        const d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);
+        if(d<bestLineDistance){bestLineDistance=d;bestLine={id:r.id};}
+      }
+      return bestNode||bestLine;
+    };
     const onPointerDown = (e: PointerEvent) => {
       if(arSession.pointerDown(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if(propsRef.current.tool==='measure' && e.button===0 && !arSession.editingBlocked){
+        e.preventDefault();e.stopImmediatePropagation();if(rulerPointer!==null)return;
+        rulerPointer=e.pointerId;controls.enabled=false;
+        try{dom.setPointerCapture(e.pointerId);}catch{}
+        propsRef.current.onRulerGesture?.(rulerRaw(e.clientX,e.clientY),'start',hitRuler(e.clientX,e.clientY));return;
+      }
       if (dragPointerId !== null) {
         const drag = drag3DRef.current;
         if (e.pointerType === 'touch' && drag?.kind === 'move-dining' && drag.primaryTouch && !drag.rotationTouch) {
@@ -1818,6 +1854,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     const onPointerMove = (e: PointerEvent) => {
       if(propsRef.current.viewportActive===false)return;
       if(arSession.pointerMove(e) || arSession.editingBlocked) return;
+      if(rulerPointer===e.pointerId){propsRef.current.onRulerGesture?.(rulerRaw(e.clientX,e.clientY),'move');return;}
       const diningDrag = drag3DRef.current;
       if (diningDrag?.kind === 'move-dining' && diningDrag.primaryTouch) {
         const point = { x: e.clientX, y: e.clientY };
@@ -2101,6 +2138,10 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
 
     const onPointerUp = (e: PointerEvent) => {
       if(propsRef.current.viewportActive===false)return;
+      if(rulerPointer===e.pointerId){
+        rulerPointer=null;propsRef.current.onRulerGesture?.(rulerRaw(e.clientX,e.clientY),'end');
+        controls.enabled=!arSession.active;try{if(dom.hasPointerCapture(e.pointerId))dom.releasePointerCapture(e.pointerId);}catch{}return;
+      }
       if(arSession.pointerUp(e) || arSession.editingBlocked) return;
       const diningDrag = drag3DRef.current;
       if (diningDrag?.kind === 'move-dining' && diningDrag.rotationTouch?.id === e.pointerId) {
@@ -2182,7 +2223,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       hobTap.reset();
       doorTap.reset();
 
-      if(cur.tool==='measure'){const {topData:data,topPoint}=raycastWithHandleSpots(actionX,actionY);let p=topPoint;if(!p){raycaster.setFromCamera(setNdc(actionX,actionY),camera);scratchPlane.set(upAxis,0);p=raycaster.ray.intersectPlane(scratchPlane,new THREE.Vector3());}if(p){const wall=cur.project.walls.find(w=>w.id===data?.wallId);cur.onMeasurePoint?.(rulerPoint(wall,{x:p.x/CM,y:p.y/CM,z:p.z/CM,boxId:data?.boxId,doorId:data?.doorId,appId:data?.appId,wallSurface:data?.kind==='wall'},cur.rulerAxis ?? 'horizontal'));}else cur.onMeasurePoint?.({x:0,y:0,z:0});return;}
+      if(cur.tool==='measure')return;
       if (cur.tool === 'dining') {
         const point = raycastFloorPointCm(actionX, actionY, false);
         if (point) cur.onPlaceDining(point.xCm, point.yCm);
@@ -3094,6 +3135,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     dom.addEventListener('pointerleave', onPointerLeave);
     window.addEventListener('pointermove', onPointerMove);
     const onPointerCancel = (e: PointerEvent) => {
+      if(rulerPointer===e.pointerId){rulerPointer=null;propsRef.current.onRulerGesture?.(null,'cancel');controls.enabled=!arSession.active;return;}
       const diningDrag = drag3DRef.current;
       if (diningDrag?.kind === 'move-dining' && diningDrag.rotationTouch?.id === e.pointerId) {
         onPointerUp(e);
@@ -3205,7 +3247,35 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     return()=>{scene.remove(line);geometry.dispose();material.dispose();requestRenderRef.current();};
   },[props.stagedFrontCut,props.tool,props.project.walls]);
 
-  useEffect(()=>{const scene=sceneRef.current;if(!scene||props.tool!=='measure'||!props.measurePoints?.length)return;const group=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:0xdc2626,depthTest:false});const points=props.measurePoints.map(p=>new THREE.Vector3(p.x*CM,p.y*CM,p.z*CM));if(points.length===2){const delta=points[1].clone().sub(points[0]);if(delta.length()>0){const line=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,delta.length(),12),mat);line.position.copy(points[0]).addScaledVector(delta,0.5);line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());group.add(line);}}const dotMat=new THREE.MeshBasicMaterial({color:0xdc2626,depthTest:false});for(const p of points){const dot=new THREE.Mesh(new THREE.SphereGeometry(.012,8,8),dotMat);dot.position.copy(p);group.add(dot);}scene.add(group);requestRenderRef.current();return()=>{scene.remove(group);group.traverse(o=>{if(o instanceof THREE.Line||o instanceof THREE.Mesh)o.geometry.dispose();});mat.dispose();dotMat.dispose();requestRenderRef.current();};},[props.measurePoints,props.tool]);
+  useEffect(()=>{
+    const scene=sceneRef.current;if(!scene||!props.rulers?.length)return;
+    const group=new THREE.Group();
+    const textures:THREE.Texture[]=[];
+    const materials:THREE.Material[]=[];
+    for(const ruler of props.rulers){
+      const color=ruler.id===props.activeRulerId?0xdc2626:0x0f766e;
+      const mat=new THREE.MeshBasicMaterial({color,depthTest:false,depthWrite:false});materials.push(mat);
+      const points=ruler.points.map(p=>new THREE.Vector3(p.x*CM,p.y*CM,p.z*CM));
+      const delta=points[1].clone().sub(points[0]);
+      if(delta.length()>0){
+        const line=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,delta.length(),12),mat);
+        line.position.copy(points[0]).addScaledVector(delta,.5);
+        line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());line.renderOrder=1000;group.add(line);
+      }
+      for(const p of points){const dot=new THREE.Mesh(new THREE.SphereGeometry(.023,12,12),mat);dot.position.copy(p);dot.renderOrder=1001;group.add(dot);}
+      const canvas=document.createElement('canvas');canvas.width=256;canvas.height=72;const ctx=canvas.getContext('2d');
+      if(ctx){
+        ctx.fillStyle='#ffffff';ctx.fillRect(0,0,256,72);ctx.fillStyle=ruler.id===props.activeRulerId?'#dc2626':'#0f766e';
+        ctx.font='bold 38px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(measureDistance(...ruler.points).toFixed(1)+' cm',128,36);
+        const texture=new THREE.CanvasTexture(canvas);textures.push(texture);
+        const labelMat=new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false});materials.push(labelMat);
+        const label=new THREE.Sprite(labelMat);label.position.copy(points[0]).lerp(points[1],.5);label.position.y+=.055;label.scale.set(.25,.07,1);label.renderOrder=1002;group.add(label);
+      }
+    }
+    scene.add(group);requestRenderRef.current();
+    return()=>{scene.remove(group);group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());requestRenderRef.current();};
+  },[props.rulers,props.activeRulerId]);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
