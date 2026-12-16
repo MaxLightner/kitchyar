@@ -1085,22 +1085,28 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
             const boxElev =
               kindNow === 'wall' ? cur.project.settings?.wallCabElevCm ?? preset.elevY : preset.elevY;
 
+            const bodies=kindNow==='wall-deep'?[
+              {height:25,elev:cur.project.settings?.wallCabElevCm??145,depth:32},
+              {height:75,elev:(cur.project.settings?.wallCabElevCm??145)+25,depth:58}
+            ]:[{height:boxH,elev:boxElev,depth:preset.depth}];
+            for(const body of bodies){
             const geo = new THREE.BoxGeometry(
               Math.max(0.02, seg.widthCm * CM),
-              Math.max(0.02, boxH * CM),
-              Math.max(0.015, preset.depth * CM)
+              Math.max(0.02, body.height * CM),
+              Math.max(0.015, body.depth * CM)
             );
             const mesh = new THREE.Mesh(geo, placement.valid ? ghostMatIndigo : ghostMatDanger);
             mesh.position.set(
               (seg.startCm + seg.widthCm / 2) * CM,
-              (boxElev + boxH / 2) * CM,
-              segTr.normalSign * (preset.depth / 2) * CM
+              (body.elev + body.height / 2) * CM,
+              segTr.normalSign * (body.depth / 2) * CM
             );
             segGrp.add(mesh);
             const edges = new THREE.EdgesGeometry(geo);
             const line = new THREE.LineSegments(edges, ghostMatWire);
             line.position.copy(mesh.position);
             segGrp.add(line);
+            }
 
             if (seg.wallId === pendingSweep.starter.wallId) {
               const pinGeo = new THREE.BoxGeometry(0.028, Math.max(0.05, boxH * CM + 0.04), 0.028);
@@ -1232,7 +1238,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           const height = kind === 'base' ? cur.project.settings?.baseHeightCm ?? preset.height
             : kind === 'wall' ? cur.project.settings?.wallCabHeightCm ?? preset.height : preset.height;
           const elev = kind === 'wall' ? cur.project.settings?.wallCabElevCm ?? preset.elevY : preset.elevY;
-          addGhostBox(starter.startCm, elev, 0, starter.widthCm, height, preset.depth, ghostMatIndigo);
+          if(kind==='wall-deep'){
+            const bottom=cur.project.settings?.wallCabElevCm??145;
+            addGhostBox(starter.startCm,bottom,0,starter.widthCm,25,32,ghostMatIndigo);
+            addGhostBox(starter.startCm,bottom+25,0,starter.widthCm,75,58,ghostMatIndigo);
+          }else addGhostBox(starter.startCm, elev, 0, starter.widthCm, height, preset.depth, ghostMatIndigo);
           hasGhost = true;
           previewSweepWidth = starter.widthCm;
         }
