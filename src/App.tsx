@@ -47,6 +47,9 @@ import {
   getBoxFrameInsets,
   compactDisconnectedDoorsInBox,
   createEmptyBox,
+  createSteppedUpperBoxes,
+  resizeSteppedUpper,
+  steppedPair,
   createWall,
   deleteApplianceHierarchically,
   deleteBoxHierarchically,
@@ -207,7 +210,7 @@ function normalizeProject(raw: ProjectState): ProjectState {
 
     // Backfill linkedToBoxId for wall-deep boxes sitting directly above a fridge
     for (const b of boxes) {
-      if (b.type === 'wall-deep' && !b.linkedToBoxId) {
+      if (b.type === 'wall-deep' && !b.linkedToBoxId && !b.steppedGroupId) {
         const fridge = boxes.find(
           (f) =>
             f.type === 'fridge' &&
@@ -863,7 +866,8 @@ export default function App() {
     const box = wall?.boxes.find(b => b.id === boxId);
     if (!wall || !box || box.type === 'fridge') return;
     const upper = box.type === 'wall' || box.type === 'wall-deep';
-    const min = field === 'elevY' ? Math.min(95, box.elevY) : field === 'width' ? Math.min(40, box.width) : 25;
+    const pair=steppedPair(wall,box);
+    const min = field === 'elevY' ? Math.min(95, box.elevY) : field === 'width' ? Math.min(40, box.width) : pair && box.type==='wall' ? 20 : 25;
     const max = field === 'width'
       ? 10000
       : field === 'elevY' ? (keepTop ? box.elevY + box.height - 25 : wall.height - box.height)
@@ -873,6 +877,14 @@ export default function App() {
       const next = cloneProject(base);
       const w = next.walls.find(w => w.id === wallId)!;
       const selected = w.boxes.find(b => b.id === boxId)!;
+      if (selected.steppedGroupId) {
+        if(!resizeSteppedUpper(w,selected,field,value,keepTop,keepRight))return null;
+        if(applyAll&&field!=='width')for(const otherWall of next.walls)for(const other of otherWall.boxes){
+          if(other.id===selected.id||other.type!==selected.type||!other.steppedGroupId)continue;
+          if(!resizeSteppedUpper(otherWall,other,field,value,keepTop,keepRight))return null;
+        }
+        return next;
+      }
       if (applyAll && field === 'height' && isCabinetCrown(w, selected) && next.walls.some(wall => wall.boxes.some(box => box.type === 'wall' || box.type === 'wall-deep'))) {
         return setCabinetCrownHeight(next.walls, selected.elevY + Math.round(value * 10) / 10) ? next : null;
       }
@@ -892,6 +904,7 @@ export default function App() {
       for (const b of peers) {
         const owner = next.walls.find(item => item.boxes.includes(b)) || w;
         const before = { offsetX: b.offsetX, width: b.width, elevY: b.elevY, height: b.height };
+        if(b.steppedGroupId){if(!resizeSteppedUpper(owner,b,field,value,keepTop,keepRight))return null;continue;}
         b[field] = Math.round(value * 10) / 10;
         if (field === 'width' && keepRight) b.offsetX = before.offsetX + before.width - b.width;
         if (field === 'elevY' && keepTop) b.height = before.elevY + before.height - b.elevY;
@@ -1031,8 +1044,12 @@ export default function App() {
     let firstBoxId: string | null = null;
     for (const segment of placement.segments) {
       const wall = next.walls.find(w => w.id === segment.wallId)!;
+      if(kind==='wall-deep'){
+        const [lower,upper]=createSteppedUpperBoxes(segment.startCm,segment.widthCm,next.settings);
+        wall.boxes.push(lower,upper);firstBoxId??=lower.id;continue;
+      }
       const box = createEmptyBox(kind, segment.startCm, segment.widthCm, { settings: next.settings });
-      if (kind === 'wall' || kind === 'wall-deep' || kind === 'tall') {
+      if (kind === 'wall' || kind === 'tall') {
         const suitable = (b: CabinetBox) => kind === 'tall' ? b.type === 'wall' || b.type === 'wall-deep' : b.type === kind;
         const local = wall.boxes.filter(suitable).sort((a,b) => Math.abs(a.offsetX-box.offsetX)-Math.abs(b.offsetX-box.offsetX));
         const ref = local[0] || next.walls.flatMap(w => w.boxes).find(suitable);
