@@ -77,7 +77,7 @@ export function resolveCabinetPlacement(
         if (!touchesCorner) continue;
 
         const otherHasCornerBox = otherWall.boxes.some((ob) => {
-          if (getBoxTier(ob) !== tier) return false;
+          if (getBoxTier(ob) !== tier && !(kind==='wall-deep'&&getBoxTier(ob)==='wall-lower')) return false;
           return otherEnd === 'start' ? ob.offsetX <= 5 : ob.offsetX + ob.width >= otherWall.length - 5;
         });
 
@@ -101,18 +101,18 @@ export function resolveCabinetPlacement(
   let blockedByOpening = false;
 
   const boxPreset = BOX_PRESETS[kind] || BOX_PRESETS.base;
-  const candElevY = kind === 'wall' ? settings.wallCabElevCm : boxPreset.elevY;
+  const candElevY = kind === 'wall' || kind === 'wall-deep' ? settings.wallCabElevCm : boxPreset.elevY;
   const candH =
     kind === 'base'
       ? settings.baseHeightCm
       : kind === 'wall'
       ? settings.wallCabHeightCm
-      : boxPreset.height;
+      : kind === 'wall-deep' ? 100 : boxPreset.height;
 
   segments.forEach((seg) => {
     if (seg.widthCm < 30) return;
     const w = walls.find((x) => x.id === seg.wallId);
-    if (!w) return;
+    if (!w || (kind==='wall-deep'&&candElevY+candH>w.height)) return;
 
     const newTier = kind === 'wall' ? 'wall-lower' : kind === 'wall-deep' ? 'wall-upper' : 'lower';
     const blockedSpans: Array<{ start: number; end: number }> = [];
@@ -124,7 +124,9 @@ export function resolveCabinetPlacement(
         }
         continue;
       }
-      if (getBoxTier(existing) !== newTier) continue;
+      if (kind==='wall-deep') {
+        if(existing.elevY>=candElevY+candH-.1||existing.elevY+existing.height<=candElevY+.1)continue;
+      } else if (getBoxTier(existing) !== newTier) continue;
       blockedSpans.push({ start: existing.offsetX, end: existing.offsetX + existing.width });
     }
     for (const op of w.openings || []) {
