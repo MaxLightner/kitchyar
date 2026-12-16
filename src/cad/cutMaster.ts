@@ -4,7 +4,7 @@ export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
 export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations};
-export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; trim?:number};
+export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
 export function edgeLength(p:CutPiece,edge:CutEdge){return edge==='top'||edge==='bottom'?p.w:p.h;}
@@ -50,6 +50,7 @@ export function orientCutPiece(p:CutPiece,rotation:number):CutPiece{
 export function grooveFits(p:CutPiece,offset:number,width:number){
  return CUT_EDGES.every(edge=>!p.operations?.groove?.[edge]||offset+width<=(edge==='top'||edge==='bottom'?p.h:p.w));
 }
+export const stockGrain=(l:CutLayout):'horizontal'|'vertical'|undefined=>(l.hasGrain??!!l.sheetGrain)?(l.width>=l.height?'horizontal':'vertical'):undefined;
 export const sheetOf=(p:CutPiece)=>p.sheet??0;
 export const sheetCount=(l:CutLayout)=>Math.max(1,l.sheetCount??1,...l.pieces.map(p=>sheetOf(p)+1));
 const EPS=1e-6;
@@ -84,7 +85,7 @@ export function snap(p:CutPiece,l:CutLayout,tol:number):CutPiece {
   const x=nearest(p.x,xs),y=nearest(p.y,ys);
   return {...p,x:Math.abs(x-p.x)<=tol?x:p.x,y:Math.abs(y-p.y)<=tol?y:p.y};
 }
-export function validLayout(l:CutLayout){return l.pieces.length>0 && l.pieces.every(p=>!outside(p,l)&&legal(p,l.pieces,l.kerf)&&grooveFits(p,l.grooveOffset??GROOVE_OFFSET_MM,l.grooveWidth??GROOVE_WIDTH_MM)&&(!p.grain||p.grain===(l.sheetGrain??'horizontal')));}
+export function validLayout(l:CutLayout){return l.pieces.length>0 && l.pieces.every(p=>!outside(p,l)&&legal(p,l.pieces,l.kerf)&&grooveFits(p,l.grooveOffset??GROOVE_OFFSET_MM,l.grooveWidth??GROOVE_WIDTH_MM)&&(!p.grain||!stockGrain(l)||p.grain===stockGrain(l)));}
 export function cutPdf(l:CutLayout):Blob {
   if(!validLayout(l))throw Error('Invalid cut layout');
   const W=842,H=595,s=Math.min(770/l.width,470/l.height),ox=(W-l.width*s)/2,oy=H-75-l.height*s;
@@ -163,50 +164,90 @@ export function alignGrain(p:CutPiece,grain:'horizontal'|'vertical'|undefined){
  return rotateCutPiece(p);
 }
 type FreeRect={x:number;y:number;w:number;h:number};
-type PackSheet={free:FreeRect[];parts:CutPiece[]};
-export type ArrangeMode='balanced'|'economy'|'speed';
-/** Multi-start guillotine packing: each split is a full straight cut through its free rectangle. */
-export function arrangeCutLayout(l:CutLayout,mode:ArrangeMode='balanced'):CutLayout{
- const trim=Math.max(0,l.trim??0),kerf=l.kerf,W=l.width-2*trim,H=l.height-2*trim;
+type PackSheet={free:FreeRect[];parts:CutPiece[];cutWaste:number};
+/** Search global permutations of physical parts, independently of their table rows.
+ *  Guillotine splits preserve straight-cut feasibility; the objectives are lexicographic:
+ *  fewer sheets, less kerf/offcut loss, and larger contiguous reusable remnants.
+ */
+export function arrangeCutLayout(l:CutLayout):CutLayout{
+ const trim=Math.max(0,l.trim??0),kerf=Math.max(0,l.kerf),W=l.width-2*trim,H=l.height-2*trim;
  if(W<=0||H<=0)throw Error('حاشیه ورق بیش از حد است');
  if(!l.pieces.length)return {...l,sheetCount:1};
- const sorters=[(a:CutPiece,b:CutPiece)=>b.w*b.h-a.w*a.h,(a:CutPiece,b:CutPiece)=>Math.max(b.w,b.h)-Math.max(a.w,a.h),(a:CutPiece,b:CutPiece)=>b.h-a.h,(a:CutPiece,b:CutPiece)=>b.w-a.w,(a:CutPiece,b:CutPiece)=>b.w+b.h-a.w-a.h];
- let best:CutLayout|null=null,bestScore=Infinity;
- for(const sorter of sorters)for(const splitVertical of [true,false]){
-  const sheets:PackSheet[]=[],failed:CutPiece[]=[];
-  const order=[...l.pieces].sort(sorter);
-  const newSheet=():PackSheet=>({free:[{x:trim,y:trim,w:W,h:H}],parts:[]});
-  const choices=(p:CutPiece)=>p.grain?[alignGrain(p,l.sheetGrain??'horizontal')]:[p,rotateCutPiece(p)];
-  for(const p of order){
-   let winner:{sheet:number;rect:number;part:CutPiece;score:number}|null=null;
-   const find=()=>{
-    for(let i=0;i<sheets.length;i++)for(let j=0;j<sheets[i].free.length;j++){
-     const f=sheets[i].free[j];
-     for(const q of choices(p)){
-      if(q.w>f.w+EPS||q.h>f.h+EPS)continue;
-      const waste=f.w*f.h-q.w*q.h,short=Math.min(f.w-q.w,f.h-q.h);
-      const score=mode==='speed'?i*1e9+j*1e6+short:i*1e9+waste+short*10;
-      if(!winner||score<winner.score)winner={sheet:i,rect:j,part:q,score};
+ const grain=stockGrain(l),area=W*H;
+ const candidates=l.pieces.map(p=>{
+   const oriented=alignGrain(p,grain),choices=p.grain?[oriented]:[oriented,rotateCutPiece(oriented)];
+   const fits=choices.filter(q=>q.w<=W+EPS&&q.h<=H+EPS);
+   if(!fits.length)throw Error('قطعه ردیف '+cutRowId(p)+' با ابعاد یا جهت راه چوب در ورق جا نمی‌شود.');
+   return {p,choices:fits};
+ });
+ type Item=typeof candidates[number];
+ const byArea=(a:Item,b:Item)=>b.p.w*b.p.h-a.p.w*a.p.h;
+ const sorters=[byArea,(a:Item,b:Item)=>Math.max(b.p.w,b.p.h)-Math.max(a.p.w,a.p.h),(a:Item,b:Item)=>Math.min(b.p.w,b.p.h)-Math.min(a.p.w,a.p.h),(a:Item,b:Item)=>b.p.w+b.p.h-a.p.w-a.p.h,(a:Item,b:Item)=>b.p.w-a.p.w,(a:Item,b:Item)=>b.p.h-a.p.h];
+ let seed=146959810;
+ const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const lowerBound=Math.ceil(candidates.reduce((n,c)=>n+c.p.w*c.p.h,0)/area-EPS);
+ let best:PackSheet[]|null=null,bestOrder:Item[]|null=null,bestWaste=Infinity,bestFragment=Infinity;
+ const pack=(order:Item[],rule:number,split:number):PackSheet[]|null=>{
+   const sheets:PackSheet[]=[];
+   for(const item of order){
+     let winner:{sheet:number;rect:number;part:CutPiece;score:number}|null=null;
+     for(let i=0;i<sheets.length;i++)for(let j=0;j<sheets[i].free.length;j++){
+       const f=sheets[i].free[j];
+       for(const q of item.choices){
+         if(q.w>f.w+EPS||q.h>f.h+EPS)continue;
+         const dw=f.w-q.w,dh=f.h-q.h,waste=f.w*f.h-q.w*q.h;
+         const score=rule===0?waste/area+Math.min(dw/W,dh/H)*.01:rule===1?Math.min(dw/W,dh/H)+waste/area*.05:rule===2?Math.max(dw/W,dh/H)+waste/area*.05:waste/area+Math.max(dw/W,dh/H)*.15;
+         // Compare every usable free rectangle on every existing sheet.
+         if(!winner||score<winner.score)winner={sheet:i,rect:j,part:q,score};
+       }
      }
-    }
-   };
-   find();if(!winner){sheets.push(newSheet());find();}
-   const hit=winner as {sheet:number;rect:number;part:CutPiece;score:number}|null;
-   if(!hit){sheets.pop();failed.push(p);continue;}
-   const sh=sheets[hit.sheet],f=sh.free.splice(hit.rect,1)[0],q={...hit.part,x:f.x,y:f.y,sheet:hit.sheet};
-   sh.parts.push(q);
-   const rw=f.w-q.w-kerf,rh=f.h-q.h-kerf;
-   const vertical=mode==='speed'?splitVertical:splitVertical?(rw*f.h>=rh*f.w):(rw*f.h<rh*f.w);
-   const rest=vertical?[{x:f.x+q.w+kerf,y:f.y,w:rw,h:f.h},{x:f.x,y:f.y+q.h+kerf,w:q.w,h:rh}]:[{x:f.x,y:f.y+q.h+kerf,w:f.w,h:rh},{x:f.x+q.w+kerf,y:f.y,w:rw,h:q.h}];
-   sh.free.push(...rest.filter(r=>r.w>EPS&&r.h>EPS));
-  }
-  if(failed.length)continue;
-  const parts=sheets.flatMap(s=>s.parts);
-  const remnants=sheets.flatMap(s=>s.free).map(f=>f.w*f.h).sort((a,b)=>b-a);
-  const fragmentation=remnants.length;
-  const score=sheets.length*1e15+(mode==='speed'?fragmentation*1e7:-remnants.slice(0,3).reduce((a,b)=>a+b,0)+fragmentation*(mode==='economy'?100:10000));
-  if(score<bestScore){bestScore=score;const map=new Map(parts.map(p=>[p.id,p]));best={...l,sheetCount:sheets.length,pieces:l.pieces.map(p=>map.get(p.id)!)};}
+     if(!winner){
+       if(best&&sheets.length>=best.length)return null;
+       const part=item.choices.reduce((a,b)=>Math.min(W-b.w,H-b.h)<Math.min(W-a.w,H-a.h)?b:a);
+       winner={sheet:sheets.length,rect:0,part,score:0};
+       sheets.push({free:[{x:trim,y:trim,w:W,h:H}],parts:[],cutWaste:0});
+     }
+     const sh=sheets[winner.sheet],f=sh.free.splice(winner.rect,1)[0],q={...winner.part,x:f.x,y:f.y,sheet:winner.sheet};
+     sh.parts.push(q);
+     const rw=Math.max(0,f.w-q.w-kerf),rh=Math.max(0,f.h-q.h-kerf);
+     const v=[{x:f.x+q.w+kerf,y:f.y,w:rw,h:f.h},{x:f.x,y:f.y+q.h+kerf,w:q.w,h:rh}];
+     const h=[{x:f.x,y:f.y+q.h+kerf,w:f.w,h:rh},{x:f.x+q.w+kerf,y:f.y,w:rw,h:q.h}];
+     const sum=(r:FreeRect[])=>r.reduce((n,f)=>n+f.w*f.h,0);
+     const largest=(r:FreeRect[])=>Math.max(...r.map(f=>f.w*f.h));
+     const vertical=split===0?sum(v)>=sum(h):split===1?largest(v)>=largest(h):split===2?rw*f.h>=rh*f.w:rw*f.h<rh*f.w;
+     const rest=(vertical?v:h).filter(r=>r.w>EPS&&r.h>EPS);
+     sh.cutWaste+=Math.max(0,f.w*f.h-q.w*q.h-sum(rest));sh.free.push(...rest);
+   }
+   return sheets;
+ };
+ const consider=(order:Item[],rule:number,split:number)=>{
+   const sheets=pack(order,rule,split);if(!sheets)return;
+   const rem=sheets.flatMap(sh=>sh.free),waste=sheets.reduce((n,sh)=>n+sh.cutWaste,0)+rem.filter(r=>Math.min(r.w,r.h)<50).reduce((n,r)=>n+r.w*r.h,0);
+   // Prefer consolidated reusable offcuts instead of many scattered slivers.
+   const fragment=rem.length-rem.reduce((n,r)=>n+(r.w*r.h/area)**2,0);
+   if(!best||sheets.length<best.length||(sheets.length===best.length&&(waste<bestWaste-EPS||(Math.abs(waste-bestWaste)<=EPS&&fragment<bestFragment)))){
+     best=sheets;bestOrder=[...order];bestWaste=waste;bestFragment=fragment;
+   }
+ };
+ for(const sorter of sorters){const order=[...candidates].sort(sorter);for(let rule=0;rule<3;rule++)for(let split=0;split<4;split++)consider(order,rule,split);}
+ // Bounded local/global search: interleave differently sized parts across sheets rather than
+ // filling row by row. Try deterministic random permutations and perturb the best order.
+ const trials=candidates.length<=100?180:candidates.length<=300?90:30;
+ for(let t=0;t<trials;t++){
+   const base=bestOrder??[...candidates].sort(byArea);
+   const order=[...base];
+   if(t%5===0){
+     const ranked=order.map(item=>({item,rank:item.p.w*item.p.h*(.35+rand()*1.3)})).sort((a,b)=>b.rank-a.rank);
+     order.splice(0,order.length,...ranked.map(r=>r.item));
+   }else{
+     const swaps=1+Math.floor(rand()*Math.max(1,Math.min(12,order.length/3)));
+     for(let k=0;k<swaps;k++){const a=Math.floor(rand()*order.length),b=Math.floor(rand()*order.length);[order[a],order[b]]=[order[b],order[a]];}
+   }
+   consider(order,t%4,Math.floor(t/4)%4);
+   if(best&&(best as PackSheet[]).length===lowerBound&&t>=Math.floor(trials*.6))break;
  }
- if(!best)throw Error('حداقل یک قطعه با ابعاد، حاشیه یا جهت راه چوب در ورق جا نمی‌شود.');
- return best;
+ const result=best as PackSheet[]|null;
+ if(!result)throw Error('چیدمان معتبر پیدا نشد.');
+ const map=new Map(result.flatMap(sh=>sh.parts).map(p=>[p.id,p]));
+ return {...l,sheetCount:result.length,pieces:l.pieces.map(p=>map.get(p.id)!)};
 }
