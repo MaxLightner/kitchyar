@@ -4,6 +4,9 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  if(url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
+ // Only navigation and solver assets need these headers. All other requests
+ // use the normal browser/network cache without service worker overhead.
+ if(event.request.mode!=='navigate'&&!url.href.startsWith(self.registration.scope+'packing/'))return;
  event.respondWith((async()=>{
    const response=await fetch(event.request);
    if(response.type==='opaque'||response.type==='opaqueredirect')return response;
