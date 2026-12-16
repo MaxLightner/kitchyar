@@ -18,6 +18,17 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Bundle official PackingSolver WebAssembly
+        run: |
+          set -eu
+          mkdir -p dist/packing
+          for file in packingsolver.js packingsolver.wasm packingsolver_worker.js; do
+            curl --fail --location --retry 3 --connect-timeout 15 --max-time 120 "https://packingsolver.pages.dev/$file" -o "dist/packing/$file"
+          done
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/fontanf/packingsolver/master/LICENSE" -o dist/packing/LICENSE
+          node -e 'const fs=require("node:fs");const b=fs.readFileSync("dist/packing/packingsolver.wasm");if(b.length<8||b.subarray(0,4).toString("hex")!=="0061736d")throw Error("Invalid WebAssembly");console.log("Official WASM bytes:",b.length)'
+          sha256sum dist/packing/*
+          du -h dist/packing/*
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
