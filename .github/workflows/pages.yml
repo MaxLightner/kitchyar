@@ -18,15 +18,51 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - name: Bundle official PackingSolver WebAssembly
+      - name: Restore compiled Rectangle Guillotine engine
+        id: packing-cache
+        uses: actions/cache@v4
+        with:
+          path: .packing-rectangle
+          key: packing-guillotine-540d77dd-emscripten-6.0.11-v1
+      - name: Set up WebAssembly toolchain
+        if: steps.packing-cache.outputs.cache-hit != 'true'
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '6.0.11'
+          actions-cache-folder: emsdk-cache
+      - name: Compile original Rectangle Guillotine engine only
+        if: steps.packing-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          git init "$RUNNER_TEMP/packing-src"
+          git -C "$RUNNER_TEMP/packing-src" fetch --depth=1 https://github.com/fontanf/packingsolver.git 540d77dd07318234889feaf5e6e4bf450285c90a
+          git -C "$RUNNER_TEMP/packing-src" checkout --detach FETCH_HEAD
+          python3 tools/prepare-packing-rectangle.py "$RUNNER_TEMP/packing-src"
+          emcmake cmake -S "$RUNNER_TEMP/packing-src" -B "$RUNNER_TEMP/packing-build" -DCMAKE_BUILD_TYPE=Release -DPACKINGSOLVER_BUILD_WASM=ON
+          cmake --build "$RUNNER_TEMP/packing-build" --target PackingSolver_wasm --parallel 4
+          mkdir -p .packing-rectangle
+          cp "$RUNNER_TEMP/packing-build/wasm/packingsolver.js" "$RUNNER_TEMP/packing-build/wasm/packingsolver.wasm" .packing-rectangle/
+          cp "$RUNNER_TEMP/packing-src/wasm/js/packingsolver_worker.js" "$RUNNER_TEMP/packing-src/LICENSE" .packing-rectangle/
+          printf '{"type":"commonjs"}\n' > .packing-rectangle/package.json
+          node --input-type=commonjs <<'NODE'
+          const {Worker}=require('node:worker_threads'),path=require('node:path');
+          const dir=path.resolve('.packing-rectangle');
+          const worker=new Worker(path.join(dir,'packingsolver_worker.js'),{workerData:{modulePath:path.join(dir,'packingsolver.js')}});
+          const timeout=setTimeout(()=>{console.error('Solver smoke test timed out');worker.terminate();process.exitCode=1;},60000);
+          function finish(error){clearTimeout(timeout);if(error){console.error(error);process.exitCode=1;}worker.terminate();}
+          worker.on('error',finish);
+          worker.on('message',m=>{
+            if(m.type==='ready')worker.postMessage({type:'solve',problemType:'rectangleguillotine',instance:{objective:'bin-packing-with-leftovers',number_of_stages:3,cut_type:'non-exact',first_stage_orientation:'any',cut_thickness:3,bin_types:[{width:1000,height:700,copies:4}],item_types:[{width:300,height:200,copies:4,oriented:true}]},parameters:{optimization_mode:'anytime',time_limit:3}});
+            if(m.type==='error')finish(m.error);
+            if(m.type==='done'){if(typeof m.certificate!=='string'||!m.certificate.includes('PLATE_ID'))finish('Invalid certificate');else{console.log(m.certificate);finish();}}
+          });
+          NODE
+      - name: Package rectangle-only engine
         run: |
           set -eu
           mkdir -p dist/packing
-          for file in packingsolver.js packingsolver.wasm packingsolver_worker.js; do
-            curl --fail --location --retry 3 --connect-timeout 15 --max-time 120 "https://packingsolver.pages.dev/$file" -o "dist/packing/$file"
-          done
-          curl --fail --location --retry 3 "https://raw.githubusercontent.com/fontanf/packingsolver/master/LICENSE" -o dist/packing/LICENSE
-          node -e 'const fs=require("node:fs");const b=fs.readFileSync("dist/packing/packingsolver.wasm");if(b.length<8||b.subarray(0,4).toString("hex")!=="0061736d")throw Error("Invalid WebAssembly");console.log("Official WASM bytes:",b.length)'
+          cp .packing-rectangle/packingsolver.js .packing-rectangle/packingsolver.wasm .packing-rectangle/packingsolver_worker.js .packing-rectangle/LICENSE dist/packing/
+          node -e 'const fs=require("node:fs");const b=fs.readFileSync("dist/packing/packingsolver.wasm");if(b.length<8||b.subarray(0,4).toString("hex")!=="0061736d")throw Error("Invalid WebAssembly");console.log("Rectangle-only WASM bytes:",b.length)'
           sha256sum dist/packing/*
           du -h dist/packing/*
       - uses: actions/configure-pages@v5
