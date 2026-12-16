@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Layers, MoreHorizontal, Plus, Upload } from 'lucide-react';
+import { ArrowRight, Check, Layers, GitBranch, MoreHorizontal, Plus, Upload } from 'lucide-react';
 import type { PresetMode } from '../cad/presets';
 import type { SavedProjectRecord } from '../cad/projectStorage';
 import { getPlanPolygonForBox } from '../cad/cornerLogic';
@@ -12,9 +12,9 @@ interface ProjectsScreenProps {
   onBackToWelcome: () => void;
   onOpenProject: (id: string, mode: '2d' | '3d' | 'ar') => void;
   onCreateProject: (mode: '2d' | '3d' | 'ar', preset?: PresetMode) => void;
-  onDuplicateProject: (id: string) => void;
+  onCreateRevision: (id: string) => void;
   onRenameProject: (id: string, name: string) => void;
-  onDeleteProject: (id: string) => void;
+  onDeleteProject: (id: string, entireGroup: boolean) => void;
   onExportProjectRecord: (record: SavedProjectRecord) => void;
   onImportProjectFile: (jsonText: string) => void;
 }
@@ -76,10 +76,11 @@ function PlanThumbnail({ record }: { record: SavedProjectRecord }) {
 
 export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   projects, activeProjectId, onBackToWelcome, onOpenProject, onCreateProject,
-  onRenameProject, onDeleteProject, onExportProjectRecord, onImportProjectFile,
+  onCreateRevision, onRenameProject, onDeleteProject, onExportProjectRecord, onImportProjectFile,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{ record: SavedProjectRecord; entireGroup: boolean; count: number } | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
   const groups = useMemo(() => {
     const byGroup = new Map<string, SavedProjectRecord[]>();
@@ -99,7 +100,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     if (draftName.trim()) onRenameProject(id, draftName.trim());
     setEditingId(null);
   };
-  const actions = (rec: SavedProjectRecord) => (
+  const actions = (rec: SavedProjectRecord, entireGroup = false, count = 1) => (
     <details className="relative shrink-0">
       <summary aria-label={'گزینه‌های ' + rec.name + ' ' + revisionLabel(rec)}
         className="list-none cursor-pointer w-9 h-9 rounded-lg border border-slate-200 bg-white flex items-center justify-center [&::-webkit-details-marker]:hidden">
@@ -114,11 +115,11 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           e.currentTarget.closest('details')?.removeAttribute('open');
           onExportProjectRecord(rec);
         }}>خروجی JSON</button>
-        {projects.length > 1 && <button type="button" className="block w-full text-right p-2 text-red-600 hover:bg-red-50 rounded"
+        {<button type="button" className="block w-full text-right p-2 text-red-600 hover:bg-red-50 rounded"
           onClick={e=>{
             e.currentTarget.closest('details')?.removeAttribute('open');
-            if(window.confirm('این نسخه از پروژه حذف شود؟')) onDeleteProject(rec.id);
-          }}>حذف این نسخه</button>}
+            setDeleteTarget({record:rec, entireGroup, count});
+          }}>{entireGroup?'حذف پروژه':'حذف این ریویژن'}</button>}
       </div>
     </details>
   );
@@ -171,7 +172,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
                   {base.address && <p className="text-sm text-slate-500 break-words mt-1">{base.address}</p>}
                   <CustomerPhoneLink phone={base.customerPhone}/>
                 </div>
-                {actions(base)}
+                {actions(base,true,group.records.length)}
               </div>
               {renameField(base)}
               <button type="button" onClick={()=>onOpenProject(base.id,'2d')} aria-label={'باز کردن پلان '+owner+' '+revisionLabel(base)}
@@ -186,6 +187,10 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
               <button type="button" onClick={()=>onOpenProject(base.id,'2d')}
                 className="w-full h-10 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold flex items-center justify-center gap-2">
                 <Layers className="w-4 h-4"/> 2D
+              </button>
+              <button type="button" onClick={()=>onCreateRevision(base.id)} aria-label={'ایجاد ریویژن جدید برای '+base.name}
+                className="w-full h-10 rounded-lg border border-indigo-300 text-indigo-700 font-bold text-sm flex items-center justify-center gap-2">
+                <GitBranch className="w-5 h-5"/> ریویژن جدید
               </button>
               {revisions.length>0 && <section className="border-t border-slate-200 pt-3 space-y-2">
                 <h3 className="text-sm font-bold text-slate-800">ریویژن‌ها ({revisions.length.toLocaleString('fa-IR')})</h3>
@@ -211,6 +216,16 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
         </div>
         {!groups.length && <p className="text-center text-slate-500 py-10">هنوز پروژه‌ای ثبت نشده است.</p>}
       </main>
+      {deleteTarget && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4">
+        <section role="alertdialog" aria-modal="true" aria-labelledby="delete-project-title" className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-4">
+          <h2 id="delete-project-title" className="text-xl font-black text-red-700">{deleteTarget.entireGroup?'حذف پروژه':'حذف ریویژن'}</h2>
+          <p className="text-base">«{deleteTarget.record.name}» {deleteTarget.entireGroup ? ('به همراه '+deleteTarget.count+' نسخه (شامل نسخه اصلی)') : revisionLabel(deleteTarget.record)} حذف شود؟ این عملیات قابل بازگشت نیست.</p>
+          <div className="flex gap-2">
+            <button type="button" autoFocus onClick={()=>setDeleteTarget(null)} className="flex-1 rounded-lg border p-3 font-bold">انصراف</button>
+            <button type="button" onClick={()=>{onDeleteProject(deleteTarget.record.id,deleteTarget.entireGroup);setDeleteTarget(null);}} className="flex-1 rounded-lg bg-red-600 p-3 font-bold text-white">تأیید حذف</button>
+          </div>
+        </section>
+      </div>}
     </div>
   );
 };
