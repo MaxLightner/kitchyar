@@ -552,7 +552,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     }
 
     const targetEl = e.target as Element;
-    if(tool==='measure'){const pt=clientToCm(e.clientX,e.clientY);const el=targetEl.closest('[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id]');const wall=walls.find(w=>w.id===el?.getAttribute('data-plan-wall-id'));onMeasurePoint?.(rulerPoint(wall,{x:pt.x,y:0,z:pt.y,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined,plan:true,wallSurface:!!el},rulerAxis));return;}
+    if(tool==='measure'){const pt=clientToCm(e.clientX,e.clientY);const el=targetEl.closest('[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id],[data-wall-click]');const wall=walls.find(w=>w.id===(el?.getAttribute('data-plan-wall-id')||el?.getAttribute('data-wall-click')));onMeasurePoint?.(rulerPoint(wall,{x:pt.x,y:0,z:pt.y,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined,plan:true,wallSurface:!!el},rulerAxis));return;}
     if (tool === 'select' && e.button === 0 && !targetEl.closest('[data-corner-key]')) {
       const targets = svgPickTargets(e.currentTarget, e.clientX, e.clientY,
         '[data-dining-id], [data-plan-room-col-id], [data-plan-app-id], [data-plan-opening-id], [data-plan-box-id]');
@@ -2510,7 +2510,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             <text x={ax+9} y={ay-8} fontSize={12} fontWeight={800} fill="#4338ca" stroke="white" strokeWidth={3} paintOrder="stroke">A (0,0)</text>
           </g>;
         })()}
-        {tool==='measure' && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&<line x1={measurePoints[0].x*s} y1={measurePoints[0].z*s} x2={measurePoints[1].x*s} y2={measurePoints[1].z*s} stroke="#0d9488" strokeWidth={2} strokeDasharray="5 3"/>}{measurePoints.map((p,i)=><circle key={i} cx={p.x*s} cy={p.z*s} r={4} fill="#0d9488"/>)}</g>}
+        {tool==='measure' && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&<line x1={measurePoints[0].x*s} y1={measurePoints[0].z*s} x2={measurePoints[1].x*s} y2={measurePoints[1].z*s} stroke="#dc2626" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>}{measurePoints.map((p,i)=><circle key={i} cx={p.x*s} cy={p.z*s} r={7} fill="#dc2626" stroke="white" strokeWidth={2}/>)}</g>}
       </svg>
 
       {touchTarget && isPlanPlacement(tool) && (
