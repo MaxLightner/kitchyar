@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useState } from 'react';
 
-export function NumberPadDialog({ label, initial, min, max, allowRow = false, other, onApply, onClose }: {
+export function NumberPadDialog({ label, initial, min, max, allowRow = false, other, error, onApply, onClose }: {
   label: string; initial: number; min: number; max: number;
   allowRow?: boolean;
+  error?: string;
   other?: { label: string; initial: number; min: number; max: number };
   onApply: (value: number, row: boolean, secondary?: number) => void; onClose: () => void;
 }) {
@@ -52,6 +53,7 @@ export function NumberPadDialog({ label, initial, min, max, allowRow = false, ot
         </div>
         {allowRow && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={row}
           onChange={e => setRow(e.target.checked)} /> اعمال به کابینت‌های متصل همین دیوار</label>}
+        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm font-bold text-red-700">{error}</p>}
         {!valid && <p role="status" className="text-xs text-rose-700">بازهٔ مجاز: {lower} تا {upper}</p>}
         <div className="flex gap-2">
           <button type="submit" disabled={!valid} className="h-10 flex-1 rounded bg-emerald-700 font-bold text-white disabled:opacity-40">تأیید</button>
