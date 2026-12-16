@@ -3028,8 +3028,9 @@ export default function App() {
   );
 
   const handleLoadRecordIntoEditor = useCallback(
-    (rec: SavedProjectRecord, mode: ViewMode) => {
+    (rec: SavedProjectRecord, mode: ViewMode, preserveView = false) => {
       const normalized = normalizeProject(rec.state);
+      if (preserveView && floorScanActive) normalized.arCalibration = getProject().arCalibration ?? normalized.arCalibration;
       dragBaseRef.current = null;
       setRevisionMenuOpen(false);
       setMeasurePoints([]);
@@ -3038,14 +3039,16 @@ export default function App() {
       persistActiveProjectId(rec.id);
       resetHistory(normalized);
       setHoodKind(normalized.settings?.defaultHoodKind || 'chimney');
-      if (mode === 'ar') beginTrackedFloorScan();
-      else { setFloorScanActive(false); setInitialXrSession(null); }
-      setViewMode(mode === 'ar' ? '3d' : mode);
+      if (!preserveView) {
+        if (mode === 'ar') beginTrackedFloorScan();
+        else { setFloorScanActive(false); setInitialXrSession(null); }
+        setViewMode(mode === 'ar' ? '3d' : mode);
+      }
       setScreen('editor');
       setTool('select');
       window.setTimeout(() => fitWallToView(normalized.walls[0] || null), 80);
     },
-    [fitWallToView, beginTrackedFloorScan]
+    [fitWallToView, beginTrackedFloorScan, floorScanActive, getProject]
   );
 
   const handleCreateAndOpenProject = useCallback(
@@ -3074,11 +3077,13 @@ export default function App() {
     const source = projects.find(p => p.id === id);
     if (!source) return;
     const liveSource = screen === 'editor' && id === activeProjectId ? {...source, state: getProject()} : source;
-    const rec = createRevisionRecord(liveSource, projects, '2d');
+    const stayInView = screen === 'editor';
+    const mode = stayInView ? viewMode : '2d';
+    const rec = createRevisionRecord(liveSource, projects, mode);
     const updated = [rec, ...projects.map(p => p.id === id ? liveSource : p)];
     setProjects(updated);
     saveProjectsList(updated);
-    handleLoadRecordIntoEditor(rec, '2d');
+    handleLoadRecordIntoEditor(rec, mode, stayInView);
   };
   const hasInvalidPhone = Boolean(newProjectDraft &&
     newProjectDraft.customerPhone.trim() && !normalizeCustomerPhone(newProjectDraft.customerPhone));
@@ -3381,17 +3386,15 @@ export default function App() {
     >
       {newProjectModal}
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
-      {activeProjectRecord && <div className="relative flex items-center justify-end gap-2 bg-white px-2 text-sm" dir="rtl">
-        <span className="truncate font-bold">{activeProjectRecord.name}</span>
-        <CustomerPhoneLink phone={activeProjectRecord.customerPhone} />
-        <button type="button" aria-expanded={revisionMenuOpen} className="rounded border px-3 font-bold" onClick={()=>setRevisionMenuOpen(v=>!v)}>R{activeProjectRecord.revision||1} ▾</button>
-        {revisionMenuOpen && <div className="absolute left-2 top-full z-[90] min-w-[180px] rounded-lg border bg-white p-2 shadow-lg">
+      <TopBar
+        revisionControl={activeProjectRecord && <button type="button" data-testid="revision-menu-button" aria-label="ریویژن‌های پروژه" title="ریویژن‌های پروژه" aria-expanded={revisionMenuOpen} className="h-8 shrink-0 rounded-lg border border-indigo-300 bg-white px-2 text-sm font-black text-indigo-700" onClick={()=>setRevisionMenuOpen(v=>!v)}>R{activeProjectRecord.revision||1} ▾</button>}
+        revisionMenu={activeProjectRecord && revisionMenuOpen && <div dir="rtl" className="absolute right-2 top-full z-[90] w-56 max-h-[60dvh] overflow-y-auto rounded-lg border bg-white p-2 shadow-xl">
+          <div className="px-2 py-1 text-sm font-bold break-words">{activeProjectRecord.name}</div>
+          <CustomerPhoneLink phone={activeProjectRecord.customerPhone}/>
           {projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=>
-            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>handleLoadRecordIntoEditor(p,'2d')}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
+            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>p.id===activeProjectId?setRevisionMenuOpen(false):handleLoadRecordIntoEditor(p,viewMode,true)}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
           <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>createProjectRevision(activeProjectId)}>⑂ ریویژن جدید</button>
         </div>}
-      </div>}
-      <TopBar
         onOpenUnitBuilder={() => { setApplyAll(false); setWorkshop('units'); }}
         onOpenCutMaster={() => setWorkshop('cut')}
         canUndo={historyIdx > 0}
