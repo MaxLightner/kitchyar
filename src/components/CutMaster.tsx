@@ -1,7 +1,8 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {ArrowLeft,Copy,MousePointer2,Move,RotateCw,Trash2,Undo2,Redo2,Magnet,Download,Plus,Maximize2,ZoomIn,Scissors,Mic,MicOff,GripHorizontal,Pencil,Calculator,Lock,ArrowLeftRight,ChevronLeft,ChevronRight,LayoutGrid} from 'lucide-react';
 import type {SelectionMode} from '../cad/types';
-import {type CutLayout,type CutPiece,outside,legal,settle,snap,settleGroup,snapGroup,sheetClearances,validLayout,cutPdf,CUT_EDGES,CUT_OPERATIONS,type CutEdge,type CutOperation,operationTotals,cutRowId,cutRows,canonicalCutPiece,orientCutPiece,normalizeCutOperations,toggleCutOperation,rotateCutPiece,grooveFits,GROOVE_OFFSET_MM,GROOVE_WIDTH_MM,sheetOf,sheetCount,smartCutRows,alignGrain,arrangeCutLayout,stockGrain} from '../cad/cutMaster';
+import {type CutLayout,type CutPiece,outside,legal,settle,snap,settleGroup,snapGroup,sheetClearances,validLayout,cutPdf,CUT_EDGES,CUT_OPERATIONS,type CutEdge,type CutOperation,operationTotals,cutRowId,cutRows,canonicalCutPiece,orientCutPiece,normalizeCutOperations,toggleCutOperation,rotateCutPiece,grooveFits,GROOVE_OFFSET_MM,GROOVE_WIDTH_MM,sheetOf,sheetCount,smartCutRows,alignGrain,stockGrain} from '../cad/cutMaster';
+import {solveWithPackingSolver} from '../cad/packingSolver';
 const btn='h-9 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 inline-flex items-center justify-center gap-1.5 text-base font-semibold shrink-0 transition';
 const rail=(on=false)=>'relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition active:scale-95 shrink-0 disabled:opacity-35 '+(on?'bg-indigo-600 border-indigo-600 text-white shadow-sm':'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100');
 const initial:CutLayout={width:3630,height:1810,kerf:8,pieces:[],grooveOffset:GROOVE_OFFSET_MM,grooveWidth:GROOVE_WIDTH_MM};
@@ -137,6 +138,8 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
  const [topPct,setTopPct]=useState(55);
  const [page,setPage]=useState(0),[smart,setSmart]=useState(false);
  const [arrangeMessage,setArrangeMessage]=useState('');
+ const [arranging,setArranging]=useState(false),arrangeAbort=useRef<AbortController|null>(null),latestLayout=useRef(l);latestLayout.current=l;
+ useEffect(()=>()=>{arrangeAbort.current?.abort();},[]);
  const count=sheetCount(l),currentPage=Math.min(page,count-1);
  const [pageMotion,setPageMotion]=useState(0);
  const pageSwipe=useRef<number|null>(null);
@@ -170,7 +173,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
  const touches=useRef(new Map<number,Pt>()),pinch=useRef<{d:number;z:number}|null>(null);
  const picked=l.pieces.filter(p=>ids.includes(p.id)),selected=picked.length===1?picked[0]:picked.length&&picked.every(p=>cutRowId(p)===cutRowId(picked[0]))?picked[0]:undefined;
  const selectRow=(id:number)=>{const parts=l.pieces.filter(p=>cutRowId(p)===id);setIds(parts.map(p=>p.id));if(parts.length&&!parts.some(p=>sheetOf(p)===currentPage))goPage(sheetOf(parts[0]));};
- const commit=(next:CutLayout)=>{setUndo(u=>[...u.slice(-79),l]);setRedo([]);setL(next);};
+ const commit=(next:CutLayout,keepCertificate=false)=>{setUndo(u=>[...u.slice(-79),l]);setRedo([]);setL(keepCertificate?next:{...next,packingCertificate:undefined});};
  const replace=(ps:CutPiece[])=>{
    const map=new Map(ps.map(p=>[p.id,p])),changed=new Map<number,CutPiece>();
    for(const p of ps){const old=l.pieces.find(q=>q.id===p.id);if(old&&(p.w!==old.w||p.h!==old.h||JSON.stringify(p.operations)!==JSON.stringify(old.operations)||p.grain!==old.grain))changed.set(cutRowId(p),canonicalCutPiece(p));}
@@ -282,7 +285,11 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
  const visible=display.filter(p=>sheetOf(p)===currentPage);
  const rows=smart?smartCutRows(display):cutRows(display);
  const shownFocused=focused&&sheetOf(focused)===currentPage?focused:visible.find(p=>ids.includes(p.id));
- const runArrange=()=>{try{const next=arrangeCutLayout(l);commit(next);setIds([]);setPage(0);setZoom(1);setPan({x:0,y:0});setArrangeMessage('چیدمان در '+sheetCount(next)+' ورق انجام شد');}catch(e){setArrangeMessage(e instanceof Error?e.message:'چیدمان ناموفق بود');}};
+ const runArrange=async()=>{if(arrangeAbort.current||!l.pieces.length)return;const controller=new AbortController();arrangeAbort.current=controller;setArranging(true);
+   try{const next=await solveWithPackingSolver(l,controller.signal,setArrangeMessage);if(controller.signal.aborted)return;if(latestLayout.current!==l)throw Error('قطعات هنگام محاسبه تغییر کردند؛ دوباره اجرا کنید.');commit(next,true);setIds([]);setPage(0);setZoom(1);setPan({x:0,y:0});setArrangeMessage('PackingSolver · چیدمان '+sheetCount(next)+' ورق انجام شد');}
+   catch(e){if(!controller.signal.aborted)setArrangeMessage(e instanceof Error?e.message:'خطای اجرای PackingSolver');else setArrangeMessage('چیدمان لغو شد');}
+   finally{if(arrangeAbort.current===controller){arrangeAbort.current=null;setArranging(false);}}
+ };
  const cycleGrain=()=>{if(!selected)return;const p=canonicalCutPiece(selected);const grain=p.grain===undefined?'horizontal':p.grain==='horizontal'?'vertical':undefined;replace([orientCutPiece({...p,grain},selected.rowRotation??0)]);};
  const utilization=l.pieces.reduce((a,p)=>a+(outside(p,l)?0:p.w*p.h),0)/(count*l.width*l.height);
  const pageUtilization=visible.reduce((a,p)=>a+(outside(p,l)?0:p.w*p.h),0)/(l.width*l.height);
@@ -363,8 +370,9 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
        <strong className="text-base flex-1">جدول قطعات (mm)</strong><label className="flex items-center gap-1 text-sm whitespace-nowrap"><input type="checkbox" checked={smart} onChange={e=>setSmart(e.target.checked)}/> ردیف هوشمند</label><span className="text-sm text-slate-500">{l.pieces.length} قطعه</span>
        <button type="button" title={voiceMode?'خاموش کردن ورود صوتی':'فعال کردن ورود صوتی عددی'} aria-label="میکروفون" aria-pressed={voiceMode} className={rail(voiceMode)+' !text-base'} onClick={()=>{stopVoice();setVoiceMode(v=>!v);setVoiceMessage('');}}>{voiceMode?<Mic size={18} className={listening?'animate-pulse text-red-200':''}/>:<MicOff size={18}/>}</button>
      </div>
-     <div className="flex flex-wrap items-center gap-1 text-sm"><span>{count} ورق · بهره‌وری {Math.round(utilization*100)}٪</span><label>حاشیه <input aria-label="حاشیه ورق" className="w-12 rounded border text-center h-8" inputMode="numeric" key={l.trim??0} defaultValue={l.trim??0} onBlur={e=>commit({...l,trim:num(e.target.value,0)})}/> mm</label><button className={btn} onClick={runArrange}><LayoutGrid size={16}/> چیدمان خودکار</button></div>
-     {arrangeMessage&&<div role="status" className="text-xs text-slate-700">{arrangeMessage}</div>}
+     <div className="flex flex-wrap items-center gap-1 text-sm"><span>{count} ورق · بهره‌وری {Math.round(utilization*100)}٪</span><label>حاشیه <input aria-label="حاشیه ورق" className="w-12 rounded border text-center h-8" inputMode="numeric" key={l.trim??0} defaultValue={l.trim??0} onBlur={e=>commit({...l,trim:num(e.target.value,0)})}/> mm</label><button className={btn} onClick={runArrange} disabled={arranging||!l.pieces.length}><LayoutGrid size={16}/> چیدمان خودکار</button></div>
+     {arrangeMessage&&<div role="status" className="text-sm text-slate-700">{arrangeMessage}</div>}
+     {l.packingCertificate&&<div className="text-xs text-emerald-700">موتور PackingSolver · درخت برش ثبت شد</div>}
      {voiceMessage&&!calcOpen&&<div role="status" className="text-sm text-red-700 shrink-0 truncate" title={voiceMessage}>{voiceMessage}</div>}
      <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
        <div className="sticky top-0 z-10 bg-white">
@@ -394,5 +402,5 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
      <div className="flex-1 min-h-0"><PiecePreview piece={focused?canonicalCutPiece(focused):undefined} operation={operation} offset={offset} blade={blade} onGrain={cycleGrain} onOperation={edge=>{if(selected&&operation!=='resize'&&operation!=='grain')replace([orientCutPiece(toggleCutOperation(canonicalCutPiece(selected),operation,edge),selected.rowRotation??0)]);}} onResize={(w,h)=>{if(selected)editDimensions(cutRowId(selected),w,h);}}/></div>
    </div>
  </div>
- </div></section>;
+ </div>{arranging&&<div className="absolute inset-0 z-[200] bg-slate-900/30 flex items-center justify-center p-4"><div role="dialog" aria-modal="true" className="rounded-xl bg-white p-5 shadow-xl max-w-sm text-center"><div className="mx-auto mb-3 h-8 w-8 rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin"/><div role="status" className="text-base font-semibold">{arrangeMessage}</div><button className={btn+' mt-3'} onClick={()=>arrangeAbort.current?.abort()}>لغو</button></div></div>}</section>;
 }
