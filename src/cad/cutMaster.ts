@@ -3,7 +3,7 @@ export type CutEdge=typeof CUT_EDGES[number];
 export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
-export type CutPiece = {id:number; x:number; y:number; w:number; h:number; operations?:EdgeOperations};
+export type CutPiece = {id:number; x:number; y:number; w:number; h:number; rowId?:number; operations?:EdgeOperations};
 export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
@@ -12,8 +12,25 @@ export function operationLength(p:CutPiece,op:CutOperation){return CUT_EDGES.red
 export function operationTotals(pieces:CutPiece[]):Record<CutOperation,number>{
  return {band:pieces.reduce((n,p)=>n+operationLength(p,'band'),0),miter:pieces.reduce((n,p)=>n+operationLength(p,'miter'),0),groove:pieces.reduce((n,p)=>n+operationLength(p,'groove'),0)};
 }
+export function normalizeCutOperations(p:CutPiece):CutPiece{
+ const operations:EdgeOperations={band:{...p.operations?.band},miter:{...p.operations?.miter},groove:{...p.operations?.groove}};
+ for(const edge of CUT_EDGES)if(operations.band?.[edge]&&operations.miter?.[edge])operations.miter[edge]=false;
+ return {...p,operations};
+}
 export function toggleCutOperation(p:CutPiece,op:CutOperation,edge:CutEdge):CutPiece{
- return {...p,operations:{...p.operations,[op]:{...p.operations?.[op],[edge]:!p.operations?.[op]?.[edge]}}};
+ const enabled=!p.operations?.[op]?.[edge];
+ const operations:EdgeOperations={...p.operations,[op]:{...p.operations?.[op],[edge]:enabled}};
+ if(enabled&&op!=='groove'){
+   const opposite=op==='band'?'miter':'band';
+   operations[opposite]={...operations[opposite],[edge]:false};
+ }
+ return {...p,operations};
+}
+export const cutRowId=(p:CutPiece)=>p.rowId??p.id;
+export function cutRows(pieces:CutPiece[]){
+ const map=new Map<number,CutPiece[]>();
+ for(const p of pieces){const id=cutRowId(p),group=map.get(id)||[];group.push(p);map.set(id,group);}
+ return [...map.entries()].map(([id,parts])=>({id,parts,piece:parts[0],quantity:parts.length}));
 }
 export function rotateCutPiece(p:CutPiece):CutPiece{
  const operations:EdgeOperations={};
