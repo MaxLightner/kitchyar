@@ -28,7 +28,7 @@ type VoiceTarget={id:number;field:'w'|'h'|'both'}|{field:'add'};
 
 const faNumbers:Record<string,number>={صفر:0,یک:1,یه:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,شیش:6,هفت:7,هشت:8,نه:9,ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,شانزده:16,هفده:17,هجده:18,نوزده:19,بیست:20,سی:30,چهل:40,پنجاه:50,شصت:60,هفتاد:70,هشتاد:80,نود:90,صد:100,یکصد:100,دویست:200,سیصد:300,چهارصد:400,پانصد:500,ششصد:600,شیشصد:600,هفتصد:700,هشتصد:800,نهصد:900};
 function spokenNumbers(transcript:string):number[]{
- const tokens=latin(transcript).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/‌/g,' ').replace(/([0-9])[,،](?=[0-9]{3}(?:\D|$))/g,'$1').match(/\d+(?:\.\d+)?|[\u0600-\u06ff]+/g)||[];
+ const tokens=latin(transcript).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/‌/g,' ').match(/\d+(?:\.\d+)?|[\u0600-\u06ff]+/g)||[];
  const values:number[]=[];let total=0,part=0,has=false,joined=false;
  const flush=()=>{if(has)values.push(total+part);total=0;part=0;has=false;joined=false;};
  for(const token of tokens){
@@ -36,6 +36,7 @@ function spokenNumbers(transcript:string):number[]{
   if(token==='و'){joined=true;continue;}
   if(token==='هزار'){total+=(part||1)*1000;part=0;has=true;joined=true;continue;}
   if(Object.prototype.hasOwnProperty.call(faNumbers,token)){
+   if(token==='صد'&&has&&part>0&&part<10){part*=100;joined=false;continue;}
    if(has&&!joined)flush();
    part+=faNumbers[token];has=true;joined=false;continue;
   }
@@ -46,7 +47,9 @@ function spokenNumbers(transcript:string):number[]{
 function voiceDimensions(text:string):number[]{
  const normalized=latin(text).replace(/میلی[‌ ]?متر/g,'mm').replace(/سانتی[‌ ]?متر/g,'cm').replace(/متر/g,'m');
  // The Cut Master table is always in millimetres. Explicit centimetres are converted.
- const factor=/cm/i.test(normalized)&&!(/mm/i.test(normalized))?10:1;
+ const units=[...new Set(normalized.match(/\b(?:mm|cm|m)\b/gi)||[])];
+ if(units.length>1)return []; // Do not silently mix centimetres and millimetres.
+ const factor=units[0]==='cm'?10:units[0]==='m'?1000:1;
  return spokenNumbers(normalized).map(v=>v*factor);
 }
 function placeNewPiece(p:CutPiece,l:CutLayout):CutPiece{
@@ -117,7 +120,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  useEffect(()=>{if(ids.length===1)rowRefs.current.get(ids[0])?.scrollIntoView({block:'nearest'});},[ids]);
  voiceHandler.current=(transcript,target)=>{
    const values=voiceDimensions(transcript);
-   const valid=values.length>0&&values.every(v=>Number.isFinite(v)&&v>=1&&v<=100000);
+   const valid=values.length>0&&values.length<=100&&values.every(v=>Number.isFinite(v)&&v>=1&&v<=100000);
    if(!valid){setVoiceMessage('ابعاد قابل تشخیص نبود: '+transcript);return;}
    if(target.field==='add'){
      if(values.length%2!==0){setVoiceMessage('برای هر ردیف طول و عرض را با «در» بگویید: '+transcript);return;}
@@ -197,7 +200,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#cutgrid)"/>
  <rect width={l.width} height={l.height} fill="#fff" stroke={bad?'#dc2626':'#64748b'} strokeWidth={scale()*1.7} strokeDasharray={scale()*8+' '+scale()*5}/>
  <g fontSize={fs} fill="#475569" pointerEvents="none"><text x={l.width/2} y={-fs} textAnchor="middle">{l.width} mm</text><text x={-fs} y={l.height/2} textAnchor="end">{l.height} mm</text></g>
- {display.map(p=>{const invalid=outside(p,l)||!legal(p,display,l.kerf),active=ids.includes(p.id);return <g key={p.id} onPointerDown={e=>start(e,p)} style={{cursor:'move'}}><rect x={p.x} y={p.y} width={p.w} height={p.h} fill={invalid?'#fecaca':active?'#c7d2fe':'#e5ebf2'} stroke={invalid?'#dc2626':active?'#4338ca':'#8595aa'} strokeWidth={scale()*(active?3:1)}/><text x={p.x+p.w/2} y={p.y+p.h/2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(fs,p.w/8,p.h*.68)} pointerEvents="none" fill="#243247">{p.w} × {p.h}</text></g>;})}
+ {display.map(p=>{const invalid=outside(p,l)||!legal(p,display,l.kerf),active=ids.includes(p.id);return <g key={p.id} onPointerDown={e=>start(e,p)} style={{cursor:'move'}}><rect x={p.x} y={p.y} width={p.w} height={p.h} fill={invalid?'#fecaca':active?'#c7d2fe':'#e5ebf2'} stroke={invalid?'#dc2626':active?'#4338ca':'#8595aa'} strokeWidth={scale()*(active?3:1)}/><text x={p.x+p.w/2} y={p.y+p.h/2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(fs,p.w/8,p.h*.68)} pointerEvents="none" fill="#243247">{p.w} × {p.h}</text>{p.w>fs*5&&p.h>fs*2&&<text x={p.x+p.w/2} y={p.y+p.h/2-fs*1.2} textAnchor="middle" fontSize={fs*.85} fontWeight="700" pointerEvents="none" fill="#475569">#{p.id}</text>}</g>;})}
  {gaps.right&&dimension(gaps.right.x+gaps.right.w,gaps.right.y+gaps.right.h/2,l.width,gaps.right.y+gaps.right.h/2,l.width-gaps.right.x-gaps.right.w)}
  {gaps.top&&dimension(gaps.top.x+gaps.top.w/2,gaps.top.y,gaps.top.x+gaps.top.w/2,0,gaps.top.y,true)}
  {gaps.left&&Math.abs(gaps.left.x)>.01&&dimension(gaps.left.x,gaps.left.y+gaps.left.h/2,0,gaps.left.y+gaps.left.h/2,gaps.left.x)}
@@ -224,10 +227,10 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
      <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
        <table className="w-full border-collapse text-sm">
          <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700"><tr><th className="px-2 py-2 text-center">ردیف</th><th className="px-2 py-2 text-center">طول</th><th className="px-2 py-2 text-center">عرض</th><th className="w-12 px-1 py-2 text-center">حذف</th></tr></thead>
-         <tbody>{l.pieces.map((p,i)=><tr ref={el=>{if(el)rowRefs.current.set(p.id,el);else rowRefs.current.delete(p.id);}} key={p.id} aria-selected={ids.includes(p.id)} onClick={()=>setIds([p.id])} className={'border-t border-slate-200 cursor-pointer '+(ids.includes(p.id)?'bg-indigo-100':'hover:bg-slate-50')}>
-           <td className="px-2 text-center font-bold">{i+1}</td>
+         <tbody>{l.pieces.map(p=><tr ref={el=>{if(el)rowRefs.current.set(p.id,el);else rowRefs.current.delete(p.id);}} key={p.id} aria-selected={ids.includes(p.id)} onClick={()=>setIds([p.id])} className={'border-t border-slate-200 cursor-pointer '+(ids.includes(p.id)?'bg-indigo-100':'hover:bg-slate-50')}>
+           <td className="px-2 text-center font-bold">{p.id}</td>
            <td className="p-1">{field(p,'w')}</td><td className="p-1">{field(p,'h')}</td>
-           <td className="p-1 text-center"><button type="button" aria-label={'حذف ردیف '+(i+1)} className="inline-flex h-8 w-8 items-center justify-center rounded text-red-600 hover:bg-red-100" onClick={e=>{e.stopPropagation();commit({...l,pieces:l.pieces.filter(q=>q.id!==p.id)});setIds(v=>v.filter(id=>id!==p.id));}}><Trash2 size={16}/></button></td>
+           <td className="p-1 text-center"><button type="button" aria-label={'حذف ردیف '+p.id} className="inline-flex h-8 w-8 items-center justify-center rounded text-red-600 hover:bg-red-100" onClick={e=>{e.stopPropagation();commit({...l,pieces:l.pieces.filter(q=>q.id!==p.id)});setIds(v=>v.filter(id=>id!==p.id));}}><Trash2 size={16}/></button></td>
          </tr>)}</tbody>
        </table>
        {!l.pieces.length&&<div className="p-4 text-center text-sm text-slate-500">با دکمه + یا ورود صوتی قطعه اضافه کنید.</div>}
