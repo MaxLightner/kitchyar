@@ -185,6 +185,8 @@ export interface CabinetBox {
   roughness?: number;
   /** Links e.g. over-fridge upper cabinet to its parent fridge box */
   linkedToBoxId?: string;
+  /** Persistent identity of the two independent bodies of a stepped upper cabinet. */
+  steppedGroupId?: string;
   tierGroupId?: string;
   tierOriginalDepth?: number;
   tierBeforeStyle?: {height:number;elevY:number};
