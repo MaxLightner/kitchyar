@@ -153,10 +153,11 @@ export const CursorToolPreview: React.FC<CursorToolPreviewProps> = ({
       ? `${Math.round(activeCabWidthCm)}×${preset.height}cm`
       : `${preset.name} ${preset.height}×${preset.depth}`;
     const isWall = drawBoxKind === 'wall' || drawBoxKind === 'wall-deep';
+    if(drawBoxKind==='wall-deep')badgeLabel='هوایی پله‌ای · ۲۵ + ۷۵ cm';
     const isTall = drawBoxKind === 'tall' || drawBoxKind === 'closet';
     graphic = (
       <svg width="40" height="32" viewBox="0 0 40 32" className="shrink-0">
-        {isWall ? (
+        {drawBoxKind==='wall-deep' ? <><rect x="3" y="2" width="34" height="21" rx="1" fill="#e0e7ff" stroke="#4f46e5" strokeWidth="1.6"/><rect x="3" y="23" width="19" height="7" rx="1" fill="#dbeafe" stroke="#4f46e5" strokeWidth="1.6"/></> : isWall ? (
           <rect x="4" y="4" width="32" height="16" rx="2" fill="#e0e7ff" stroke="#4f46e5" strokeWidth="1.6" />
         ) : isTall ? (
           <rect x="8" y="2" width="24" height="28" rx="2" fill="#fef3c7" stroke="#d97706" strokeWidth="1.6" />
