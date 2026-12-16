@@ -3820,7 +3820,65 @@ export function getFreeMoveRangeForBox(
  * Moves a cabinet box / closet / fridge hierarchically within its free space along the wall,
  * carrying all attached appliances and linked over-fridge cabinets along with it.
  */
+/** Two separately manufactured bodies, constrained to one shared horizontal footprint and seam. */
+export function createSteppedUpperBoxes(offsetX:number,width:number,settings?:ProjectSettings): [CabinetBox,CabinetBox] {
+  const lower=createEmptyBox('wall',offsetX,width,{settings});
+  const upper=createEmptyBox('wall-deep',offsetX,width,{settings});
+  lower.height=25;upper.height=75;
+  lower.depth=32;upper.depth=58;
+  upper.elevY=lower.elevY+lower.height;
+  lower.name='هوایی پله‌ای – پایین';upper.name='هوایی پله‌ای – بالا';
+  lower.steppedGroupId=upper.steppedGroupId=lower.id;
+  return [lower,upper];
+}
+
+export function steppedPair(wall:Wall,box:CabinetBox):[CabinetBox,CabinetBox]|null {
+  if(!box.steppedGroupId)return null;
+  const group=wall.boxes.filter(b=>b.steppedGroupId===box.steppedGroupId);
+  const lower=group.find(b=>b.type==='wall'),upper=group.find(b=>b.type==='wall-deep');
+  return group.length===2&&lower&&upper?[lower,upper]:null;
+}
+
+/** Resize the pair atomically; the seam always stays closed and the bodies remain independent. */
+export function resizeSteppedUpper(wall:Wall,box:CabinetBox,field:'width'|'height'|'elevY',value:number,keepTop=false,keepRight=false):boolean {
+  const pair=steppedPair(wall,box);if(!pair||!Number.isFinite(value))return false;
+  const [lower,upper]=pair;
+  const lo={...lower},hi={...upper};value=Math.round(value*10)/10;
+  if(field==='width'){
+    const x=keepRight?lo.offsetX+lo.width-value:lo.offsetX;
+    lo.offsetX=hi.offsetX=x;lo.width=hi.width=value;
+  }else if(field==='height'){
+    if(box.id===lower.id){const top=hi.elevY+hi.height;lo.height=value;hi.elevY=lo.elevY+lo.height;hi.height=top-hi.elevY;}
+    else hi.height=value;
+  }else if(box.id===upper.id){
+    const top=hi.elevY+hi.height;hi.elevY=value;lo.height=value-lo.elevY;
+    if(keepTop)hi.height=top-value;
+  }else if(keepTop){
+    const seam=hi.elevY;lo.elevY=value;lo.height=seam-value;
+  }else{
+    lo.elevY=value;hi.elevY=value+lo.height;
+  }
+  const overlap=(a:{offsetX:number;width:number;elevY:number;height:number},b:typeof a)=>
+    a.offsetX<b.offsetX+b.width-.1&&a.offsetX+a.width>b.offsetX+.1&&a.elevY<b.elevY+b.height-.1&&a.elevY+a.height>b.elevY+.1;
+  if(lo.width<30||lo.offsetX<0||lo.offsetX+lo.width>wall.length+.1||lo.height<20||hi.height<25||lo.elevY<0||hi.elevY+hi.height>wall.height+.1)return false;
+  for(const b of [lo,hi]){
+    if(wall.boxes.some(o=>o.id!==lower.id&&o.id!==upper.id&&overlap(b,o)))return false;
+    if(wall.openings?.some(o=>overlap(b,o)))return false;
+    const old=wall.boxes.find(o=>o.id===b.id)!;
+    const shift=b.offsetX-old.offsetX;
+    if(wall.appliances.some(a=>a.boxId===b.id&&(a.offsetX+shift<b.offsetX-.1||a.offsetX+shift+a.width>b.offsetX+b.width+.1)))return false;
+  }
+  for(const b of [lo,hi]){
+    const old=wall.boxes.find(o=>o.id===b.id)!;const shift=b.offsetX-old.offsetX;
+    for(const a of wall.appliances)if(a.boxId===b.id)a.offsetX+=shift;
+    Object.assign(old,b);clampBoxInternalsAfterResize(old);
+  }
+  return true;
+}
+
 function stackedCabinet(companion: CabinetBox, box: CabinetBox) {
+  if(companion.id===box.id)return false;
+  if(companion.steppedGroupId||box.steppedGroupId)return !!box.steppedGroupId&&companion.steppedGroupId===box.steppedGroupId;
   if (companion.linkedToBoxId || box.linkedToBoxId || Math.abs(companion.offsetX - box.offsetX) > 1 || Math.abs(companion.width - box.width) > 1) return false;
   const lower = box.type === 'wall' ? box : companion;
   const upper = box.type === 'wall-deep' ? box : companion;
@@ -3960,7 +4018,7 @@ export function deleteBoxHierarchically(wall: Wall, boxId: string): void {
   const oldEnd = target.offsetX + target.width;
 
   wall.boxes = wall.boxes.filter((b) => {
-    if (b.id === boxId) return false;
+    if (b.id === boxId || (target.steppedGroupId && b.steppedGroupId===target.steppedGroupId)) return false;
     if (b.linkedToBoxId === boxId) return false;
     if (
       target.type === 'fridge' &&
@@ -3974,7 +4032,7 @@ export function deleteBoxHierarchically(wall: Wall, boxId: string): void {
   });
 
   wall.appliances = wall.appliances.filter((a) => {
-    if (a.boxId === boxId) return false;
+    if (a.boxId === boxId || (target.steppedGroupId && a.boxId && !wall.boxes.some(b=>b.id===a.boxId))) return false;
     if (!a.boxId && target.type === 'base' && a.offsetX >= oldStart - 2 && a.offsetX + a.width <= oldEnd + 2) {
       return false;
     }
@@ -6179,7 +6237,7 @@ export function setCabinetCrownHeight(walls: Wall[], top: number): boolean {
     const lower = box.type === 'wall-deep' && !box.linkedToBoxId ? wall.boxes.filter(other => other.type === 'wall' &&
       Math.abs(other.elevY + other.height - box.elevY) <= 2 && other.offsetX < box.offsetX + box.width - 2 &&
       other.offsetX + other.width > box.offsetX + 2) : [];
-    const minTop = Math.max(box.elevY + (box.type === 'tall' ? 150 : 25), ...lower.map(other => other.elevY + other.height * 3));
+    const minTop = Math.max(box.elevY + (box.type === 'tall' ? 150 : 25), ...lower.map(other => other.steppedGroupId ? box.elevY+25 : other.elevY + other.height * 3));
     if (top < minTop - 0.1 || top > wall.height + 0.1) return false;
     const oldTop = box.elevY + box.height;
     if (wall.openings?.some(opening => opening.elevY >= oldTop - 0.1 && opening.elevY < top - 0.1 &&
