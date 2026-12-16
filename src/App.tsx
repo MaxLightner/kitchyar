@@ -353,9 +353,10 @@ export default function App() {
   const [draftRuler, setDraftRuler] = useState<MeasureRuler|null>(null);
   const rulerDrag = useRef<{id:string; axis:RulerAxis; fixed:MeasurePoint; node:0|1; original?:MeasureRuler; candidate:MeasurePoint|null} | null>(null);
   const rulerSerial = useRef(0);
+  const forceNewRuler = useRef(false);
   const publishRulers = useCallback((next:MeasureRuler[])=>{rulersRef.current=next;setRulers(next);},[]);
   const cancelRulerDrag = useCallback(()=>{rulerDrag.current=null;setDraftRuler(null);},[]);
-  const clearRulers = useCallback(()=>{cancelRulerDrag();publishRulers([]);setActiveRulerId(null);},[cancelRulerDrag,publishRulers]);
+  const clearRulers = useCallback(()=>{forceNewRuler.current=false;cancelRulerDrag();publishRulers([]);setActiveRulerId(null);},[cancelRulerDrag,publishRulers]);
   const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
 
   const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; name: string; customer: string; customerPhone: string; address: string} | null>(null);
@@ -378,7 +379,7 @@ export default function App() {
     if(phase==='cancel'){cancelRulerDrag();return;}
     if(phase==='start'){
       cancelRulerDrag();
-      if(hit){
+      if(hit && !forceNewRuler.current){
         const original=rulersRef.current.find(r=>r.id===hit.id);
         if(!original)return;
         setActiveRulerId(original.id);setRulerAxis(original.axis);
@@ -391,6 +392,7 @@ export default function App() {
       const wall=getProject().walls.find(w=>w.id===raw.wallId);
       const p=rulerPoint(wall,raw,rulerAxis);
       if(!p.edge)return;
+      forceNewRuler.current=false;
       const id='ruler-'+(++rulerSerial.current);
       rulerDrag.current={id,axis:rulerAxis,fixed:p,node:1,candidate:null};
       setActiveRulerId(id);setDraftRuler({id,axis:rulerAxis,points:[p,p]});
@@ -399,7 +401,8 @@ export default function App() {
     const drag=rulerDrag.current;if(!drag)return;
     if(raw){
       const wall=getProject().walls.find(w=>w.id===drag.fixed.wallId);
-      const p=rulerPoint(getProject().walls.find(w=>w.id===raw.wallId),raw,drag.axis);
+      const input=drag.fixed.plan&&!raw.plan?{...raw,y:0,plan:true}:raw;
+      const p=rulerPoint(getProject().walls.find(w=>w.id===input.wallId),input,drag.axis);
       if(wall && p.edge && p.wallId===drag.fixed.wallId && !!p.plan===!!drag.fixed.plan){
         drag.candidate=alignRulerPoint(wall,drag.fixed,p,drag.axis);
       }else{
@@ -736,7 +739,7 @@ export default function App() {
   const handleSelectTool = useCallback(
     (nextTool: ToolId) => {
       if (nextTool !== 'front-cut') cancelFrontCut();
-      if (nextTool !== 'measure') cancelRulerDrag();
+      if (nextTool !== 'measure') { forceNewRuler.current=false; cancelRulerDrag(); }
       if (nextTool === 'move') setSelectionMode('single');
       setTool(nextTool);
     },
@@ -4502,7 +4505,7 @@ export default function App() {
       {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex max-w-[90vw] flex-wrap items-center justify-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg">
         <span className="text-sm font-bold">{activeRuler?measureDistance(...activeRuler.points).toFixed(1)+' cm':'از لبه اول بکشید و روی لبه دوم رها کنید'}</span>
         <button type="button" className="border rounded px-2 py-1 font-bold" onClick={()=>{cancelRulerDrag();setActiveRulerId(null);setRulerAxis(a=>a==='horizontal'?'vertical':'horizontal');}}>{rulerAxis==='horizontal'?'افقی':'عمودی'}</button>
-        <button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{cancelRulerDrag();setActiveRulerId(null);}}>خط‌کش جدید</button>
+        <button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{cancelRulerDrag();forceNewRuler.current=true;setActiveRulerId(null);}}>خط‌کش جدید</button>
         <button type="button" disabled={!activeRuler||!rulerEditable(...activeRuler.points)} className="rounded bg-emerald-700 text-white px-3 py-1 disabled:opacity-40" onClick={()=>{
           if(!activeRuler)return;
           const base=getProject(),[a,b]=activeRuler.points,id=activeRuler.id,old=measureDistance(a,b);
@@ -4516,7 +4519,7 @@ export default function App() {
         }}>تغییر</button>
         <button type="button" disabled={!activeRuler} className="border rounded px-2 py-1 disabled:opacity-40" onClick={()=>{cancelRulerDrag();publishRulers(rulersRef.current.filter(r=>r.id!==activeRulerId));setActiveRulerId(null);}}>حذف خط‌کش</button>
         <button type="button" className="border border-red-300 text-red-700 rounded px-2 py-1" onClick={clearRulers}>پاک کردن همه</button>
-        <button type="button" className="border rounded px-2 py-1" onClick={()=>{cancelRulerDrag();setTool('select');}}>لغو</button>
+        <button type="button" className="border rounded px-2 py-1" onClick={()=>{forceNewRuler.current=false;cancelRulerDrag();setTool('select');}}>لغو</button>
       </div>}
       {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
       {measurement && (
