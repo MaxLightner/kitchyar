@@ -62,8 +62,8 @@ export function alignRulerPoint(wall: Wall, a: MeasurePoint, b: MeasurePoint, ax
 export function rulerEditable(a: MeasurePoint,b: MeasurePoint) {
   if (!a.wallId || a.wallId!==b.wallId || !a.edge || !b.edge || measureDistance(a,b)<0.05) return false;
   const vertical = a.edge==='top' || a.edge==='bottom';
-  if (vertical) return !a.plan && !!a.boxId && a.boxId===b.boxId && !a.appId && !b.appId &&
-    !a.doorId && !b.doorId && a.edge!==b.edge;
+  if (vertical) return !!a.boxId && a.boxId===b.boxId && !a.appId && !b.appId &&
+    !a.doorId && !b.doorId && a.edge!==b.edge && (!a.plan || a.edge==='bottom');
   if (a.boxId && a.boxId===b.boxId && !a.appId && !b.appId) {
     return ((!a.doorId && !b.doorId) || (!!a.doorId && a.doorId===b.doorId)) && a.edge!==b.edge;
   }
@@ -88,16 +88,19 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
        else return null;
      } else if(a.edge!==b.edge&&['left','right'].includes(a.edge||'')&&['left','right'].includes(b.edge||'')){
        const old=box.offsetX;box.width=value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right;if(b.edge==='left')box.offsetX+=delta;
-       if(value<30||box.offsetX<0||box.offsetX+value>w.length||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
-       if(w.appliances.some(a=>a.boxId===box.id))return null;
-       if(Math.abs(old-box.offsetX)>.05&&box.doors.length)return null;
+       if(value<30||box.offsetX<0||box.offsetX+box.width>w.length||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
+       const shift=box.offsetX-old;
+       const linked=w.appliances.filter(a=>a.boxId===box.id);
+       if(linked.some(a=>a.offsetX+shift<box.offsetX-.1||a.offsetX+shift+a.width>box.offsetX+box.width+.1))return null;
+       for(const item of linked)item.offsetX+=shift;
        clampBoxInternalsAfterResize(box);
      }else return null;
    }else if(app){const wanted=app.offsetX+delta;const r=moveApplianceHierarchically(w,next.walls,app.id,wanted,next.cornerOwners,{exact:true,refitAdjacentDoors:true});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
    else if(box){const wanted=box.offsetX+delta;const r=moveBoxHierarchically(w,next.walls,box.id,wanted,next.cornerOwners,{exact:true});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
-   else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],b.x+delta*v.tx,b.z+delta*v.ty,true))return null;}
+   else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);const x=end==='end'?w.x2Cm:w.x1Cm,y=end==='end'?w.y2Cm:w.y1Cm;if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],x+delta*v.tx,y+delta*v.ty,true))return null;}
  }else{
    if(!box||a.boxId!==b.boxId||value<25)return null;
+   if(a.plan){box.depth=value;return next;}
    const frame=getBoxFrameInsets(box);
    if(b.edge==='bottom')box.elevY=a.y-value-box.plinth-frame.bottom;
    box.height=value+box.plinth+box.countertopCm+frame.top+frame.bottom;
