@@ -33,7 +33,7 @@ import {
   SweepSegment,
   WallNodeRef,
 } from '../cad/cornerLogic';
-import { createEmptyBox, createWall } from '../cad/doorRules';
+import { createEmptyBox, createSteppedUpperBoxes, createWall } from '../cad/doorRules';
 import {
   ApplianceKind,
   BoxKind,
@@ -1438,11 +1438,9 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       const w = flips[wall.id] ? { ...wall, flipSide: flips[wall.id] } : wall;
       const segs = placement.segments.filter((seg) => seg.wallId === w.id);
       if (!segs.length) return w;
-      const added = segs.map((seg, i) => {
-        const d = createEmptyBox(drawBoxKind, seg.startCm, seg.widthCm, { settings });
-        d.id = `preview_${w.id}_${i}`;
-        dummyMap.set(d.id, d);
-        return d;
+      const added = segs.flatMap((seg, i) => {
+        const bodies=drawBoxKind==='wall-deep'?createSteppedUpperBoxes(seg.startCm,seg.widthCm,settings):[createEmptyBox(drawBoxKind,seg.startCm,seg.widthCm,{settings})];
+        return bodies.map((d,j)=>{d.id=`preview_${w.id}_${i}_${j}`;dummyMap.set(d.id,d);return d;});
       });
       return { ...w, boxes: [...w.boxes, ...added] };
     });
