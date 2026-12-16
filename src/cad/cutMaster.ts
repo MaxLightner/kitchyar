@@ -84,21 +84,31 @@ export function snap(p:CutPiece,l:CutLayout,tol:number):CutPiece {
   const x=nearest(p.x,xs),y=nearest(p.y,ys);
   return {...p,x:Math.abs(x-p.x)<=tol?x:p.x,y:Math.abs(y-p.y)<=tol?y:p.y};
 }
-export function validLayout(l:CutLayout){return l.pieces.length>0 && l.pieces.every(p=>!outside(p,l)&&legal(p,l.pieces,l.kerf)&&grooveFits(p,l.grooveOffset??GROOVE_OFFSET_MM,l.grooveWidth??GROOVE_WIDTH_MM));}
+export function validLayout(l:CutLayout){return l.pieces.length>0 && l.pieces.every(p=>!outside(p,l)&&legal(p,l.pieces,l.kerf)&&grooveFits(p,l.grooveOffset??GROOVE_OFFSET_MM,l.grooveWidth??GROOVE_WIDTH_MM)&&(!p.grain||p.grain===(l.sheetGrain??'horizontal')));}
 export function cutPdf(l:CutLayout):Blob {
   if(!validLayout(l))throw Error('Invalid cut layout');
   const W=842,H=595,s=Math.min(770/l.width,470/l.height),ox=(W-l.width*s)/2,oy=H-75-l.height*s;
   const n=(v:number)=>v.toFixed(3);
   const label=(x:number,y:number,size:number,t:string)=>'BT /F1 '+size+' Tf '+n(x)+' '+n(y)+' Td ('+t+') Tj ET\n';
-  let stream='0.12 0.16 0.22 RG 0.7 w\n'+label(36,H-30,18,'Kitchyar | Cut Master')+label(36,H-48,11,l.width+' x '+l.height+' mm  |  Kerf: '+l.kerf+' mm');
-  stream+='[4 3] 0 d '+n(ox)+' '+n(oy)+' '+n(l.width*s)+' '+n(l.height*s)+' re S [] 0 d\n';
-  for(const p of l.pieces){const x=ox+p.x*s,y=oy+(l.height-p.y-p.h)*s,w=p.w*s,h=p.h*s;stream+='0.92 0.94 0.97 rg '+n(x)+' '+n(y)+' '+n(w)+' '+n(h)+' re B\n0 0 0 rg\n';const t=p.id+': '+p.w+' x '+p.h;const fs=Math.min(10,w/(t.length*0.6),h*0.5);if(fs>=2)stream+=label(x+2,y+h/2-fs/3,fs,t);}
-  const totals=operationTotals(l.pieces);
-  stream+=label(36,25,10,'Edge band: '+(totals.band/1000).toFixed(3)+' m | Miter: '+(totals.miter/1000).toFixed(3)+' m | Groove: '+(totals.groove/1000).toFixed(3)+' m');
-  // Add paginated part table so even very small parts have readable dimensions.
-  const streams=[stream];
+  const totals=operationTotals(l.pieces),streams:string[]=[];
+  for(let sheet=0;sheet<sheetCount(l);sheet++){
+    let stream='0.12 0.16 0.22 RG 0.7 w\n'+label(36,H-30,18,'Kitchyar | Cut Master | Sheet '+(sheet+1)+' / '+sheetCount(l))+label(36,H-48,11,l.width+' x '+l.height+' mm | Kerf: '+l.kerf+' mm');
+    stream+='[4 3] 0 d '+n(ox)+' '+n(oy)+' '+n(l.width*s)+' '+n(l.height*s)+' re S [] 0 d\n';
+    for(const p of l.pieces.filter(p=>sheetOf(p)===sheet)){
+      const x=ox+p.x*s,y=oy+(l.height-p.y-p.h)*s,w=p.w*s,h=p.h*s;
+      stream+='0.92 0.94 0.97 rg '+n(x)+' '+n(y)+' '+n(w)+' '+n(h)+' re B\n0 0 0 rg\n';
+      const t=cutRowId(p)+': '+p.w+' x '+p.h,fs=Math.min(10,w/(t.length*.6),h*.5);
+      if(fs>=2)stream+=label(x+2,y+h/2-fs/3,fs,t);
+      if(p.grain)stream+=label(x+2,y+h*.75,Math.min(9,h*.2),p.grain==='horizontal'?'GRAIN H':'GRAIN V');
+    }
+    stream+=label(36,25,10,'Total band: '+(totals.band/1000).toFixed(3)+' m | Miter: '+(totals.miter/1000).toFixed(3)+' m | Groove: '+(totals.groove/1000).toFixed(3)+' m');
+    streams.push(stream);
+  }
   const sides=(p:CutPiece,op:CutOperation)=>CUT_EDGES.filter(e=>p.operations?.[op]?.[e]).map(e=>e[0].toUpperCase()).join('/')||'-';
-  for(let i=0;i<l.pieces.length;i+=24){let page='0 0 0 rg\n'+label(36,H-30,18,'Cut Master | Parts (mm)')+label(36,H-48,10,'Groove: offset '+(l.grooveOffset??GROOVE_OFFSET_MM)+' mm | blade '+(l.grooveWidth??GROOVE_WIDTH_MM)+' mm | T/R/B/L: top/right/bottom/left')+label(36,H-68,10,'ID            Width          Height          X            Y          Band             Miter            Groove');l.pieces.slice(i,i+24).forEach((p,j)=>{const y=H-90-j*18;[p.id,p.w,p.h,p.x,p.y,sides(p,'band'),sides(p,'miter'),sides(p,'groove')].forEach((v,k)=>{page+=label([36,100,177,255,320,390,500,610][k],y,10,String(v));});});streams.push(page);}
+  for(let i=0;i<l.pieces.length;i+=24){
+   let page='0 0 0 rg\n'+label(36,H-30,18,'Cut Master | Parts (mm)')+label(36,H-48,10,'Groove: offset '+(l.grooveOffset??GROOVE_OFFSET_MM)+' mm | blade '+(l.grooveWidth??GROOVE_WIDTH_MM)+' mm | T/R/B/L: top/right/bottom/left')+label(36,H-68,10,'Row     Sheet     Width      Height      X       Y       Band       Miter       Groove       Grain');
+   l.pieces.slice(i,i+24).forEach((p,j)=>{const y=H-90-j*18;[cutRowId(p),sheetOf(p)+1,p.w,p.h,p.x,p.y,sides(p,'band'),sides(p,'miter'),sides(p,'groove'),p.grain==='horizontal'?'H':p.grain==='vertical'?'V':'-'].forEach((v,k)=>{page+=label([36,86,143,212,282,340,399,488,575,677][k],y,10,String(v));});});streams.push(page);
+  }
   const objects:string[]=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids:string[]=[];
   for(const st of streams){const id=objects.length+1;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+st.length+' >>\nstream\n'+st+'endstream');}
