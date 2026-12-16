@@ -1,6 +1,6 @@
 
 import {getWallVectors,moveSmartWallNode} from './cornerLogic';
-import {getBoxFrameInsets, getDoorFrontPanels, clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled} from './doorRules';
+import {getBoxFrameInsets, getDoorFrontPanels, clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled,resizeSteppedUpper} from './doorRules';
 import type {ProjectState,Wall} from './types';
 export type RulerAxis = 'horizontal' | 'vertical';
 export interface MeasurePoint {
@@ -87,6 +87,7 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
          !box.doors.some(d=>d!==door && d.startCm>=door.startCm && d.startCm<door.startCm+value-.1)) door.widthCm=value;
        else return null;
      } else if(a.edge!==b.edge&&['left','right'].includes(a.edge||'')&&['left','right'].includes(b.edge||'')){
+       if(box.steppedGroupId)return resizeSteppedUpper(w,box,'width',value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right,false,b.edge==='left')?next:null;
        const old=box.offsetX;box.width=value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right;if(b.edge==='left')box.offsetX+=delta;
        if(value<30||box.offsetX<0||box.offsetX+box.width>w.length||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
        const shift=box.offsetX-old;
@@ -102,6 +103,11 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
    if(!box||a.boxId!==b.boxId||value<25)return null;
    if(a.plan){box.depth=value;return next;}
    const frame=getBoxFrameInsets(box);
+   if(box.steppedGroupId){
+     const field=b.edge==='bottom'?'elevY':'height';
+     const target=field==='elevY'?a.y-value-box.plinth-frame.bottom:value+box.plinth+box.countertopCm+frame.top+frame.bottom;
+     return resizeSteppedUpper(w,box,field,target,field==='elevY')?next:null;
+   }
    if(b.edge==='bottom')box.elevY=a.y-value-box.plinth-frame.bottom;
    box.height=value+box.plinth+box.countertopCm+frame.top+frame.bottom;
    if(box.elevY<0||box.elevY+box.height>w.height||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
