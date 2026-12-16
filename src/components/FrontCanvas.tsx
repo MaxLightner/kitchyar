@@ -1,4 +1,4 @@
-import {rulerPoint,type MeasurePoint,type RulerAxis} from '../cad/ruler';
+import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { findFrontCut, type FrontCut } from '../cad/frontCut';
@@ -139,8 +139,9 @@ interface FrontCanvasProps {
   multiSelection?: MultiSelection;
   selectionMode: SelectionMode;
   tool: ToolId;
-  onMeasurePoint?: (p:MeasurePoint)=>void;
-  measurePoints?: MeasurePoint[];
+  onRulerGesture?: RulerGesture;
+  rulers?: MeasureRuler[];
+  activeRulerId?: string|null;
   rulerAxis?: RulerAxis;
   frontCutOrient: Orientation;
   onFrontCutOrient: (orientation: Orientation) => void;
@@ -394,7 +395,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   multiSelection,
   selectionMode,
   tool,
-  frontCutOrient, onFrontCutOrient, onFrontCut, onFillGap, stagedFrontCut, onFrontCutPreview, onMeasurePoint, measurePoints, rulerAxis = 'horizontal',
+  frontCutOrient, onFrontCutOrient, onFrontCut, onFillGap, stagedFrontCut, onFrontCutPreview, onRulerGesture, rulers, activeRulerId,
   drawBoxKind = 'base',
   onDrawBoxKindChange,
   doorsHidden = false,
@@ -1349,7 +1350,25 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     };
   };
 
+  const rulerPointer = useRef<number|null>(null);
+  const rulerRaw = (e: React.PointerEvent<SVGSVGElement>): MeasurePoint|null => {
+    if(!wall)return null;
+    const pt=clientToSvg(e.clientX,e.clientY),hit=hitTestBox(pt);
+    const target=document.elementsFromPoint(e.clientX,e.clientY).find(el=>e.currentTarget.contains(el)&&!el.closest('[data-ruler-id]'));
+    const x=(pt.x-originX)/s,y=(floorY-pt.y)/s,angle=wall.angle*Math.PI/180;
+    return {x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,wallId:wall.id,boxId:hit?.box.id,doorId:target?.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target?.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined,wallSurface:!!target?.closest('[data-ruler-wall]')};
+  };
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(tool==='measure' && e.button===0){
+      if(rulerPointer.current!==null)return;
+      e.preventDefault();e.stopPropagation();
+      const target=(e.target as Element).closest('[data-ruler-id]');
+      const id=target?.getAttribute('data-ruler-id'),node=target?.getAttribute('data-ruler-node');
+      const hit:RulerHit|undefined=id?{id,node:node==='0'?0:node==='1'?1:undefined}:undefined;
+      rulerPointer.current=e.pointerId;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      onRulerGesture?.(rulerRaw(e),'start',hit);return;
+    }
     const directPointer = e.pointerType === 'mouse' || e.pointerType === 'pen';
     touchPointerMode.current = e.pointerType === 'touch';
     if (e.button === 2 || !wall) return;
@@ -1393,7 +1412,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     const pt = clientToSvg(e.clientX, e.clientY);
     const hit = hitTestBox(pt);
     if(tool==='fill-gap'){onFillGap?.(wall.id,(pt.x-originX)/s,(floorY-pt.y)/s);return;}
-    if(tool==='measure'){const x=(pt.x-originX)/s,y=(floorY-pt.y)/s,angle=wall.angle*Math.PI/180;onMeasurePoint?.(rulerPoint(wall,{x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,boxId:hit?.box.id,doorId:target.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined,wallSurface:!!target.closest('[data-ruler-wall]')},rulerAxis));return;}
+    if(tool==='measure')return;
 
     if (tool === 'select' && e.button === 0 && selectionMode === 'single' && !confirmed) {
       const choices: PickCandidate[] = [];
@@ -2406,6 +2425,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(rulerPointer.current===e.pointerId){onRulerGesture?.(rulerRaw(e),'move');return;}
     if (e.pointerType === 'touch' && activePointersRef.current.size > 1) return;
     if (touchTargetPointer.current === e.pointerId) {
       setTouchTarget({ clientX: e.clientX, clientY: e.clientY });
@@ -2816,6 +2836,12 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(rulerPointer.current===e.pointerId){
+      rulerPointer.current=null;
+      onRulerGesture?.(rulerRaw(e),'end');
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+      return;
+    }
     activePointersRef.current.delete(e.pointerId);
     if (touchTargetPointer.current === e.pointerId) {
       touchTargetPointer.current = null;
@@ -3620,6 +3646,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={(e) => {
+          if(rulerPointer.current===e.pointerId){rulerPointer.current=null;onRulerGesture?.(null,'cancel');return;}
           activePointersRef.current.delete(e.pointerId);
           if (touchTargetPointer.current === e.pointerId) {
             touchTargetPointer.current = null;
@@ -5948,7 +5975,15 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             )}
           </>
         )}
-        {tool==='measure' && wall && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&measurePoints.every(p=>p.wallId===wall.id)&&<line x1={originX+(measurePoints[0].localX||0)*s} y1={floorY-measurePoints[0].y*s} x2={originX+(measurePoints[1].localX||0)*s} y2={floorY-measurePoints[1].y*s} stroke="#dc2626" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>}{measurePoints.filter(p=>p.wallId===wall.id).map((p,i)=><circle key={i} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={7} fill="#dc2626" stroke="white" strokeWidth={2}/>)}</g>}
+        {wall && rulers?.filter(r=>r.points.every(p=>!p.plan&&p.wallId===wall.id)).map(r=>{
+          const [a,b]=r.points,x1=originX+(a.localX||0)*s,y1=floorY-a.y*s,x2=originX+(b.localX||0)*s,y2=floorY-b.y*s,active=r.id===activeRulerId,color=active?'#dc2626':'#0f766e';
+          return <g key={r.id} pointerEvents="none">
+            <line data-ruler-id={r.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={22} pointerEvents={tool==='measure'?'stroke':'none'} vectorEffect="non-scaling-stroke"/>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+            <text x={(x1+x2)/2} y={(y1+y2)/2-12} textAnchor="middle" fontSize={16} fontWeight={800} fill={color} stroke="white" strokeWidth={4} paintOrder="stroke">{measureDistance(a,b).toFixed(1)} cm</text>
+            {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={10} fill={color} stroke="white" strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
+          </g>;
+        })}
       </svg>
       {((touchTarget && isFrontPlacement(tool)) || tool === 'handle') && (
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 flex gap-2 whitespace-nowrap rounded-xl border bg-white p-1.5 shadow">
