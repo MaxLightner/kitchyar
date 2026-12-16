@@ -1,7 +1,7 @@
 import React,{useState,useRef,useEffect} from 'react';
-import {ArrowLeft,Copy,MousePointer2,Move,RotateCw,Trash2,Undo2,Redo2,Magnet,Download,Plus,Maximize2,ZoomIn,Scissors,Mic,MicOff,GripHorizontal,Pencil,Calculator} from 'lucide-react';
+import {ArrowLeft,Copy,MousePointer2,Move,RotateCw,Trash2,Undo2,Redo2,Magnet,Download,Plus,Maximize2,ZoomIn,Scissors,Mic,MicOff,GripHorizontal,Pencil,Calculator,Lock,ArrowLeftRight,ChevronLeft,ChevronRight,LayoutGrid} from 'lucide-react';
 import type {SelectionMode} from '../cad/types';
-import {type CutLayout,type CutPiece,outside,legal,settle,snap,settleGroup,snapGroup,sheetClearances,validLayout,cutPdf,CUT_EDGES,CUT_OPERATIONS,type CutEdge,type CutOperation,operationTotals,cutRowId,cutRows,canonicalCutPiece,orientCutPiece,normalizeCutOperations,toggleCutOperation,rotateCutPiece,grooveFits,GROOVE_OFFSET_MM,GROOVE_WIDTH_MM} from '../cad/cutMaster';
+import {type CutLayout,type CutPiece,outside,legal,settle,snap,settleGroup,snapGroup,sheetClearances,validLayout,cutPdf,CUT_EDGES,CUT_OPERATIONS,type CutEdge,type CutOperation,operationTotals,cutRowId,cutRows,canonicalCutPiece,orientCutPiece,normalizeCutOperations,toggleCutOperation,rotateCutPiece,grooveFits,GROOVE_OFFSET_MM,GROOVE_WIDTH_MM,sheetOf,sheetCount,smartCutRows,alignGrain,arrangeCutLayout,type ArrangeMode} from '../cad/cutMaster';
 const btn='h-9 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 inline-flex items-center justify-center gap-1.5 text-base font-semibold shrink-0 transition';
 const rail=(on=false)=>'relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition active:scale-95 shrink-0 disabled:opacity-35 '+(on?'bg-indigo-600 border-indigo-600 text-white shadow-sm':'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100');
 const initial:CutLayout={width:3630,height:1810,kerf:8,pieces:[],grooveOffset:GROOVE_OFFSET_MM,grooveWidth:GROOVE_WIDTH_MM};
@@ -61,16 +61,25 @@ function calculateSpoken(text:string):{expression:string;result:number}|null{
  try{let result=term();while(parts[pos]==='+'||parts[pos]==='-'){const op=parts[pos++],b=term();result=op==='+'?result+b:result-b;}if(pos!==parts.length||!Number.isFinite(result))return null;const expression=parts.map(t=>/^[+*/-]$/.test(t)?t:String(voiceNumber(t)??'')).join(' ');return{expression,result:Math.round(result*1e9)/1e9};}catch{return null;}
 }
 function placeNewPiece(p:CutPiece,l:CutLayout):CutPiece{
- const xs=[0,...l.pieces.map(q=>q.x+q.w+l.kerf)],ys=[0,...l.pieces.map(q=>q.y+q.h+l.kerf)];
- for(const y of [...new Set(ys)].sort((a,b)=>a-b))for(const x of [...new Set(xs)].sort((a,b)=>a-b)){
-  const q={...p,x,y};if(!outside(q,l)&&legal(q,l.pieces,l.kerf))return q;
+ const n=sheetCount(l),trim=l.trim??0,oriented=alignGrain(p,l.sheetGrain??'horizontal');
+ for(let sheet=0;sheet<=n;sheet++){
+  const parts=l.pieces.filter(q=>sheetOf(q)===sheet),xs=[trim,...parts.map(q=>q.x+q.w+l.kerf)],ys=[trim,...parts.map(q=>q.y+q.h+l.kerf)];
+  for(const y of [...new Set(ys)].sort((a,b)=>a-b))for(const x of [...new Set(xs)].sort((a,b)=>a-b)){
+   const q={...oriented,x,y,sheet};if(x+q.w<=l.width-trim&&y+q.h<=l.height-trim&&legal(q,parts,l.kerf))return q;
+  }
  }
- return settle(p,l.pieces,l.kerf);
+ return {...oriented,sheet:n,x:trim,y:trim};
+}
+function GrainArrow({piece,x,y,w,h,stroke=2}:{piece:CutPiece;x:number;y:number;w:number;h:number;stroke?:number}){
+ if(!piece.grain)return null;
+ const horizontal=piece.grain==='horizontal',cx=x+w/2,cy=y+h*.23,len=Math.min(horizontal?w:h,Math.max(stroke*9,Math.min(w,h)*.45)),a=len*.5,b=Math.min(len*.22,stroke*3);
+ const path=horizontal?`M ${cx-a} ${cy} H ${cx+a} m ${-b} ${-b} l ${b} ${b} l ${-b} ${b}`:`M ${cx} ${y+h/2-a} V ${y+h/2+a} m ${-b} ${-b} l ${b} ${b} l ${b} ${-b}`;
+ return <path d={path} fill="none" stroke="#92400e" strokeWidth={stroke} strokeLinecap="round" pointerEvents="none"/>;
 }
 const opLabels:Record<CutOperation,string>={band:'نوار',miter:'فارسی',groove:'شیار'};
 const opColors:Record<CutOperation,string>={band:'#0284c7',miter:'#ea580c',groove:'#7c3aed'};
 const edgeLabels:Record<CutEdge,string>={top:'بالا',right:'راست',bottom:'پایین',left:'چپ'};
-type OperationTool=CutOperation|'resize';
+type OperationTool=CutOperation|'resize'|'grain';
 function edgeLine(e:CutEdge,x:number,y:number,w:number,h:number,i=0){
  return e==='top'?{x1:x,y1:y+i,x2:x+w,y2:y+i}:e==='bottom'?{x1:x,y1:y+h-i,x2:x+w,y2:y+h-i}:e==='left'?{x1:x+i,y1:y,x2:x+i,y2:y+h}:{x1:x+w-i,y1:y,x2:x+w-i,y2:y+h};
 }
@@ -83,7 +92,7 @@ function RowMarks({piece}:{piece:CutPiece}){
  {CUT_OPERATIONS.flatMap(op=>CUT_EDGES.filter(edge=>piece.operations?.[op]?.[edge]).map(edge=><line key={op+edge} {...edgeLine(edge,1,1,98,38,op==='groove'?4:0)} stroke={opColors[op]} strokeWidth={op==='band'?4:op==='miter'?3:2} vectorEffect="non-scaling-stroke" strokeDasharray={op==='miter'?'5 3':undefined}/>))}
  </svg>;
 }
-function PiecePreview({piece,onResize,operation,onOperation,offset,blade}:{piece?:CutPiece;onResize:(w:number,h:number)=>void;operation:OperationTool;onOperation:(edge:CutEdge)=>void;offset:number;blade:number}){
+function PiecePreview({piece,onResize,operation,onOperation,onGrain,offset,blade}:{piece?:CutPiece;onResize:(w:number,h:number)=>void;operation:OperationTool;onOperation:(edge:CutEdge)=>void;onGrain:()=>void;offset:number;blade:number}){
  const drag=useRef<{x:number;y:number;w:number;h:number;scale:number;id:number}|null>(null);
  const svg=useRef<SVGSVGElement>(null);
  const [draft,setDraft]=useState<{w:number;h:number}|null>(null);
@@ -95,9 +104,10 @@ function PiecePreview({piece,onResize,operation,onOperation,offset,blade}:{piece
    <div className="flex shrink-0 justify-between items-center px-3 pt-2 text-sm font-bold text-slate-700"><span>پیش‌نمایش قطعه {piece.id}</span><bdi>{w} × {h} mm</bdi></div>
    <svg ref={svg} className="flex-1 min-h-0 w-full touch-none select-none" viewBox="0 0 300 185">
      <rect x={x} y={y} width={rw} height={rh} fill="#dbeafe" stroke="#4f46e5" strokeWidth="2"/>
-     <Marks piece={piece} x={x} y={y} w={rw} h={rh} scale={factor} offset={offset} blade={blade} stroke={2.5}/>
+     <Marks piece={piece} x={x} y={y} w={rw} h={rh} scale={factor} offset={offset} blade={blade} stroke={2.5}/><GrainArrow piece={piece} x={x} y={y} w={rw} h={rh}/>
+     {operation==='grain'&&<rect x={x} y={y} width={rw} height={rh} fill="transparent" role="button" tabIndex={0} aria-label="تغییر جهت راه چوب" style={{cursor:'crosshair'}} onClick={onGrain} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onGrain();}}}/>}
      <g fill="#334155" fontSize="12" fontWeight="bold" pointerEvents="none"><text x={150} y={Math.max(12,y-8)} textAnchor="middle">{w} mm</text><text x={x+rw+9} y={y+rh/2} transform={'rotate(90 '+(x+rw+9)+' '+(y+rh/2)+')'} textAnchor="middle">{h} mm</text></g>
-     {operation!=='resize'&&CUT_EDGES.map(edge=><line key={edge} {...edgeLine(edge,x,y,rw,rh)} stroke="transparent" strokeWidth={Math.min(20,Math.max(6,Math.min(rw,rh)/2))} pointerEvents="stroke" role="button" tabIndex={0} aria-label={opLabels[operation]+' لبه '+edgeLabels[edge]} aria-pressed={!!piece.operations?.[operation]?.[edge]} style={{cursor:'crosshair'}} onClick={()=>onOperation(edge)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOperation(edge);}}}/>)}
+     {operation!=='resize'&&operation!=='grain'&&CUT_EDGES.map(edge=><line key={edge} {...edgeLine(edge,x,y,rw,rh)} stroke="transparent" strokeWidth={Math.min(20,Math.max(6,Math.min(rw,rh)/2))} pointerEvents="stroke" role="button" tabIndex={0} aria-label={opLabels[operation]+' لبه '+edgeLabels[edge]} aria-pressed={!!piece.operations?.[operation]?.[edge]} style={{cursor:'crosshair'}} onClick={()=>onOperation(edge)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOperation(edge);}}}/>)}
      {operation==='resize'&&<rect x={x+rw-6} y={y+rh-6} width="12" height="12" rx="2" fill="white" stroke="#4f46e5" strokeWidth="2" style={{cursor:'nwse-resize'}}
        onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);const scale=(svg.current?.getScreenCTM()?.a??1)*factor;drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,w:piece.w,h:piece.h,scale:Math.max(.001,scale)};}}
        onPointerMove={e=>{const d=drag.current;if(!d||d.id!==e.pointerId)return;setDraft({w:Math.max(1,round(d.w+(e.clientX-d.x)/d.scale)),h:Math.max(1,round(d.h+(e.clientY-d.y)/d.scale))});}}
@@ -106,12 +116,29 @@ function PiecePreview({piece,onResize,operation,onOperation,offset,blade}:{piece
    </svg>
  </div>;
 }
+type Material={id:string;name:string};
+const defaultMaterials:Material[]=[{id:'default',name:'ورق MDF'},{id:'wood',name:'MDF طرح چوب'},{id:'gloss',name:'هایگلاس'},{id:'back',name:'فیبر پشتی'}];
 export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string}){
- const key='kitchyar-cut-v1:'+projectId;
+ const base='kitchyar-cut-v1:'+projectId,materialKey=base+':materials';
+ const [materials,setMaterials]=useState<Material[]>(()=>{try{const v=JSON.parse(localStorage.getItem(materialKey)||'null');if(Array.isArray(v)&&v.length&&v.every(m=>typeof m.id==='string'&&typeof m.name==='string'))return v;}catch{}return defaultMaterials;});
+ const [active,setActive]=useState(()=>{try{return localStorage.getItem(base+':active-material')||'default';}catch{return 'default';}});
+ const selected=materials.find(m=>m.id===active)||materials[0];
+ useEffect(()=>{try{localStorage.setItem(materialKey,JSON.stringify(materials));localStorage.setItem(base+':active-material',selected.id);}catch{}},[materials,selected.id,materialKey,base]);
+ const addMaterial=()=>{const name=window.prompt('نام جنس ورق جدید')?.trim();if(!name)return;const id='m-'+crypto.randomUUID();setMaterials(v=>[...v,{id,name}]);setActive(id);};
+ const renameMaterial=()=>{const name=window.prompt('نام جنس ورق',selected.name)?.trim();if(name)setMaterials(v=>v.map(m=>m.id===selected.id?{...m,name}:m));};
+ return <CutMaterialEditor key={selected.id} storageKey={selected.id==='default'?base:base+':'+selected.id} onClose={onClose} material={selected} materials={materials} onMaterial={setActive} onAddMaterial={addMaterial} onRenameMaterial={renameMaterial}/>;
+}
+function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onAddMaterial,onRenameMaterial}:{onClose:()=>void;storageKey:string;material:Material;materials:Material[];onMaterial:(id:string)=>void;onAddMaterial:()=>void;onRenameMaterial:()=>void}){
+ const key=storageKey;
  const [l,setL]=useState(()=>read(key)),[undo,setUndo]=useState<CutLayout[]>([]),[redo,setRedo]=useState<CutLayout[]>([]);
  const [ids,setIds]=useState<number[]>([]),[mode,setMode]=useState<SelectionMode>('single'),[tool,setTool]=useState<'select'|'move'|'copy'>('select'),[snapping,setSnapping]=useState(true);
  const [zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0});
  const [topPct,setTopPct]=useState(55);
+ const [page,setPage]=useState(0),[smart,setSmart]=useState(false),[arrangeMode,setArrangeMode]=useState<ArrangeMode>('balanced');
+ const [arrangeMessage,setArrangeMessage]=useState('');
+ const count=sheetCount(l),currentPage=Math.min(page,count-1);
+ const [pageMotion,setPageMotion]=useState(0);
+ const goPage=(n:number)=>{const target=Math.max(0,Math.min(count-1,n));if(target!==currentPage){setPageMotion(target>currentPage?1:-1);setPage(target);setZoom(1);setPan({x:0,y:0});}};
  const [operation,setOperation]=useState<OperationTool>('resize');
  const [blank,setBlank]=useState({quantity:'1',w:'',h:''});
  const blankRef=useRef({quantity:'1',w:'',h:''});
@@ -140,17 +167,17 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const panning=useRef<{id:number;x:number;y:number;pan:Pt}|null>(null);
  const touches=useRef(new Map<number,Pt>()),pinch=useRef<{d:number;z:number}|null>(null);
  const picked=l.pieces.filter(p=>ids.includes(p.id)),selected=picked.length===1?picked[0]:picked.length&&picked.every(p=>cutRowId(p)===cutRowId(picked[0]))?picked[0]:undefined;
- const selectRow=(id:number)=>setIds(l.pieces.filter(p=>cutRowId(p)===id).map(p=>p.id));
+ const selectRow=(id:number)=>{const parts=l.pieces.filter(p=>cutRowId(p)===id);setIds(parts.map(p=>p.id));if(parts.length&&!parts.some(p=>sheetOf(p)===currentPage))goPage(sheetOf(parts[0]));};
  const commit=(next:CutLayout)=>{setUndo(u=>[...u.slice(-79),l]);setRedo([]);setL(next);};
  const replace=(ps:CutPiece[])=>{
    const map=new Map(ps.map(p=>[p.id,p])),changed=new Map<number,CutPiece>();
-   for(const p of ps){const old=l.pieces.find(q=>q.id===p.id);if(old&&(p.w!==old.w||p.h!==old.h||JSON.stringify(p.operations)!==JSON.stringify(old.operations)))changed.set(cutRowId(p),canonicalCutPiece(p));}
+   for(const p of ps){const old=l.pieces.find(q=>q.id===p.id);if(old&&(p.w!==old.w||p.h!==old.h||JSON.stringify(p.operations)!==JSON.stringify(old.operations)||p.grain!==old.grain))changed.set(cutRowId(p),canonicalCutPiece(p));}
    const fixed=l.pieces.map(p=>map.get(p.id)||p).filter(p=>!changed.has(cutRowId(p)));
    const updated=[...fixed];
    for(const p of l.pieces.filter(p=>changed.has(cutRowId(p)))){
      const source=changed.get(cutRowId(p))!,q=map.get(p.id)||p;
-     const oriented=orientCutPiece(source,q.rowRotation??0);
-     updated.push(settle({...q,w:oriented.w,h:oriented.h,operations:oriented.operations},updated,l.kerf));
+     const oriented=alignGrain(orientCutPiece(source,q.rowRotation??0),l.sheetGrain??'horizontal');
+     updated.push(settle({...q,w:oriented.w,h:oriented.h,operations:oriented.operations,grain:oriented.grain,rowRotation:oriented.rowRotation},updated,l.kerf));
    }
    const order=new Map(l.pieces.map((p,i)=>[p.id,i]));updated.sort((a,b)=>(order.get(a.id)??0)-(order.get(b.id)??0));
    commit({...l,pieces:updated});
@@ -165,7 +192,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
      const p=placeNewPiece({id:id++,rowId,x:0,y:0,w,h},{...l,pieces});
      pieces.push(p);newIds.push(p.id);
    }
-   commit({...l,pieces});setIds(newIds);
+   commit({...l,pieces});setIds(newIds);if(newIds.length)setPage(sheetOf(pieces.find(p=>p.id===newIds[0])!));
  };
  const commitBlank=(field:RowField,value:string)=>{
    const next={...blankRef.current,[field]:value},w=Number(latin(next.w)),h=Number(latin(next.h)),q=Number(latin(next.quantity));
@@ -222,16 +249,17 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
    const close=(e:PointerEvent)=>{if(e.target instanceof Node&&!calcBox.current?.contains(e.target)){stopVoice();setCalcOpen(false);setVoiceMessage('');}};
    document.addEventListener('pointerdown',close,true);return()=>document.removeEventListener('pointerdown',close,true);
  },[calcOpen]);
+ const copyRow=(rowId:number)=>{const group=l.pieces.filter(p=>cutRowId(p)===rowId);if(!group.length)return;const parts=[...l.pieces];let id=nextId(),newRow=id;const added:number[]=[];for(const p of group){const copy=placeNewPiece({...canonicalCutPiece(p),id:id++,rowId:newRow,x:0,y:0},{...l,pieces:parts});parts.push(copy);added.push(copy.id);}commit({...l,pieces:parts});setIds(added);setPage(sheetOf(parts.find(p=>p.id===added[0])!));};
  const duplicate=(dir:Dir)=>{if(!selected)return;const p={...selected,id:nextId(),rowId:cutRowId(selected),x:selected.x+(dir==='left'?-selected.w-l.kerf:dir==='right'?selected.w+l.kerf:0),y:selected.y+(dir==='up'?-selected.h-l.kerf:dir==='down'?selected.h+l.kerf:0)};const q=settle(p,l.pieces,l.kerf,dir);commit({...l,pieces:[...l.pieces,q]});setIds([q.id]);};
  const rotate=()=>{
-   if(!selected)return;
+   if(!selected||picked.some(p=>p.grain))return;
    const pickedIds=new Set(picked.map(p=>p.id)),parts=l.pieces.filter(p=>!pickedIds.has(p.id));
    for(const p of picked)parts.push(settle(rotateCutPiece(p),parts,l.kerf));
    const map=new Map(parts.map(p=>[p.id,p]));commit({...l,pieces:l.pieces.map(p=>map.get(p.id)!)});
  };
  const remove=()=>{if(picked.length){commit({...l,pieces:l.pieces.filter(p=>!ids.includes(p.id))});setIds([]);}};
  useEffect(()=>{const fn=(e:KeyboardEvent)=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;if(e.key==='Tab'&&selected){e.preventDefault();e.stopImmediatePropagation();rotate();}else if(e.key==='Delete'&&picked.length){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)confirmDelete('keyboard:'+ids.slice().sort().join(','),remove);}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.stopImmediatePropagation();e.shiftKey?redoOne():undoOne();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();setIds(l.pieces.map(p=>p.id));}};window.addEventListener('keydown',fn,true);return()=>window.removeEventListener('keydown',fn,true);});
- const fit=(parts=l.pieces,includeSheet=true)=>{const minX=Math.min(includeSheet?0:Infinity,...parts.map(p=>p.x)),minY=Math.min(includeSheet?0:Infinity,...parts.map(p=>p.y)),maxX=Math.max(includeSheet?l.width:-Infinity,...parts.map(p=>p.x+p.w)),maxY=Math.max(includeSheet?l.height:-Infinity,...parts.map(p=>p.y+p.h));if(!Number.isFinite(minX))return;const margin=includeSheet?500:Math.max(80,Math.max(maxX-minX,maxY-minY)*.2);setZoom(Math.max(.05,Math.min(12,(l.width+600)/(maxX-minX+margin),(l.height+600)/(maxY-minY+margin))));setPan({x:(minX+maxX-l.width)/2,y:(minY+maxY-l.height)/2});};
+ const fit=(parts=l.pieces.filter(p=>sheetOf(p)===currentPage),includeSheet=true)=>{const minX=Math.min(includeSheet?0:Infinity,...parts.map(p=>p.x)),minY=Math.min(includeSheet?0:Infinity,...parts.map(p=>p.y)),maxX=Math.max(includeSheet?l.width:-Infinity,...parts.map(p=>p.x+p.w)),maxY=Math.max(includeSheet?l.height:-Infinity,...parts.map(p=>p.y+p.h));if(!Number.isFinite(minX))return;const margin=includeSheet?500:Math.max(80,Math.max(maxX-minX,maxY-minY)*.2);setZoom(Math.max(.05,Math.min(12,(l.width+600)/(maxX-minX+margin),(l.height+600)/(maxY-minY+margin))));setPan({x:(minX+maxX-l.width)/2,y:(minY+maxY-l.height)/2});};
  const vw=(l.width+600)/zoom,vh=(l.height+600)/zoom,vb={x:(l.width-vw)/2+pan.x,y:(l.height-vh)/2+pan.y,w:vw,h:vh};
  const scale=()=>Math.max(vw/viewport.w,vh/viewport.h);
  const point=(x:number,y:number)=>{const m=svg.current?.getScreenCTM();if(!m)return{x:0,y:0};const p=new DOMPoint(x,y).matrixTransform(m.inverse());return{x:p.x,y:p.y};};
@@ -240,7 +268,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
   if(!edge&&tool!=='move'&&mode==='add'){setIds(v=>v.includes(p.id)?v:[...v,p.id]);return;}
   if(!edge&&tool!=='move'&&mode==='subtract'){setIds(v=>v.filter(id=>id!==p.id));return;}
   const keep=!edge&&ids.includes(p.id)&&picked.length>1&&(!selected||mode!=='single');
-  const ps=keep?picked:[p];if(!keep)setIds([p.id]);drag.current={id:e.pointerId,pieces:ps,start:point(e.clientX,e.clientY),current:ps,edge};
+  const ps=keep?picked.filter(q=>sheetOf(q)===currentPage):[p];if(!keep)setIds([p.id]);drag.current={id:e.pointerId,pieces:ps,start:point(e.clientX,e.clientY),current:ps,edge};
  }else{if(e.button===0&&mode==='single')setIds([]);panning.current={id:e.pointerId,x:e.clientX,y:e.clientY,pan};}};
  const move=(e:React.PointerEvent)=>{if(touches.current.has(e.pointerId))touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch.current&&touches.current.size===2){const [a,b]=[...touches.current.values()];setZoom(Math.max(.05,Math.min(12,pinch.current.z*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.current.d))));return;}
  const d=drag.current;if(d&&d.id===e.pointerId){const pt=point(e.clientX,e.clientY),dx=round(pt.x-d.start.x),dy=round(pt.y-d.start.y);let ps=d.edge?[resize(d.pieces[0],d.edge,dx,dy)]:d.pieces.map(p=>({...p,x:p.x+dx,y:p.y+dy}));if(snapping&&!d.edge)ps=ps.length===1?[snap(ps[0],l,scale()*9)]:snapGroup(ps,l,scale()*9);d.current=ps;setGhost(ps);}
@@ -249,9 +277,14 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  const changeSheet=(field:'width'|'height'|'kerf',v:number)=>{if(v===l[field])return;let next={...l,[field]:v};if(field==='kerf'){const pieces:CutPiece[]=[];for(const p of l.pieces)pieces.push(settle(p,pieces,v));next={...next,pieces};}commit(next);};
  const ghostRows=new Map((ghost||[]).filter(p=>{const old=l.pieces.find(q=>q.id===p.id);return old&&(old.w!==p.w||old.h!==p.h);}).map(p=>[cutRowId(p),canonicalCutPiece(p)]));
  const display=l.pieces.map(p=>{const g=ghost?.find(q=>q.id===p.id)||p,row=ghostRows.get(cutRowId(p));if(!row)return g;const oriented=orientCutPiece(row,g.rowRotation??0);return {...g,w:oriented.w,h:oriented.h};}),bad=display.some(p=>outside(p,l)||!legal(p,display,l.kerf)||!grooveFits(p,offset,blade)),focused=selected?display.find(p=>p.id===selected.id):undefined;
- const rows=cutRows(display);
+ const visible=display.filter(p=>sheetOf(p)===currentPage);
+ const rows=smart?smartCutRows(display):cutRows(display);
+ const shownFocused=focused&&sheetOf(focused)===currentPage?focused:visible.find(p=>ids.includes(p.id));
+ const runArrange=()=>{try{const next=arrangeCutLayout(l,arrangeMode);commit(next);setIds([]);setPage(0);setZoom(1);setPan({x:0,y:0});setArrangeMessage('چیدمان در '+sheetCount(next)+' ورق انجام شد');}catch(e){setArrangeMessage(e instanceof Error?e.message:'چیدمان ناموفق بود');}};
+ const cycleGrain=()=>{if(!selected)return;const p=canonicalCutPiece(selected);const grain=p.grain===undefined?'horizontal':p.grain==='horizontal'?'vertical':undefined;replace([orientCutPiece({...p,grain},selected.rowRotation??0)]);};
+ const utilization=l.pieces.reduce((a,p)=>a+(outside(p,l)?0:p.w*p.h),0)/(count*l.width*l.height);
  const fs=scale()*16,radius=scale()*12;
- const gaps=sheetClearances({...l,pieces:display});
+ const gaps=sheetClearances({...l,pieces:visible});
  const dimension=(x1:number,y1:number,x2:number,y2:number,value:number,vertical=false)=>{const color=value<0?'#dc2626':'#0f766e',cx=(x1+x2)/2,cy=(y1+y2)/2;return <g pointerEvents="none" stroke={color} fill={color} strokeWidth={scale()*1.3}><path d={'M'+x1+' '+y1+'L'+x2+' '+y2} strokeDasharray={scale()*5+' '+scale()*3}/><path d={vertical?'M'+(x1-fs*.35)+' '+y1+'h'+fs*.7+' M'+(x2-fs*.35)+' '+y2+'h'+fs*.7:'M'+x1+' '+(y1-fs*.35)+'v'+fs*.7+' M'+x2+' '+(y2-fs*.35)+'v'+fs*.7}/><text x={cx+(vertical?fs*.6:0)} y={cy-(vertical?0:fs*.5)} textAnchor={vertical?'start':'middle'} dominantBaseline={vertical?'middle':'auto'} fontSize={fs} fontWeight="600" stroke="#fff" strokeWidth={scale()*3.5} paintOrder="stroke">{round(value)} mm</text></g>;};
  const exportPdf=()=>{const u=URL.createObjectURL(cutPdf(l));const a=document.createElement('a');a.href=u;a.download='kitchyar-cut-master.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);};
  const field=(p:CutPiece,name:RowField,quantity:number)=>{
@@ -268,12 +301,13 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
   {calcResult?<><div dir="ltr" className="text-sm text-slate-600">{calcResult.expression}</div><div dir="ltr" className="text-xl font-black">{calcResult.result}</div></>:<div className="text-sm text-slate-500">{voiceMessage||'محاسبه را بگویید'}</div>}
  </div>}
  </div></header>
+ <style>{'@keyframes cut-sheet-next{from{opacity:.25;transform:translateX(30px)}to{opacity:1;transform:translateX(0)}}@keyframes cut-sheet-prev{from{opacity:.25;transform:translateX(-30px)}to{opacity:1;transform:translateX(0)}}'}</style>
  <div ref={workspace} className="flex min-h-0 flex-1 flex-col overflow-hidden">
  <div className="flex min-h-0 shrink-0 flex-col overflow-hidden" style={{height:topPct+'%'}}>
  <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-white border-b border-slate-200 px-3 py-1.5">
-   <strong className="text-sm">ورق کامل</strong>
+   <div className="flex items-center gap-1"><select aria-label="نوع ورق" value={material.id} onChange={e=>onMaterial(e.target.value)} className="h-8 max-w-44 rounded border bg-white px-2 text-base font-bold">{materials.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select><button className={rail()} title="جنس جدید" onClick={onAddMaterial}><Plus size={18}/></button><button className={rail()} title="تغییر نام جنس" onClick={onRenameMaterial}><Pencil size={16}/></button></div>
    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-     <span>ابعاد ورق (mm)</span>
+     <select aria-label="جهت راه ورق" value={l.sheetGrain??'horizontal'} onChange={e=>{const sheetGrain=e.target.value as 'horizontal'|'vertical';const pieces:CutPiece[]=[];for(const p of l.pieces)pieces.push(settle(alignGrain(p,sheetGrain),pieces,l.kerf));commit({...l,sheetGrain,pieces});}} className="h-8 rounded border bg-white px-1"><option value="horizontal">راه ورق ↔</option><option value="vertical">راه ورق ↕</option></select><span>ابعاد ورق (mm)</span>
      {(['width','height'] as const).map(f=><input aria-label={f==='width'?'طول ورق':'عرض ورق'} key={f+':'+l[f]} className="w-[82px] h-8 rounded-md border border-slate-300 text-center tabular-nums" inputMode="numeric" dir="ltr" defaultValue={l[f]} onBlur={e=>changeSheet(f,num(e.target.value))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>)}
      <label className="flex items-center gap-1">فاصله تیغ <input aria-label="فاصله تیغ" key={l.kerf} className="w-16 h-8 rounded-md border border-slate-300 text-center tabular-nums" inputMode="numeric" dir="ltr" defaultValue={l.kerf} onBlur={e=>changeSheet('kerf',num(e.target.value,0))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/> mm</label>
    </div>
@@ -289,7 +323,7 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  <button className={rail(tool==='move')} title="جابه‌جایی و تغییر اندازه" onClick={()=>setTool('move')}><Move size={19}/></button>
  <button data-delete-key="rail" className={rail()+' '+(armedDelete==='rail'?'!bg-red-600 !text-white':'text-red-600')} disabled={!picked.length} onClick={()=>confirmDelete('rail',remove)} title={armedDelete==='rail'?'دوباره برای حذف':'حذف'}><Trash2 size={armedDelete==='rail'?26:18}/></button>
  <button className={rail(tool==='copy')} title="کپی جهت‌دار" aria-pressed={tool==='copy'} onClick={()=>setTool(v=>v==='copy'?'select':'copy')}><Copy size={19}/></button>
- <button className={rail()} disabled={!selected} onClick={rotate} title="چرخش ۹۰ درجه (Tab)"><RotateCw size={19}/></button>
+ <button className={rail()} disabled={!selected||picked.some(p=>!!p.grain)} onClick={rotate} title="چرخش ۹۰ درجه (Tab)"><RotateCw size={19}/></button>
 </div>
 </aside><div className="relative flex-1 min-w-0 bg-slate-100" dir="ltr">
  <svg ref={svg} className="w-full h-full touch-none select-none" viewBox={vb.x+' '+vb.y+' '+vb.w+' '+vb.h} onPointerDown={e=>start(e)} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onWheel={e=>setZoom(z=>Math.max(.05,Math.min(12,z*Math.exp(-e.deltaY*.0015))))}>
@@ -297,14 +331,21 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#cutgrid)"/>
  <rect width={l.width} height={l.height} fill="#fff" stroke={bad?'#dc2626':'#64748b'} strokeWidth={scale()*1.7} strokeDasharray={scale()*8+' '+scale()*5}/>
  <g fontSize={fs} fill="#475569" pointerEvents="none"><text x={l.width/2} y={-fs} textAnchor="middle">{l.width} mm</text><text x={-fs} y={l.height/2} textAnchor="end">{l.height} mm</text></g>
- {display.map(p=>{const invalid=outside(p,l)||!legal(p,display,l.kerf)||!grooveFits(p,offset,blade),active=ids.includes(p.id);return <g key={p.id} onPointerDown={e=>start(e,p)} style={{cursor:'move'}}><rect x={p.x} y={p.y} width={p.w} height={p.h} fill={invalid?'#fecaca':active?'#c7d2fe':'#e5ebf2'} stroke={invalid?'#dc2626':active?'#4338ca':'#8595aa'} strokeWidth={scale()*(active?3:1)}/><Marks piece={p} x={p.x} y={p.y} w={p.w} h={p.h} offset={offset} blade={blade} stroke={scale()*2.5}/><text x={p.x+p.w/2} y={p.y+p.h/2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(fs,p.w/8,p.h*.68)} pointerEvents="none" fill="#243247">{p.w} × {p.h}</text>{p.w>fs*5&&p.h>fs*2&&<text x={p.x+p.w/2} y={p.y+p.h/2-fs*1.2} textAnchor="middle" fontSize={fs*.85} fontWeight="700" pointerEvents="none" fill="#475569">#{cutRowId(p)}</text>}</g>;})}
+ <g key={currentPage} style={{animation:pageMotion?`cut-sheet-${pageMotion>0?'next':'prev'} .2s ease-out`:undefined}}>{visible.map(p=>{const invalid=outside(p,l)||!legal(p,display,l.kerf)||!grooveFits(p,offset,blade),active=ids.includes(p.id);return <g key={p.id} onPointerDown={e=>start(e,p)} style={{cursor:'move'}}><rect x={p.x} y={p.y} width={p.w} height={p.h} fill={invalid?'#fecaca':active?'#c7d2fe':'#e5ebf2'} stroke={invalid?'#dc2626':active?'#4338ca':'#8595aa'} strokeWidth={scale()*(active?3:1)}/><Marks piece={p} x={p.x} y={p.y} w={p.w} h={p.h} offset={offset} blade={blade} stroke={scale()*2.5}/><GrainArrow piece={p} x={p.x} y={p.y} w={p.w} h={p.h} stroke={scale()*1.7}/><text x={p.x+p.w/2} y={p.y+p.h/2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(fs,p.w/8,p.h*.68)} pointerEvents="none" fill="#243247">{p.w} × {p.h}</text>{p.w>fs*5&&p.h>fs*2&&<text x={p.x+p.w/2} y={p.y+p.h/2-fs*1.2} textAnchor="middle" fontSize={fs*.85} fontWeight="700" pointerEvents="none" fill="#475569">#{cutRowId(p)}</text>}</g>;})}</g>
  {gaps.right&&dimension(gaps.right.x+gaps.right.w,gaps.right.y+gaps.right.h/2,l.width,gaps.right.y+gaps.right.h/2,l.width-gaps.right.x-gaps.right.w)}
  {gaps.top&&dimension(gaps.top.x+gaps.top.w/2,gaps.top.y,gaps.top.x+gaps.top.w/2,0,gaps.top.y,true)}
  {gaps.left&&Math.abs(gaps.left.x)>.01&&dimension(gaps.left.x,gaps.left.y+gaps.left.h/2,0,gaps.left.y+gaps.left.h/2,gaps.left.x)}
  {gaps.bottom&&Math.abs(l.height-gaps.bottom.y-gaps.bottom.h)>.01&&dimension(gaps.bottom.x+gaps.bottom.w/2,gaps.bottom.y+gaps.bottom.h,gaps.bottom.x+gaps.bottom.w/2,l.height,l.height-gaps.bottom.y-gaps.bottom.h,true)}
- {focused&&picked.length===1&&tool!=='copy'&&mode==='single'&&!ghost&&([['left',focused.x,focused.y+focused.h/2],['right',focused.x+focused.w,focused.y+focused.h/2],['top',focused.x+focused.w/2,focused.y],['bottom',focused.x+focused.w/2,focused.y+focused.h],['corner',focused.x+focused.w,focused.y+focused.h]] as [Edge,number,number][]).map(([edge,x,y])=><g key={edge} onPointerDown={e=>start(e,focused,edge)} style={{cursor:edge==='left'||edge==='right'?'ew-resize':edge==='corner'?'nwse-resize':'ns-resize'}}><rect x={x-scale()*12} y={y-scale()*12} width={scale()*24} height={scale()*24} fill="transparent"/><rect x={x-scale()*4} y={y-scale()*4} width={scale()*8} height={scale()*8} fill="white" stroke="#4f46e5" strokeWidth={scale()*1.5}/></g>)}
- {tool==='copy'&&focused&&picked.length===1&&!ghost&&([['left',focused.x,focused.y+focused.h/2],['right',focused.x+focused.w,focused.y+focused.h/2],['up',focused.x+focused.w/2,focused.y],['down',focused.x+focused.w/2,focused.y+focused.h]] as [Dir,number,number][]).map(([dir,x,y])=><g key={dir} role="button" aria-label={'Copy '+dir} style={{cursor:'pointer'}} onPointerDown={e=>{e.stopPropagation();duplicate(dir);}}><circle cx={x} cy={y} r={radius} fill="#4f46e5" stroke="white" strokeWidth={scale()*1.5}/><path d={'M'+(x-radius*.45)+' '+(y-radius*.35)+'h'+radius*.65+'v'+radius*.65+'h-'+radius*.65+'z M'+(x-radius*.15)+' '+(y-radius*.65)+'h'+radius*.65+'v'+radius*.65} stroke="white" strokeWidth={scale()*1.7} fill="none" pointerEvents="none"/></g>)}
+ {shownFocused&&picked.length===1&&tool!=='copy'&&mode==='single'&&!ghost&&([['left',shownFocused.x,shownFocused.y+shownFocused.h/2],['right',shownFocused.x+shownFocused.w,shownFocused.y+shownFocused.h/2],['top',shownFocused.x+shownFocused.w/2,shownFocused.y],['bottom',shownFocused.x+shownFocused.w/2,shownFocused.y+shownFocused.h],['corner',shownFocused.x+shownFocused.w,shownFocused.y+shownFocused.h]] as [Edge,number,number][]).map(([edge,x,y])=><g key={edge} onPointerDown={e=>start(e,shownFocused,edge)} style={{cursor:edge==='left'||edge==='right'?'ew-resize':edge==='corner'?'nwse-resize':'ns-resize'}}><rect x={x-scale()*12} y={y-scale()*12} width={scale()*24} height={scale()*24} fill="transparent"/><rect x={x-scale()*4} y={y-scale()*4} width={scale()*8} height={scale()*8} fill="white" stroke="#4f46e5" strokeWidth={scale()*1.5}/></g>)}
+ {tool==='copy'&&shownFocused&&picked.length===1&&!ghost&&([['left',shownFocused.x,shownFocused.y+shownFocused.h/2],['right',shownFocused.x+shownFocused.w,shownFocused.y+shownFocused.h/2],['up',shownFocused.x+shownFocused.w/2,shownFocused.y],['down',shownFocused.x+shownFocused.w/2,shownFocused.y+shownFocused.h]] as [Dir,number,number][]).map(([dir,x,y])=><g key={dir} role="button" aria-label={'Copy '+dir} style={{cursor:'pointer'}} onPointerDown={e=>{e.stopPropagation();duplicate(dir);}}><circle cx={x} cy={y} r={radius} fill="#4f46e5" stroke="white" strokeWidth={scale()*1.5}/><path d={'M'+(x-radius*.45)+' '+(y-radius*.35)+'h'+radius*.65+'v'+radius*.65+'h-'+radius*.65+'z M'+(x-radius*.15)+' '+(y-radius*.65)+'h'+radius*.65+'v'+radius*.65} stroke="white" strokeWidth={scale()*1.7} fill="none" pointerEvents="none"/></g>)}
  </svg><div dir="rtl" className={'absolute top-2 left-2 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-sm '+(bad?'text-red-700':'text-slate-600')}>{bad?'قطعه خارج از ورق، دارای تداخل یا شیار نامعتبر است':l.pieces.length+' قطعه'} · {Math.round(l.pieces.reduce((s,p)=>s+(outside(p,l)?0:p.w*p.h),0)/l.width/l.height*100)}٪ {picked.length>1?' · '+picked.length+' انتخاب شده':''}</div>
+ <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-lg border bg-white/95 px-2 py-1 shadow-sm" dir="ltr">
+  <button className={rail()} disabled={currentPage===0} aria-label="ورق قبلی" onClick={()=>goPage(currentPage-1)}><ChevronLeft size={18}/></button>
+  <span className="text-sm font-bold whitespace-nowrap" dir="rtl">ورق {currentPage+1} از {count}</span>
+  <div className="flex max-w-[140px] overflow-x-auto gap-1">{Array.from({length:count},(_,n)=><button key={n} className={'w-3 h-3 rounded-full shrink-0 '+(n===currentPage?'bg-indigo-600':'bg-slate-300')} aria-label={'ورق '+(n+1)} aria-current={n===currentPage?'page':undefined} onClick={()=>goPage(n)}/>)}</div>
+  <button className={rail()} disabled={currentPage===count-1} aria-label="ورق بعدی" onClick={()=>goPage(currentPage+1)}><ChevronRight size={18}/></button>
+  <button className={rail()} title="افزودن ورق خالی" onClick={()=>{commit({...l,sheetCount:count+1});setPage(count);}}><Plus size={16}/></button>
+ </div>
  </div></div></div>
  <div role="separator" aria-label="تغییر اندازه بخش ورق و جدول" aria-orientation="horizontal" aria-valuemin={32} aria-valuemax={76} aria-valuenow={Math.round(topPct)} tabIndex={0}
    className="h-4 shrink-0 cursor-row-resize touch-none bg-slate-200 hover:bg-indigo-200 border-y border-slate-300 flex items-center justify-center"
@@ -315,35 +356,39 @@ export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string
  <div className="flex flex-1 min-h-0 min-w-0 gap-3 bg-white p-2 overflow-hidden" dir="ltr">
    <div className="flex min-w-0 flex-[3] flex-col gap-1" dir="rtl">
      <div className="flex items-center gap-2 shrink-0">
-       <strong className="text-base flex-1">جدول قطعات (mm)</strong><span className="text-sm text-slate-500">{l.pieces.length} قطعه</span>
+       <strong className="text-base flex-1">جدول قطعات (mm)</strong><label className="flex items-center gap-1 text-sm whitespace-nowrap"><input type="checkbox" checked={smart} onChange={e=>setSmart(e.target.checked)}/> ردیف هوشمند</label><span className="text-sm text-slate-500">{l.pieces.length} قطعه</span>
        <button type="button" title={voiceMode?'خاموش کردن ورود صوتی':'فعال کردن ورود صوتی عددی'} aria-label="میکروفون" aria-pressed={voiceMode} className={rail(voiceMode)+' !text-base'} onClick={()=>{stopVoice();setVoiceMode(v=>!v);setVoiceMessage('');}}>{voiceMode?<Mic size={18} className={listening?'animate-pulse text-red-200':''}/>:<MicOff size={18}/>}</button>
      </div>
+     <div className="flex flex-wrap items-center gap-1 text-sm"><span>{count} ورق · بهره‌وری {Math.round(utilization*100)}٪</span><select aria-label="حالت چیدمان خودکار" value={arrangeMode} onChange={e=>setArrangeMode(e.target.value as ArrangeMode)} className="rounded border h-8"><option value="balanced">متعادل</option><option value="economy">اقتصادی</option><option value="speed">سریع</option></select><label>حاشیه <input aria-label="حاشیه ورق" className="w-12 rounded border text-center h-8" inputMode="numeric" key={l.trim??0} defaultValue={l.trim??0} onBlur={e=>commit({...l,trim:num(e.target.value,0)})}/> mm</label><button className={btn} onClick={runArrange}><LayoutGrid size={16}/> چیدمان خودکار</button></div>
+     {arrangeMessage&&<div role="status" className="text-xs text-slate-700">{arrangeMessage}</div>}
      {voiceMessage&&!calcOpen&&<div role="status" className="text-sm text-red-700 shrink-0 truncate" title={voiceMessage}>{voiceMessage}</div>}
      <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
        <div className="sticky top-0 z-10 bg-white">
          <div className="grid grid-cols-3 gap-1 p-1 border-b border-slate-200">{CUT_OPERATIONS.map(op=><div key={op} className="text-center rounded border text-sm" style={{color:opColors[op],borderColor:opColors[op]}}><div>{opLabels[op]} (متر)</div><div className="font-black text-base tabular-nums" dir="ltr">{(operationTotals(display)[op]/1000).toFixed(3)}</div></div>)}</div>
-         <div className="grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2.7rem] items-center gap-1 p-1 text-sm text-center font-bold bg-slate-100"><span>#</span><span>تعداد</span><span>طول</span><span>عرض</span><span>حذف</span></div>
+         <div className="grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2rem_2.5rem] items-center gap-1 p-1 text-sm text-center font-bold bg-slate-100"><span>#</span><span>تعداد</span><span>طول</span><span>عرض</span><span>کپی</span><span>حذف</span></div>
        </div>
-       {rows.map(row=><div ref={el=>{if(el)rowRefs.current.set(row.id,el);else rowRefs.current.delete(row.id);}} key={row.id} role="row" aria-selected={row.parts.some(p=>ids.includes(p.id))} onClick={()=>selectRow(row.id)} className={'relative mx-1 my-1 grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2.7rem] items-center gap-1 px-2 py-2 rounded-sm cursor-pointer '+(row.parts.some(p=>ids.includes(p.id))?'bg-indigo-100':'bg-white hover:bg-slate-50')}>
-         <span className="text-center text-sm font-bold">{row.id}</span>
+       {rows.map(row=><div ref={el=>{if(el)rowRefs.current.set(row.id,el);else rowRefs.current.delete(row.id);}} key={row.id} role="row" aria-selected={row.parts.some(p=>ids.includes(p.id))} onClick={()=>selectRow(row.id)} className={'relative mx-1 my-1 grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2rem_2.5rem] items-center gap-1 px-2 py-2 rounded-sm cursor-pointer '+(row.parts.some(p=>ids.includes(p.id))?'bg-indigo-100':'bg-white hover:bg-slate-50')}>
+         <span className="flex items-center justify-center gap-0.5 text-sm font-bold">{row.id}{row.piece.grain&&<Lock size={13} className="text-amber-700" aria-label="چرخش قفل است"/>}</span>
          {field(row.piece,'quantity',row.quantity)}{field(row.piece,'w',row.quantity)}{field(row.piece,'h',row.quantity)}
+         <button className={rail()} title="کپی ردیف مستقل" aria-label={'کپی ردیف '+row.id} onClick={e=>{e.stopPropagation();copyRow(row.id);}}><Copy size={16}/></button>
          {deleteButton('row:'+row.id,'حذف ردیف '+row.id,()=>{commit({...l,pieces:l.pieces.filter(p=>cutRowId(p)!==row.id)});setIds(v=>v.filter(id=>!row.parts.some(p=>p.id===id)));})}
          <RowMarks piece={row.piece}/>
        </div>)}
-       <div className="mx-1 my-1 grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2.7rem] items-center gap-1 p-2 border border-dashed border-indigo-300 bg-indigo-50 rounded">
+       <div className="mx-1 my-1 grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2rem_2.5rem] items-center gap-1 p-2 border border-dashed border-indigo-300 bg-indigo-50 rounded">
          <Plus size={19} className="mx-auto text-indigo-600"/>
          {(['quantity','w','h'] as const).map(field=><input key={field} aria-label={field==='quantity'?'تعداد قطعه جدید':field==='w'?'طول قطعه جدید':'عرض قطعه جدید'} placeholder="—" className={'w-full min-w-0 h-9 rounded-md border bg-white px-1 text-center text-base '+(voiceCell==='blank:'+field?'border-red-500 ring-2 ring-red-300':'border-indigo-300')} inputMode="numeric" dir="ltr" value={blank[field]} onChange={e=>{const next={...blankRef.current,[field]:e.target.value};blankRef.current=next;setBlank(next);}} onFocus={()=>setIds([])} onClick={()=>{if(voiceMode)startVoice({id:'blank',field});}} onBlur={e=>commitBlank(field,e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>)}
-         <span/>
+         <span/><span/>
        </div>
      </div>
    </div>
    <div className="flex flex-[2] min-w-[120px] min-h-0 flex-col gap-1" dir="rtl">
      <div className="flex flex-wrap justify-end gap-1 shrink-0" role="group" aria-label="ابزار لبه‌های قطعه">
        <button type="button" className={rail(operation==='resize')+' !w-auto px-2 '+(operation==='resize'?'!bg-slate-800 !text-white':'')} aria-pressed={operation==='resize'} onClick={()=>setOperation('resize')}><Move size={18}/> اندازه</button>
-       {CUT_OPERATIONS.map(op=><button key={op} type="button" disabled={!selected} className={rail(operation===op)+' !w-auto px-2'} style={{background:operation===op?opColors[op]:undefined,color:operation===op?'white':opColors[op],borderColor:opColors[op]}} aria-pressed={operation===op} onClick={()=>setOperation(v=>v===op?'resize':op)}><Pencil size={18}/> {opLabels[op]}</button>)}
+       {<button type="button" disabled={!selected} className={rail(operation==='grain')+' !w-auto px-2'} title="قلم راه چوب" onClick={()=>setOperation(v=>v==='grain'?'resize':'grain')}><ArrowLeftRight size={18}/> راه چوب</button>}{CUT_OPERATIONS.map(op=><button key={op} type="button" disabled={!selected} className={rail(operation===op)+' !w-auto px-2'} style={{background:operation===op?opColors[op]:undefined,color:operation===op?'white':opColors[op],borderColor:opColors[op]}} aria-pressed={operation===op} onClick={()=>setOperation(v=>v===op?'resize':op)}><Pencil size={18}/> {opLabels[op]}</button>)}
      </div>
-     {operation==='groove'&&<div className="flex flex-wrap items-center gap-1 shrink-0 text-sm text-violet-800"><label>فاصله <input key={'o'+offset} inputMode="decimal" defaultValue={offset} onBlur={e=>changeGroove('grooveOffset',e.target.value)} className="w-14 h-8 rounded border text-center" dir="ltr"/></label><label>عرض <input key={'b'+blade} inputMode="decimal" defaultValue={blade} onBlur={e=>changeGroove('grooveWidth',e.target.value)} className="w-14 h-8 rounded border text-center" dir="ltr"/></label><span>mm</span></div>}
-     <div className="flex-1 min-h-0"><PiecePreview piece={focused?canonicalCutPiece(focused):undefined} operation={operation} offset={offset} blade={blade} onOperation={edge=>{if(selected&&operation!=='resize')replace([orientCutPiece(toggleCutOperation(canonicalCutPiece(selected),operation,edge),selected.rowRotation??0)]);}} onResize={(w,h)=>{if(selected)editDimensions(cutRowId(selected),w,h);}}/></div>
+     {operation==='grain'&&<div className="text-sm text-amber-800">روی قطعه کلیک کنید: افقی، عمودی، بدون راه</div>}
+      {operation==='groove'&&<div className="flex flex-wrap items-center gap-1 shrink-0 text-sm text-violet-800"><label>فاصله <input key={'o'+offset} inputMode="decimal" defaultValue={offset} onBlur={e=>changeGroove('grooveOffset',e.target.value)} className="w-14 h-8 rounded border text-center" dir="ltr"/></label><label>عرض <input key={'b'+blade} inputMode="decimal" defaultValue={blade} onBlur={e=>changeGroove('grooveWidth',e.target.value)} className="w-14 h-8 rounded border text-center" dir="ltr"/></label><span>mm</span></div>}
+     <div className="flex-1 min-h-0"><PiecePreview piece={focused?canonicalCutPiece(focused):undefined} operation={operation} offset={offset} blade={blade} onGrain={cycleGrain} onOperation={edge=>{if(selected&&operation!=='resize'&&operation!=='grain')replace([orientCutPiece(toggleCutOperation(canonicalCutPiece(selected),operation,edge),selected.rowRotation??0)]);}} onResize={(w,h)=>{if(selected)editDimensions(cutRowId(selected),w,h);}}/></div>
    </div>
  </div>
  </div></section>;
