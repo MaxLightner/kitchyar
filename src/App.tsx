@@ -343,13 +343,14 @@ export default function App() {
   const [screen, setScreen] = useState<'welcome' | 'projects' | 'editor'>(() => {
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
-      if (sp.get('autostart') === '1') return 'editor';
+      if (sp.get('autostart') === '1' || sessionStorage.getItem('kitchyar-resume-cut') === '1') return 'editor';
     }
     return 'welcome';
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
-  const [workshop, setWorkshop] = useState<'units' | 'cut' | null>(null);
+  const [workshop, setWorkshop] = useState<'units' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
+  useEffect(()=>{sessionStorage.removeItem('kitchyar-resume-cut');},[]);
   const [rulers, setRulers] = useState<MeasureRuler[]>([]);
   const rulersRef = useRef<MeasureRuler[]>([]);
   const [activeRulerId, setActiveRulerId] = useState<string|null>(null);
