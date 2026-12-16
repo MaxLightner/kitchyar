@@ -3178,6 +3178,14 @@ function carveBoxAroundInterval(
  * Auto-carves overlapping lower/upper cabinets (`base`, `wall`, `wall-deep`, or optionally all tiers for fridge)
  * and removes trapped appliances when placing or dragging a full-height unit (`tall` / `fridge`).
  */
+/** Rebind the two bodies after a split so each surviving interval is its own pair. */
+function rebindSteppedPairs(boxes:CabinetBox[]) {
+  for(const lower of boxes.filter(b=>b.type==='wall'&&b.steppedGroupId)){
+    const upper=boxes.find(b=>b.type==='wall-deep'&&b.steppedGroupId===lower.steppedGroupId&&Math.abs(b.offsetX-lower.offsetX)<.1&&Math.abs(b.width-lower.width)<.1);
+    if(upper){lower.steppedGroupId=upper.steppedGroupId=lower.id;}
+  }
+}
+
 export function carveBoxesForPlacedBox(
   wall: Wall,
   placer: CabinetBox,
@@ -3201,7 +3209,7 @@ export function carveBoxesForPlacedBox(
       continue;
     }
     const overlapsHoriz = cutStart < b.offsetX + b.width - 1 && cutEnd > b.offsetX + 1;
-    const overlapsVert = pElev < b.elevY + b.height - 1 && pTop > b.elevY + 1;
+    const overlapsVert = pElev < b.elevY + b.height - 1 && pTop > b.elevY + 1 || !!(b.steppedGroupId && wall.boxes.some(peer=>peer.steppedGroupId===b.steppedGroupId&&pElev<peer.elevY+peer.height-1&&pTop>peer.elevY+1));
     if (!overlapsHoriz || (!options?.includeFullHeight && !overlapsVert)) {
       nextBoxes.push(b);
       continue;
@@ -3209,6 +3217,7 @@ export function carveBoxesForPlacedBox(
     carvedCount++;
     nextBoxes.push(...carveBoxAroundInterval(b, cutStart, cutEnd));
   }
+  rebindSteppedPairs(nextBoxes);
   wall.boxes = nextBoxes;
 
   if (carvedCount > 0 || placer.type === 'tall' || placer.type === 'fridge') {
@@ -3278,6 +3287,7 @@ export function placeFridgeOnWall(
     carved = true;
     nextBoxes.push(...carveBoxAroundInterval(b, cutStart, cutEnd));
   }
+  rebindSteppedPairs(nextBoxes);
   wall.boxes = nextBoxes;
 
   // Remove any appliances trapped in the carved fridge span
@@ -3947,7 +3957,10 @@ export function moveBoxHierarchically(
   if (delta !== 0) {
     for (const sink of sinksBelow) clearDishRackUnitAboveSink(wall, sink.offsetX, sink.offsetX + sink.width, sink.id);
     box.offsetX = target;
-    if (stacked) stacked.offsetX = +(stacked.offsetX + delta).toFixed(1);
+    if (stacked) {
+      stacked.offsetX = +(stacked.offsetX + delta).toFixed(1);
+      for(const app of wall.appliances)if(app.boxId===stacked.id)app.offsetX=+(app.offsetX+delta).toFixed(1);
+    }
     for (const sink of sinksBelow) ensureHorizontalDoorsAboveSink(wall, sink.offsetX, sink.width);
 
     // Moving a base box must move its gas/sink AND resynchronize the overhead hood/rack.
@@ -4016,6 +4029,7 @@ export function deleteBoxHierarchically(wall: Wall, boxId: string): void {
 
   const oldStart = target.offsetX;
   const oldEnd = target.offsetX + target.width;
+  const removedIds=new Set(wall.boxes.filter(b=>b.id===boxId||(target.steppedGroupId&&b.steppedGroupId===target.steppedGroupId)).map(b=>b.id));
 
   wall.boxes = wall.boxes.filter((b) => {
     if (b.id === boxId || (target.steppedGroupId && b.steppedGroupId===target.steppedGroupId)) return false;
@@ -4032,7 +4046,7 @@ export function deleteBoxHierarchically(wall: Wall, boxId: string): void {
   });
 
   wall.appliances = wall.appliances.filter((a) => {
-    if (a.boxId === boxId || (target.steppedGroupId && a.boxId && !wall.boxes.some(b=>b.id===a.boxId))) return false;
+    if (a.boxId && removedIds.has(a.boxId)) return false;
     if (!a.boxId && target.type === 'base' && a.offsetX >= oldStart - 2 && a.offsetX + a.width <= oldEnd + 2) {
       return false;
     }
