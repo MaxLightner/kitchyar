@@ -5948,7 +5948,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             )}
           </>
         )}
-        {tool==='measure' && wall && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&measurePoints.every(p=>p.wallId===wall.id)&&<line x1={originX+(measurePoints[0].localX||0)*s} y1={floorY-measurePoints[0].y*s} x2={originX+(measurePoints[1].localX||0)*s} y2={floorY-measurePoints[1].y*s} stroke="#0d9488" strokeWidth={2} strokeDasharray="5 3"/>}{measurePoints.filter(p=>p.wallId===wall.id).map((p,i)=><circle key={i} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={4} fill="#0d9488"/>)}</g>}
+        {tool==='measure' && wall && measurePoints && <g pointerEvents="none">{measurePoints.length===2&&measurePoints.every(p=>p.wallId===wall.id)&&<line x1={originX+(measurePoints[0].localX||0)*s} y1={floorY-measurePoints[0].y*s} x2={originX+(measurePoints[1].localX||0)*s} y2={floorY-measurePoints[1].y*s} stroke="#dc2626" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>}{measurePoints.filter(p=>p.wallId===wall.id).map((p,i)=><circle key={i} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={7} fill="#dc2626" stroke="white" strokeWidth={2}/>)}</g>}
       </svg>
       {((touchTarget && isFrontPlacement(tool)) || tool === 'handle') && (
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 flex gap-2 whitespace-nowrap rounded-xl border bg-white p-1.5 shadow">
