@@ -285,7 +285,7 @@ interface SideInspectorProps {
 const BOX_KINDS: Array<{ id: BoxKind; label: string }> = [
   { id: 'base', label: 'زمینی (۸۶×۶۰)' },
   { id: 'wall', label: 'هوایی (۷۵×۳۲)' },
-  { id: 'wall-deep', label: 'هوایی عمق‌دار (۴۵×۵۸)' },
+  { id: 'wall-deep', label: 'هوایی پله‌ای' },
   { id: 'tall', label: 'قدی (۲۲۰×۶۰)' },
   { id: 'closet', label: 'کمد دیواری (۲۳۵×۶۰)' },
 ];
