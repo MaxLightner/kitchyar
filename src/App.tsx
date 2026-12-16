@@ -1,5 +1,5 @@
 import { fillCabinetGap } from './cad/fillCabinetGap';
-import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,type MeasurePoint,type RulerAxis} from './cad/ruler';
+import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
 import { auditKitchen } from './cad/kitchenAudit';
 import { repairKitchenIssues } from './cad/kitchenRepair';
@@ -347,7 +347,15 @@ export default function App() {
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
   const [workshop, setWorkshop] = useState<'units' | 'cut' | null>(null);
-  const [measurePoints,setMeasurePoints]=useState<MeasurePoint[]>([]);
+  const [rulers, setRulers] = useState<MeasureRuler[]>([]);
+  const rulersRef = useRef<MeasureRuler[]>([]);
+  const [activeRulerId, setActiveRulerId] = useState<string|null>(null);
+  const [draftRuler, setDraftRuler] = useState<MeasureRuler|null>(null);
+  const rulerDrag = useRef<{id:string; axis:RulerAxis; fixed:MeasurePoint; node:0|1; original?:MeasureRuler; candidate:MeasurePoint|null} | null>(null);
+  const rulerSerial = useRef(0);
+  const publishRulers = useCallback((next:MeasureRuler[])=>{rulersRef.current=next;setRulers(next);},[]);
+  const cancelRulerDrag = useCallback(()=>{rulerDrag.current=null;setDraftRuler(null);},[]);
+  const clearRulers = useCallback(()=>{cancelRulerDrag();publishRulers([]);setActiveRulerId(null);},[cancelRulerDrag,publishRulers]);
   const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
 
   const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; name: string; customer: string; customerPhone: string; address: string} | null>(null);
@@ -364,15 +372,62 @@ export default function App() {
   } | null>(null);
 
   const { project, setProject, history, historyIdx, commitState, resetHistory, travelHistory, getProject } = useProjectHistory(initialProject);
-  const captureMeasure=useCallback((p:MeasurePoint)=>{
-    if(!p.edge){setRulerAxis(axis=>axis==='horizontal'?'vertical':'horizontal');setMeasurePoints([]);return;}
-    const wall=getProject().walls.find(w=>w.id===p.wallId);
-    setMeasurePoints(prev=>{
-      const first=prev[0];
-      if(!wall || !first || prev.length===2 || first.wallId!==p.wallId || first.plan!==p.plan)return [p];
-      return [first,alignRulerPoint(wall,first,p,rulerAxis)];
-    });
-  },[getProject,rulerAxis]);
+  const activeRuler = rulers.find(r=>r.id===activeRulerId);
+  const visibleRulers = draftRuler ? [...rulers.filter(r=>r.id!==draftRuler.id),draftRuler] : rulers;
+  const captureMeasure: RulerGesture = useCallback((raw,phase,hit)=>{
+    if(phase==='cancel'){cancelRulerDrag();return;}
+    if(phase==='start'){
+      cancelRulerDrag();
+      if(hit){
+        const original=rulersRef.current.find(r=>r.id===hit.id);
+        if(!original)return;
+        setActiveRulerId(original.id);setRulerAxis(original.axis);
+        if(hit.node===undefined)return;
+        const node=hit.node;
+        rulerDrag.current={id:original.id,axis:original.axis,fixed:original.points[node===0?1:0],node,original,candidate:original.points[node]};
+        return;
+      }
+      if(!raw)return;
+      const wall=getProject().walls.find(w=>w.id===raw.wallId);
+      const p=rulerPoint(wall,raw,rulerAxis);
+      if(!p.edge)return;
+      const id='ruler-'+(++rulerSerial.current);
+      rulerDrag.current={id,axis:rulerAxis,fixed:p,node:1,candidate:null};
+      setActiveRulerId(id);setDraftRuler({id,axis:rulerAxis,points:[p,p]});
+      return;
+    }
+    const drag=rulerDrag.current;if(!drag)return;
+    if(raw){
+      const wall=getProject().walls.find(w=>w.id===drag.fixed.wallId);
+      const p=rulerPoint(getProject().walls.find(w=>w.id===raw.wallId),raw,drag.axis);
+      if(wall && p.edge && p.wallId===drag.fixed.wallId && !!p.plan===!!drag.fixed.plan){
+        drag.candidate=alignRulerPoint(wall,drag.fixed,p,drag.axis);
+      }else{
+        // Show an orthogonal preview in the gap, but commit only a snapped edge.
+        drag.candidate=null;
+        if(wall && phase==='move'){
+          const angle=wall.angle*Math.PI/180;
+          const localX=(raw.x-wall.x1Cm)*Math.cos(angle)+(raw.z-wall.y1Cm)*Math.sin(angle);
+          const loose=alignRulerPoint(wall,drag.fixed,{...raw,localX},drag.axis);
+          setDraftRuler({id:drag.id,axis:drag.axis,points:drag.node===0?[loose,drag.fixed]:[drag.fixed,loose]});
+        }
+      }
+    }else if(phase==='end'){drag.candidate=null;}
+    const candidate=drag.candidate;
+    if(candidate){
+      const points:[MeasurePoint,MeasurePoint]=drag.node===0?[candidate,drag.fixed]:[drag.fixed,candidate];
+      const next={id:drag.id,axis:drag.axis,points};
+      if(phase==='move')setDraftRuler(next);
+      if(phase==='end' && measureDistance(...points)>.05){
+        publishRulers([...rulersRef.current.filter(r=>r.id!==drag.id),next]);
+        setActiveRulerId(next.id);
+      }
+    }
+    if(phase==='end'){
+      if(!drag.original && (!candidate || measureDistance(drag.fixed,candidate)<=.05))setActiveRulerId(null);
+      cancelRulerDrag();
+    }
+  },[getProject,rulerAxis,cancelRulerDrag,publishRulers]);
   const auditIssues = useMemo(() => auditKitchen(project), [project]);
   const [storageFailure, setStorageFailure] = useState(getStorageFailure);
   useEffect(() => {
@@ -681,11 +736,11 @@ export default function App() {
   const handleSelectTool = useCallback(
     (nextTool: ToolId) => {
       if (nextTool !== 'front-cut') cancelFrontCut();
-      if (nextTool !== 'measure') setMeasurePoints([]);
+      if (nextTool !== 'measure') cancelRulerDrag();
       if (nextTool === 'move') setSelectionMode('single');
       setTool(nextTool);
     },
-    [cancelFrontCut]
+    [cancelFrontCut, cancelRulerDrag]
   );
 
   const fillGap = (wallId: string,x: number,y: number) => {
@@ -3033,7 +3088,7 @@ export default function App() {
       if (preserveView && floorScanActive) normalized.arCalibration = getProject().arCalibration ?? normalized.arCalibration;
       dragBaseRef.current = null;
       setRevisionMenuOpen(false);
-      setMeasurePoints([]);
+      clearRulers();
       setMeasurement(null);
       setActiveProjectId(rec.id);
       persistActiveProjectId(rec.id);
@@ -3048,7 +3103,7 @@ export default function App() {
       setTool('select');
       window.setTimeout(() => fitWallToView(normalized.walls[0] || null), 80);
     },
-    [fitWallToView, beginTrackedFloorScan, floorScanActive, getProject]
+    [fitWallToView, beginTrackedFloorScan, floorScanActive, getProject, clearRulers]
   );
 
   const handleCreateAndOpenProject = useCallback(
@@ -3663,7 +3718,7 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
-              onMeasurePoint={captureMeasure} rulerAxis={rulerAxis} measurePoints={tool==='measure'?measurePoints:[]}
+              onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
@@ -3922,7 +3977,7 @@ export default function App() {
             <>
               <div style={{ height: `${topHeightPct}%` }} className="min-h-[110px] shrink-0">
                 <PlanCanvas
-                  onMeasurePoint={captureMeasure} rulerAxis={rulerAxis} measurePoints={tool==='measure'?measurePoints:[]}
+                  onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
                   arCalibration={project.arCalibration}
                   onSetARReference={reference=>commitState(prev=>({...prev,arCalibration:reference}),true)}
                   onDiningSeatsChange={setDiningSeats}
@@ -4133,7 +4188,7 @@ export default function App() {
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
                 onFrontCut={cutFront}
-              onMeasurePoint={captureMeasure} rulerAxis={rulerAxis} measurePoints={tool==='measure'?measurePoints:[]}
+              onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
                 onConfirmOpeningMove={openingId => activeWall && handleMoveOpening(activeWall.id, openingId, -1, true)}
                 onResizeCabinet={(boxId, side, dx, dy, commit) => activeWall && resizeCabinetFromHandle(activeWall.id, boxId, side, dx, dy, commit)}
@@ -4444,7 +4499,25 @@ export default function App() {
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
-      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg"><span className="text-sm font-bold">{measurePoints.length===0?(rulerAxis==='horizontal'?'افقی · لبهٔ اول':'عمودی · لبهٔ اول'):measurePoints.length===1?'نقطه دوم':`${measureDistance(measurePoints[0],measurePoints[1]).toFixed(1)} cm`}</span>{measurePoints.length===2&&rulerEditable(measurePoints[0],measurePoints[1])&&<button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{const base=getProject(),[a,b]=measurePoints;setMeasurementError('');setMeasurement({label:'فاصله',initial:measureDistance(a,b),min:0,max:10000,base,resolve:v=>applyRulerDistance(base,a,b,v),onApplied:()=>{setMeasurePoints([]);showToast('اندازه اعمال شد');}});}}>تغییر</button>}<button type="button" className="border rounded px-2 py-1" onClick={()=>setMeasurePoints([])}>پاک کردن</button></div>}
+      {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex max-w-[90vw] flex-wrap items-center justify-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg">
+        <span className="text-sm font-bold">{activeRuler?measureDistance(...activeRuler.points).toFixed(1)+' cm':'از لبه اول بکشید و روی لبه دوم رها کنید'}</span>
+        <button type="button" className="border rounded px-2 py-1 font-bold" onClick={()=>{cancelRulerDrag();setActiveRulerId(null);setRulerAxis(a=>a==='horizontal'?'vertical':'horizontal');}}>{rulerAxis==='horizontal'?'افقی':'عمودی'}</button>
+        <button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{cancelRulerDrag();setActiveRulerId(null);}}>خط‌کش جدید</button>
+        <button type="button" disabled={!activeRuler||!rulerEditable(...activeRuler.points)} className="rounded bg-emerald-700 text-white px-3 py-1 disabled:opacity-40" onClick={()=>{
+          if(!activeRuler)return;
+          const base=getProject(),[a,b]=activeRuler.points,id=activeRuler.id,old=measureDistance(a,b);
+          let applied=old;
+          setMeasurementError('');setMeasurement({label:'فاصله',initial:old,min:0,max:10000,base,resolve:v=>{applied=v;return applyRulerDistance(base,a,b,v);},onApplied:()=>{
+            const ratio=old>0?applied/old:1;
+            const point={...b,x:a.x+(b.x-a.x)*ratio,y:a.y+(b.y-a.y)*ratio,z:a.z+(b.z-a.z)*ratio,localX:a.localX!==undefined&&b.localX!==undefined?a.localX+(b.localX-a.localX)*ratio:b.localX};
+            publishRulers(rulersRef.current.map(r=>r.id===id?{...r,points:[a,point]}:r));
+            showToast('اندازه اعمال شد');
+          }});
+        }}>تغییر</button>
+        <button type="button" disabled={!activeRuler} className="border rounded px-2 py-1 disabled:opacity-40" onClick={()=>{cancelRulerDrag();publishRulers(rulersRef.current.filter(r=>r.id!==activeRulerId));setActiveRulerId(null);}}>حذف خط‌کش</button>
+        <button type="button" className="border border-red-300 text-red-700 rounded px-2 py-1" onClick={clearRulers}>پاک کردن همه</button>
+        <button type="button" className="border rounded px-2 py-1" onClick={()=>{cancelRulerDrag();setTool('select');}}>لغو</button>
+      </div>}
       {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
