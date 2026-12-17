@@ -3666,7 +3666,7 @@ export function findParentBoxForAppliance(wall: Wall, app: ApplianceItem): Cabin
 }
 
 /** Door geometry within the usable front. Trims are measured from the inner frame. */
-export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
+export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall, includeInside = false): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
   const full = { door, trimTop: 0, trimBottom: 0 };
   if (box.type !== 'tall' && box.type !== 'base' && box.type !== 'closet') return [full];
   const insets = getBoxFrameInsets(box);
@@ -3689,15 +3689,18 @@ export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall):
   });
   if (!openings.length) {
     const stack=door.lowerDrawers;
+    if(stack?.inside&&!includeInside)return [full];
     if(stack&&door.kind==='door'&&(box.type==='tall'||box.type==='closet')){
       const count=Math.max(1,Math.min(6,Math.round(stack.count)));
       const height=Math.max(18,Math.min(top-bottom-30,stack.heightCm));
       if(height>=18&&top-bottom-height>=29){
         const ratios=Array.from({length:count-1},(_,i)=>
           stack.layout==='stepped'?((i+1)*(i+2))/(count*(count+1)):(i+1)/count);
+        const stackPanel={door:{...door,kind:'drawer' as const,drawerRatios:ratios,drawerBand:undefined,tallDoorSplit:false,lowerDrawers:undefined},
+          trimBottom:0,trimTop:top-bottom-height,compartmentKey:stack.inside?'wardrobe-inside':'wardrobe-bottom'};
+        if(stack.inside)return [stackPanel,full];
         return [
-          {door:{...door,kind:'drawer',drawerRatios:ratios,drawerBand:undefined,tallDoorSplit:false,lowerDrawers:undefined},
-            trimBottom:0,trimTop:top-bottom-height,compartmentKey:'wardrobe-bottom'},
+          stackPanel,
           {door:{...door,drawerBand:undefined,tallDoorSplit:false,lowerDrawers:undefined},trimBottom:height,trimTop:0,compartmentKey:'wardrobe-top'}
         ];
       }

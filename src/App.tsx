@@ -4754,7 +4754,13 @@ export default function App() {
           </div>
         </div>
       )}
-      {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} onCustomize={action=>{const r=applyUnitDesign(project,action);if(r.ok)commitState(r.next,true);showToast(r.message);}} onEdit={(wallId,boxId,field,cm,oldSeam) => {
+      {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
+        historyStep={dir=>travelHistory(dir,normalizeProject)}
+        onCustomize={(action,base)=>{
+          const r=applyUnitDesign(base??getProject(),action);
+          if(r.ok)commitState(r.next,true);
+          return {ok:r.ok,message:r.message};
+        }} onEdit={(wallId,boxId,field,cm,oldSeam) => {
         if (!Number.isFinite(cm)) return;
         if (field === 'width' || field === 'height' || field === 'elevY') { editCabinetDimension(wallId,boxId,field,cm,true); return; }
         commitState(prev => {

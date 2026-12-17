@@ -21,9 +21,14 @@ section{background:var(--panel);border-radius:10px;padding:10px 12px}
 label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0}
 input[type=number]{width:90px}input[type=range]{width:150px;accent-color:var(--acc);padding:0}
 h2{font-size:15px;margin:0 0 4px;color:var(--acc)}p{margin:2px 0}small{color:var(--mute)}
+main{height:100dvh;max-width:none;padding:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto var(--upper,50fr) 24px var(--lower,50fr);gap:0}
+#view{height:auto;min-height:0;border-radius:0}
+aside{overflow:auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;padding:8px}
+#divider{touch-action:none;cursor:row-resize;user-select:none;background:var(--line);display:grid;place-items:center;line-height:1}
+#divider:before{content:"";width:72px;border-block:2px solid var(--mute);height:6px}
 </style></head><body><main>
 <nav id="tabs"></nav>
-<div id="view"></div>
+<div id="view"></div><div id="divider" role="separator" aria-label="تغییر ارتفاع نما" tabindex="0"></div>
 <aside>
 <section id="dims"></section>
 <section>
@@ -34,7 +39,10 @@ h2{font-size:15px;margin:0 0 4px;color:var(--acc)}p{margin:2px 0}small{color:var
 </section>
 <section id="info"></section>
 </aside></main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+if(window.frameElement?.workshopThree)window.THREE=window.frameElement.workshopThree;
+else document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>');
+</script>
 <script>
 const T=16,F=3,$=s=>document.querySelector(s);
 const TYPES={base:['زمینی دودرب',{W:800,H:720,D:560}],wall:['هوایی دودرب',{W:800,H:720,D:320}],
@@ -305,10 +313,24 @@ function setType(t){
 }
 $('#tabs').innerHTML=Object.entries(TYPES).map(([k,v])=>`<button data-t="${k}">${v[0]}</button>`).join('');
 $('#tabs').onclick=e=>e.target.dataset.t&&setType(e.target.dataset.t);
-$('#dims').onchange=e=>{P[e.target.dataset.k]=+e.target.value;rebuild()};
+$('#dims').oninput=e=>{P[e.target.dataset.k]=+e.target.value;rebuild()};
 ['explode','hide'].forEach(i=>$('#'+i).oninput=pose);
+const grip=document.querySelector('#divider'),main=grip.parentNode;
+const split=n=>{
+ const v=Math.min(78,Math.max(22,n));
+ main.style.setProperty('--upper',v+'fr');main.style.setProperty('--lower',(100-v)+'fr');
+ grip.setAttribute('aria-valuenow',Math.round(v));
+};
+grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
+grip.onpointermove=e=>{
+ if(!grip.hasPointerCapture(e.pointerId))return;
+ const top=view.getBoundingClientRect().top;
+ split((e.clientY-top-12)*100/(main.getBoundingClientRect().bottom-top-24));
+};
+grip.ondblclick=()=>split(50);
+grip.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();split(+(grip.getAttribute('aria-valuenow')||50)+(e.key==='ArrowDown'?-4:4))}};
 const pts=new Map();let moved=0;
-view.onpointerdown=e=>{pts.set(e.pointerId,e);view.setPointerCapture(e.pointerId);if(pts.size===1)moved=0};
+view.onpointerdown=e=>{pts.set(e.pointerId,e);view.setPointerCapture(e.pointerId);moved=pts.size===1?0:10};
 view.onpointermove=e=>{
  const o=pts.get(e.pointerId);if(!o)return;
  if(pts.size===2){const q=[...pts.values()].find(v=>v!==o);
@@ -318,11 +340,12 @@ view.onpointermove=e=>{
 };
 view.onpointercancel=e=>pts.delete(e.pointerId);
 view.onpointerup=e=>{
- pts.delete(e.pointerId);if(moved>6||!ren)return;
+ pts.delete(e.pointerId);if(moved>6||!ren||e.button!==0)return;
  const b=view.getBoundingClientRect(),ray=new THREE.Raycaster();
  ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam);
  const hit=ray.intersectObjects(items.filter(i=>i.g.visible).map(i=>i.mesh))[0];
- sel=hit?hit.object.userData:null;info();pose();
+ if(!hit){th+=Math.PI/2;draw();return;}
+ sel=hit.object.userData;info();pose();
 };
 view.addEventListener('wheel',e=>{e.preventDefault();dist*=Math.exp(e.deltaY*.001);draw()},{passive:false});
 new ResizeObserver(()=>{if(!ren)return;ren.setSize(view.clientWidth,view.clientHeight);cam.aspect=view.clientWidth/view.clientHeight;cam.updateProjectionMatrix();draw()}).observe(view);

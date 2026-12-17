@@ -127,7 +127,7 @@ export interface DoorUnit {
   /** Auto two hinged leaves in tall/closet cabinets, not a drawer band. */
   tallDoorSplit?: boolean;
   /** A separately cut lower drawer stack beneath a hinged wardrobe door. */
-  lowerDrawers?: { count: number; heightCm: number; layout: 'equal' | 'stepped' };
+  lowerDrawers?: { inside?: boolean; count: number; heightCm: number; layout: 'equal' | 'stepped' };
   /** Front design of each compartment bounded by built-in appliances. */
   compartmentFronts?: Record<string, Pick<DoorUnit, 'kind' | 'drawerRatios' | 'drawerBand'>>;
 }
@@ -159,6 +159,29 @@ export type CabinetLightMode = 'off' | 'linear' | 'halogen';
 export interface CabinetLighting {
   mode: CabinetLightMode;
   intensity: number;
+}
+
+export type BayMode = 'shelves' | 'long' | 'short';
+export interface WardrobeBay {
+  start: number;
+  end: number;
+  leaves: 1 | 2;
+  mode: BayMode;
+  shelves: number;
+  drawers: number;
+  equipment?: boolean;
+}
+
+export interface WardrobeSettings {
+  modes: BayMode[];
+  shelfCount: number;
+  drawerCount: number;
+  drawerLayout: 'equal' | 'stepped';
+  drawerHeightCm: number;
+  drawerPosition: 'spread' | 'left' | 'right';
+  inside: boolean;
+  preferredDoorCm: number;
+  split: 'auto' | 'single' | 'pair';
 }
 
 export interface CabinetBox {
@@ -205,6 +228,7 @@ export interface CabinetBox {
   smartGenerated?: boolean;
   wardrobeRods?: Array<{ id: string; startCm: number; endCm: number; yRatio: number }>;
   wardrobeVariant?: number;
+  wardrobePlan?: { settings: WardrobeSettings; bays: WardrobeBay[] };
 }
 
 export interface ApplianceItem {

@@ -2256,6 +2256,43 @@ function buildBox3D(ctx: {
     interactables.push(cpMesh);
   }
 
+  // Inside drawers are fittings behind the full door. Keep them visible in cutaway mode.
+    for (const front of box.doors.flatMap(d => getDoorFrontPanels(box, d, wall, true))) {
+      const inside=front.compartmentKey==='wardrobe-inside';
+      if(doorsHidden&&!inside)continue;
+      buildDoor3D({
+        wall,
+        box: inside||front.compartmentKey==='wardrobe-bottom'||(front.compartmentKey&&front.door.kind==='drawer'&&box.type==='tall') ? {
+          ...box, handles: Array.from({length:front.door.drawerRatios.length+1},(_,rowIndex)=>({
+            id:front.door.id+':drawer:'+rowIndex,doorId:front.door.id,rowIndex,xRatio:.5,yRatio:.5,
+            orient:'horizontal' as const,style:'simple' as const,lengthCm:16
+          }))
+        } : box,
+        door: front.door,
+        animationId: inside?front.door.id+":inside":front.trimTop || front.trimBottom ? front.door.id + ":section:" + front.door.startCm + ":" + front.trimBottom : front.door.id,
+        blockedZones,
+        boxFinish,
+        bx,
+        bw,
+        rawIn,
+        scaleX,
+        innerBottomY: innerBottomY + front.trimBottom * CM,
+        innerH: innerH - (front.trimTop + front.trimBottom) * CM,
+        frontFaceZ:inside?frontFaceZ-normalSign*.055:frontFaceZ,
+        carcD:inside?Math.max(.1,carcD-.055):carcD,
+        inside,
+        normalSign,
+        doorOpenProgress,
+        project,
+        animatedDoors,
+        interactables,
+        grp,
+        matPack,
+        mats,
+      });
+    }
+
+
   // 8. When Doors are Hidden -> Render selectable/interactive Unit Bay overlays
   if (doorsHidden) {
     const units = getUnitsInBox(box, blockedZones);
@@ -2287,39 +2324,6 @@ function buildBox3D(ctx: {
       interactables.push(uBay);
     }
   } else {
-    // 9. Doors + Handles (hidden when doorsHidden === true!)
-    for (const front of box.doors.flatMap(d => getDoorFrontPanels(box, d, wall))) {
-      buildDoor3D({
-        wall,
-        box: front.compartmentKey==='wardrobe-bottom' ? {
-          ...box, handles: Array.from({length:front.door.drawerRatios.length+1},(_,rowIndex)=>({
-            id:front.door.id+':drawer:'+rowIndex,doorId:front.door.id,rowIndex,xRatio:.5,yRatio:.5,
-            orient:'horizontal' as const,style:'simple' as const,lengthCm:16
-          }))
-        } : box,
-        door: front.door,
-        animationId: front.trimTop || front.trimBottom ? front.door.id + ":section:" + front.door.startCm + ":" + front.trimBottom : front.door.id,
-        blockedZones,
-        boxFinish,
-        bx,
-        bw,
-        rawIn,
-        scaleX,
-        innerBottomY: innerBottomY + front.trimBottom * CM,
-        innerH: innerH - (front.trimTop + front.trimBottom) * CM,
-        frontFaceZ,
-        carcD,
-        normalSign,
-        doorOpenProgress,
-        project,
-        animatedDoors,
-        interactables,
-        grp,
-        matPack,
-        mats,
-      });
-    }
-
     // 9b. 3D Drawer resize handles (40..110cm) and touching door seam resize handles in Select mode
     const showSelectHandles = tool === 'select' || (tool === undefined && Boolean(project.selectedDoorId));
     if (showSelectHandles) {
@@ -2464,6 +2468,7 @@ function addJointLines(group: THREE.Group, lines: JointLine[], material: THREE.M
 }
 
 function buildDoor3D(ctx: {
+  inside?: boolean;
   wall: Wall;
   box: CabinetBox;
   door: DoorUnit;
@@ -2556,9 +2561,10 @@ function buildDoor3D(ctx: {
   const effectiveStartCm = door.startCm + cornerLeftTrimCm;
   const effectiveWidthCm = Math.max(0, door.widthCm - cornerLeftTrimCm - cornerRightTrimCm);
 
-  const dw = Math.max(0.001, effectiveWidthCm * scaleX * CM - 0.006);
+  const insetDrawer=ctx.inside ? .021:0;
+  const dw = Math.max(0.001, effectiveWidthCm * scaleX * CM - 0.006 - 2*insetDrawer);
   const dh = Math.max(0.001, innerH - apronExtraM - 0.006);
-  const dxLeft = bx + (rawIn.left + effectiveStartCm * scaleX) * CM + 0.003;
+  const dxLeft = bx + (rawIn.left + effectiveStartCm * scaleX) * CM + 0.003 + insetDrawer;
   const dyBot = innerBottomY + 0.003;
   const doorThick = CABINET_BOARD_CM * CM;
   const isSel =

@@ -561,6 +561,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   const dragPointerId = useRef<number | null>(null);
   const [touchTarget, setTouchTarget] = useState<PlacementPoint | null>(null);
   const touchTargetPointer = useRef<number | null>(null);
+  const emptyTap=useRef<PlacementPoint|null>(null);
   const touchPointerMode = useRef(false);
   useEffect(() => { setTouchTarget(null); touchTargetPointer.current = null; }, [tool, wall?.id]);
   const activePointersRef = useRef<Set<number>>(new Set());
@@ -1380,6 +1381,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       return;
     }
     if (!directPointer && touchPointerMode.current && isFrontPlacement(tool) && !(tool === 'handle' && (e.target as Element).closest('[data-handle-id]'))) {
+      emptyTap.current=(tool==='doors'||tool==='handle'||tool==='skeleton'||tool==='pencil')&&
+        !hitTestBox(clientToSvg(e.clientX,e.clientY))?{clientX:e.clientX,clientY:e.clientY}:null;
       touchTargetPointer.current = e.pointerId;
       e.currentTarget.setPointerCapture(e.pointerId);
       handlePointerMove(e);
@@ -2428,6 +2431,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     if(rulerPointer.current===e.pointerId){onRulerGesture?.(rulerRaw(e),'move');return;}
     if (e.pointerType === 'touch' && activePointersRef.current.size > 1) return;
     if (touchTargetPointer.current === e.pointerId) {
+      const p=emptyTap.current;
+      if(p&&Math.hypot(e.clientX-p.clientX,e.clientY-p.clientY)>8)emptyTap.current=null;
       setTouchTarget({ clientX: e.clientX, clientY: e.clientY });
     }
     if (dragPointerId.current !== null && e.pointerId !== dragPointerId.current) return;
@@ -2845,7 +2850,13 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     activePointersRef.current.delete(e.pointerId);
     if (touchTargetPointer.current === e.pointerId) {
       touchTargetPointer.current = null;
+      const start=emptyTap.current;
+      emptyTap.current=null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      if(start&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<=8&&!hitTestBox(clientToSvg(e.clientX,e.clientY))){
+        setTouchTarget(null);
+        applyPointerAction(e,true);
+      }
       return;
     }
     if (!dragOp.current || dragPointerId.current !== e.pointerId) return;

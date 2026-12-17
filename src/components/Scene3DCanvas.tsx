@@ -2167,10 +2167,16 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
       let actionX=e.clientX, actionY=e.clientY;
       if(e.pointerType==='touch' && ((propsRef.current.tool!=='select' && propsRef.current.tool!=='move' && propsRef.current.tool!=='finish') || surfaceCursorRef.current.dragging)) {
+        // Empty taps rotate the active tool at the actual finger position,
+        // even if an earlier operation left the placement cursor on a door.
+        const tool=propsRef.current.tool;
+        const rotate=surfaceCursorRef.current.isTap(e.pointerId,e.clientX,e.clientY)&&
+          (tool==='handle'||tool==='doors'||tool==='pencil'||tool==='skeleton'||tool==='front-cut')&&
+          !raycastWithHandleSpots(e.clientX,e.clientY).topData?.boxId;
         const commit=surfaceCursorRef.current.end(e.pointerId);
         controls.enabled=propsRef.current.tool!=='wall'&&propsRef.current.tool!=='cab-draw';
-        if (!commit || propsRef.current.tool === 'select') return;
-        const pinned = surfaceCursorRef.current.screen(camera, dom);
+        if ((!commit&&!rotate) || propsRef.current.tool === 'select') return;
+        const pinned = rotate?{x:e.clientX,y:e.clientY}:surfaceCursorRef.current.screen(camera, dom);
         if (!pinned) return;
         actionX=pinned.x;actionY=pinned.y;
         downClientRef.current={x:actionX,y:actionY};
@@ -2306,7 +2312,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         } else cur.onFrontCutOrient(cur.frontCutOrient === 'vertical' ? 'horizontal' : 'vertical');
         return;
       }
-      if (!data || !topPoint) {
+      if (!data || !topPoint || (!data.boxId&&(cur.tool==='pencil'||cur.tool==='skeleton'||cur.tool==='handle'||cur.tool==='doors'))) {
         if (cur.tool === 'opening' && cur.openingKind === 'column') {
           const floorPt = raycastFloorPointCm(actionX, actionY);
           if (floorPt) {

@@ -22,6 +22,10 @@ export class SurfaceCursor {
     if(Math.hypot(x-g.x,y-g.y)>8)g.moved=true;
     return g.moved;
   }
+  isTap(id:number,x:number,y:number) {
+    const g=this.gesture;
+    return !!g&&g.id===id&&!g.cancelled&&!g.moved&&Math.hypot(x-g.x,y-g.y)<=8;
+  }
   end(id:number) {
     const g=this.gesture;
     if(!g||g.id!==id)return false;
