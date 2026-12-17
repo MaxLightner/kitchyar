@@ -1,6 +1,7 @@
 import React,{useMemo,useState,useRef} from 'react';
 import {ArrowLeft,Eye,EyeOff,DoorOpen,DoorClosed,GripHorizontal,Undo2,Redo2} from 'lucide-react';
-import {Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3, WebGLRenderer} from 'three';
+import {Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3} from 'three';
+import {createUnitRenderer} from './unitRenderer';
 import {UnitPreview} from './UnitPreview';
 import {applyUnitDesign} from '../cad/wardrobeDesign';
 import {installed,wardrobeDefaults,wardrobeBays,type LayoutEdit} from '../cad/wardrobeLayout';
@@ -14,7 +15,7 @@ import {buildCarcassParts} from '../cad/carcassParts';
 import type {ProjectState,CabinetBox,Wall,FacadeMount} from '../cad/types';
 export type Entry={key:string;wall:Wall;box:CabinetBox;start:number;end:number;label:string;gap:boolean;index:number};
 type Props={project:ProjectState;onClose:()=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
-const workshopThree={Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3, WebGLRenderer};
+const workshopThree={Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3, WebGLRenderer:createUnitRenderer};
 const btn="ub-button";
 const mm=(v:number)=>Math.round(v*10);
 function entries(project:ProjectState):Entry[]{
@@ -241,7 +242,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
    const left=b.unitDividers.some(d=>Math.abs(d-e.start)<.1),right=b.unitDividers.some(d=>Math.abs(d-e.end)<.1);
    const blocked=getCornerBlockedZonesForWall(e.wall,project.walls,project.cornerOwners);
    const carpentry=getBoxCarpentryElements(b,e.wall,blocked,project.columns||[]).filter(p=>p.startCm<e.end&&p.startCm+p.widthCm>e.start&&p.kind!=='top-rail');
-   return <div className="ub-settings" key={b.id}>
+   return <div className="ub-settings" data-tall={tall} key={b.id}>
      {tall&&<Wardrobe entry={e} change={change} pick={x=>choose(e.wall.id,b.id,b.offsetX+x)} draft={!!draft}/>}
      <div className="ub-group">
        <h3>{b.name} · {e.wall.name}</h3>

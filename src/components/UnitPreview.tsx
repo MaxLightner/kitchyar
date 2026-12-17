@@ -4,6 +4,7 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RotateCcw} from 'lucide-react';
 import {buildKitchen3DScene,disposeObject3D,applyAnimatedDoorProgress,CM,type Scene3DHitData} from '../cad/scene3dBuilder';
 import type {ProjectState,CabinetBox} from '../cad/types';
+import {createUnitRenderer} from './unitRenderer';
 import type {Entry} from './UnitBuilder';
 
 /** The row remains the untouched original. For the detail view, feed the
@@ -37,7 +38,7 @@ type Pick=(wallId:string,boxId:string,x:number)=>void;
 const up=new THREE.Vector3(0,1,0);
 
 function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
-  const renderer=new THREE.WebGLRenderer({antialias:true});
+  const renderer=createUnitRenderer({antialias:true});
   const canvas=renderer.domElement;
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
   renderer.setClearColor(0xeef2f6);

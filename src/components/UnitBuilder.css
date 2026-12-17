@@ -65,3 +65,7 @@
   .ub-root .ub-bar {padding:3px 6px}
   .ub-top .ub-note {display:none}
 }
+@media(min-width:741px){
+  .ub-settings[data-tall=false] .ub-group {grid-template-columns:repeat(auto-fit,minmax(315px,1fr));column-gap:36px}
+  .ub-settings[data-tall=false] .ub-group h3,.ub-settings[data-tall=false] .ub-group details {grid-column:1/-1}
+}
