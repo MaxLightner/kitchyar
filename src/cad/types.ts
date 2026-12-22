@@ -220,6 +220,8 @@ export interface CabinetBox {
   tierBeforeStyle?: {height:number;elevY:number};
   doors: DoorUnit[];
   unitDividers: number[];
+  /** This run derives physical unit seams from its endpoints and equipment. */
+  liveUnitLayout?: boolean;
   shelves: ShelfItem[];
   handles: HandleItem[];
   frames?: BoxFrameItem[];

@@ -13,6 +13,7 @@ import type { DiningSeats } from '../cad/types';
 import { HANDLE_STYLES } from '../cad/handleGeometry';
 import { DoorTapSequence } from '../utils/doorTapSequence';
 import { previewCabinetRow, continueCabinetRow, startCabinetRow, type CabinetRowDraft } from '../cad/cabinetPlacement';
+import { regularLiveBays } from '../cad/liveUnitLayout';
 import { logDiagnostic } from '../utils/diagnostics';
 import { hasWallSegment, snapWallDrawingPoint } from '../cad/wallSnap';
 import React, { useEffect, useRef, useState } from 'react';
@@ -1090,14 +1091,18 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
               {height:75,elev:(cur.project.settings?.wallCabElevCm??145)+25,depth:58}
             ]:[{height:boxH,elev:boxElev,depth:preset.depth}];
             for(const body of bodies){
+            const bays=kindNow==='base'||kindNow==='wall'||kindNow==='wall-deep'?
+              regularLiveBays(seg.startCm,seg.startCm+seg.widthCm,kindNow==='base'):
+              [{start:seg.startCm,end:seg.startCm+seg.widthCm}];
+            for(const bay of bays){
             const geo = new THREE.BoxGeometry(
-              Math.max(0.02, seg.widthCm * CM),
+              Math.max(0.02, (bay.end-bay.start) * CM),
               Math.max(0.02, body.height * CM),
               Math.max(0.015, body.depth * CM)
             );
             const mesh = new THREE.Mesh(geo, placement.valid ? ghostMatIndigo : ghostMatDanger);
             mesh.position.set(
-              (seg.startCm + seg.widthCm / 2) * CM,
+              (bay.start + bay.end) / 2 * CM,
               (body.elev + body.height / 2) * CM,
               segTr.normalSign * (body.depth / 2) * CM
             );
@@ -1106,6 +1111,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
             const line = new THREE.LineSegments(edges, ghostMatWire);
             line.position.copy(mesh.position);
             segGrp.add(line);
+            }
             }
 
             if (seg.wallId === pendingSweep.starter.wallId) {

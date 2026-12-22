@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ProjectState } from '../cad/types';
+import { synchronizeLiveUnitLayouts } from '../cad/liveUnitLayout';
 
 type Update = ProjectState | ((previous: ProjectState) => ProjectState);
 type EditorState = { project: ProjectState; history: string[]; historyIdx: number };
@@ -38,6 +39,7 @@ export function useProjectHistory(initialProject: ProjectState) {
   const commitState = useCallback((update: Update, pushHistory = true) => {
     const previous = current.current;
     const project = typeof update === 'function' ? update(previous.project) : update;
+    synchronizeLiveUnitLayouts(previous.project, project);
     let { history, historyIdx } = previous;
     const snap = safeStringify(project);
     if (pushHistory && snap !== null) {

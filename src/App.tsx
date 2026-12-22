@@ -12,6 +12,8 @@ import { CustomerPhoneLink } from './components/CustomerPhoneLink';
 import type { CabinetTextureId, DiningSeats, FloorFurniture, FloorFurnitureKind } from './cad/types';
 import { snapDiningPosition } from './cad/diningLayout';
 import { useProjectHistory } from './hooks/useProjectHistory';
+import { isLiveRun } from './cad/liveUnitLayout';
+import { applianceSupport } from './cad/sinkGeometry';
 import { getStorageFailure, STORAGE_STATUS_EVENT } from './cad/projectStorage';
 import { logDiagnostic, setDiagnosticContext } from './utils/diagnostics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -908,6 +910,13 @@ export default function App() {
         if(b.steppedGroupId){if(!resizeSteppedUpper(owner,b,field,value,keepTop,keepRight))return null;continue;}
         b[field] = Math.round(value * 10) / 10;
         if (field === 'width' && keepRight) b.offsetX = before.offsetX + before.width - b.width;
+        if (field === 'width' && isLiveRun(b)) {
+          b.liveUnitLayout=true;
+          // Equipment retains its physical dimensions; do not truncate it when
+          // a dragged endpoint reaches the installed appliance.
+          if (owner.appliances.some(a=>a.boxId===b.id && (()=>{const s=applianceSupport(a,owner);
+            return s.start<b.offsetX-.05 || s.end>b.offsetX+b.width+.05;})())) return null;
+        }
         if (field === 'elevY' && keepTop) b.height = before.elevY + before.height - b.elevY;
         if (b.height < 25 || b.elevY + b.height > owner.height) return null;
         if (owner.openings?.some(op => b.offsetX < op.offsetX + op.width - 0.1 &&
@@ -1047,9 +1056,11 @@ export default function App() {
       const wall = next.walls.find(w => w.id === segment.wallId)!;
       if(kind==='wall-deep'){
         const [lower,upper]=createSteppedUpperBoxes(segment.startCm,segment.widthCm,next.settings);
+        lower.liveUnitLayout=upper.liveUnitLayout=true;
         wall.boxes.push(lower,upper);firstBoxId??=lower.id;continue;
       }
       const box = createEmptyBox(kind, segment.startCm, segment.widthCm, { settings: next.settings });
+      if(isLiveRun(box))box.liveUnitLayout=true;
       if (kind === 'wall' || kind === 'tall') {
         const suitable = (b: CabinetBox) => kind === 'tall' ? b.type === 'wall' || b.type === 'wall-deep' : b.type === kind;
         const local = wall.boxes.filter(suitable).sort((a,b) => Math.abs(a.offsetX-box.offsetX)-Math.abs(b.offsetX-box.offsetX));
@@ -1100,6 +1111,7 @@ export default function App() {
     if (!w || !box) return;
 
     const kind = kindOverride ?? applianceKind;
+    if (isLiveRun(box)) box.liveUnitLayout=true;
     const res = placeApplianceWithCabinetRules(
       w,
       next.walls,

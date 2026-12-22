@@ -18,6 +18,7 @@ import {
 } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts } from './unitPlanner';
+import { installLiveSeams, liveBayFronts, planLiveUnitBays } from './liveUnitLayout';
 import { generateKitchenShell, type SmartShellOptions } from './smartKitchenShell';
 import {
   BlockedZone,
@@ -334,6 +335,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     // 1) Optimize loose dishwasher/washing positions AND nudge gas/sink to eliminate dead <30cm slivers
     for (const box of wall.boxes) {
       if (box.type !== 'base') continue;
+      if (box.liveUnitLayout) continue;
       const opt = optimizeBoxWithAppliances(wall, next.walls, box, next.cornerOwners);
       if (opt.ok) syncedAppliances++;
 
@@ -362,6 +364,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     // 2) Ensure sink & gas spans, drawers under gas, chimney/hidden hood bays, and over-sink dish racks
     for (const box of wall.boxes) {
       if (box.type === 'fridge') continue;
+      if (box.liveUnitLayout) continue;
       const prevDoors = box.doors.length;
       const res = ensureApplianceSpanReady(
         box,
@@ -378,6 +381,24 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     // 3) Fill remaining empty bays on base, tall, closet, and wall cabinets cleanly (excluding columns!)
     for (const box of wall.boxes) {
       if (box.type === 'fridge') continue;
+      if (box.liveUnitLayout) {
+        const bays=planLiveUnitBays(box,wall,blockedZones);
+        installLiveSeams(box,bays);
+        let added=0;
+        for(const bay of bays) {
+          if(box.doors.some(d=>d.startCm<bay.end-.05&&d.startCm+d.widthCm>bay.start+.05))continue;
+          const fronts=liveBayFronts(bay,targetDoorStyle,box);
+          box.doors.push(...fronts);
+          added+=fronts.length;
+        }
+        box.doors.sort((a,b)=>a.startCm-b.startCm);
+        placedDoors+=added;
+        const handles=installMissingSmartHandles(box,targetHandleStyle);
+        placedHandles+=handles;
+        const shelves=populateSmartShelvesForBox(box,wall,blockedZones);
+        if(added||handles||shelves)changedBoxes++;
+        continue;
+      }
       const prevDoorCount = box.doors.length;
       stripInvalidColumnAndCornerDividers(wall, box, blockedZones, columns);
 

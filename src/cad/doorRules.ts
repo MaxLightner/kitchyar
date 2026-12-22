@@ -1,6 +1,7 @@
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
+import { chooseLiveOffset, isLiveRun } from './liveUnitLayout';
 import {
   APPLIANCE_CONFIGS,
   BOX_PRESETS,
@@ -2385,7 +2386,7 @@ function protectedSinkSpans(wall: Wall, blocked: BlockedZone[]): ApplianceSpan[]
     const box = findParentBoxForAppliance(wall, sink);
     const support=applianceSupport(sink,wall);
     const mid=(support.start+support.end)/2-(box?.offsetX??0);
-    const unit = box?.unitDividers.length ? getUnitsInBox(box, blocked).find(u => mid >= u.startCm && mid <= u.endCm) : undefined;
+    const unit = box?.unitDividers.length && !box.liveUnitLayout ? getUnitsInBox(box, blocked).find(u => mid >= u.startCm && mid <= u.endCm) : undefined;
     const start=unit&&box?Math.min(support.start,box.offsetX+unit.startCm):support.start;
     const end=unit&&box?Math.max(support.end,box.offsetX+unit.endCm):support.end;
     return [start - SINK_UNIT_CLEARANCE_CM, end + SINK_UNIT_CLEARANCE_CM];
@@ -2684,7 +2685,7 @@ export function placeApplianceWithCabinetRules(
     offsetX = bestX;
   }
 
-  if (overlapsAny(offsetX)) {
+  if (overlapsAny(offsetX) && !targetBox.liveUnitLayout) {
     let found: number | null = null;
     for (let step = 5; step <= maxX - minX; step += 5) {
       if (desiredClamped + step <= maxX && !overlapsAny(desiredClamped + step)) {
@@ -2708,6 +2709,14 @@ export function placeApplianceWithCabinetRules(
   if (!support.hasTray && !isMachine && directHit) {
     const aligned=Math.max(minX,Math.min(maxX,directHit.offsetX));
     if(!overlapsAny(aligned))offsetX=aligned;
+  }
+  if (targetBox.liveUnitLayout && targetBox.type === 'base' && !cornerSide) {
+    const sinkClearance = isMachine ? protectedSinkSpans(wall, blocked) : [];
+    const snapped = chooseLiveOffset(targetBox, wall, kind, width, desiredClamped, minX, maxX,
+      x => !overlapsAny(x) && sinkClearance.every(([a,b]) => x+width<=a+.005 || x>=b-.005),
+      directHit?.id);
+    if (snapped === undefined) return { ok:false, message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد' };
+    offsetX=snapped;
   }
   if (directHit) {
     const oldSpan=applianceSupport(directHit,wall);
@@ -3058,7 +3067,7 @@ function carveBoxAroundInterval(
   const out: CabinetBox[] = [];
 
   // Left remainder (cut edge is right = leftCopy.width)
-  const leftW = Math.round(cutStart - bStart);
+  const leftW = box.liveUnitLayout ? +(cutStart-bStart).toFixed(2) : Math.round(cutStart - bStart);
   if (leftW >= MIN_DOOR_CM) {
     const leftCopy: CabinetBox = JSON.parse(JSON.stringify(box));
     leftCopy.width = leftW;
@@ -3096,12 +3105,12 @@ function carveBoxAroundInterval(
   }
 
   // Right remainder (cut edge is left = 0)
-  const rightW = Math.round(bEnd - cutEnd);
+  const rightW = box.liveUnitLayout ? +(bEnd-cutEnd).toFixed(2) : Math.round(bEnd - cutEnd);
   if (rightW >= MIN_DOOR_CM) {
-    const shift = Math.round(cutEnd - bStart);
+    const shift = box.liveUnitLayout ? +(cutEnd-bStart).toFixed(2) : Math.round(cutEnd - bStart);
     const rightCopy: CabinetBox = JSON.parse(JSON.stringify(box));
     rightCopy.id = uid('box');
-    rightCopy.offsetX = Math.round(cutEnd);
+    rightCopy.offsetX = box.liveUnitLayout ? +cutEnd.toFixed(2) : Math.round(cutEnd);
     rightCopy.width = rightW;
     // Clip any door straddling the cut edge cleanly rather than dropping blindly
     const shiftedDoors: DoorUnit[] = [];
@@ -3249,6 +3258,26 @@ export function placeFridgeOnWall(
       else offsetX = Math.min(offsetX, z.startCm - width);
     }
   }
+  if (wall.boxes.some(isLiveRun)) {
+    // Avoid consuming a fitted appliance or cutting a useless cabinet stub.
+    // Slide the fridge to the nearest feasible slot instead.
+    const candidates=new Set<number>([offsetX,0,wall.length-width]);
+    for(const b of wall.boxes) for(const x of [b.offsetX,b.offsetX+b.width,b.offsetX+40,b.offsetX+b.width-40]){
+      candidates.add(x);candidates.add(x-width);
+    }
+    for(const a of wall.appliances){const s=applianceSupport(a,wall);candidates.add(s.end);candidates.add(s.start-width);}
+    for(let x=0;x+width<=wall.length+.05;x+=1)candidates.add(x);
+    const viable=(x:number)=>x>=-.05&&x+width<=wall.length+.05&&
+      !blocked.some(z=>z.tier==='lower'&&x<z.endCm-.05&&x+width>z.startCm+.05)&&
+      !findCollidingOpening(wall,x,x+width,0,fridgeTotalHeight)&&
+      !wall.appliances.some(a=>{const s=applianceSupport(a,wall);return x<s.end-.05&&x+width>s.start+.05;})&&
+      !wall.boxes.some(b=>b.type==='fridge'&&x<b.offsetX+b.width-.05&&x+width>b.offsetX+.05)&&
+      wall.boxes.filter(b=>isLiveRun(b)&&x<b.offsetX+b.width-.05&&x+width>b.offsetX+.05)
+        .every(b=>[x-b.offsetX,b.offsetX+b.width-x-width].every(g=>g<=.05||g>=40-.05));
+    const fit=[...candidates].filter(viable).sort((a,b)=>Math.abs(a-desiredOffsetX)-Math.abs(b-desiredOffsetX))[0];
+    if(fit===undefined)return {ok:false,message:'برای یخچال بدون حذف تجهیزات یا ایجاد یونیت باریک فضای مناسب نیست'};
+    offsetX=+fit.toFixed(2);
+  }
   const collidingOp = findCollidingOpening(wall, offsetX, offsetX + width, 0, fridgeTotalHeight);
   if (collidingOp) {
     return { ok: false, message: 'یخچال با پنجره، درب یا ستون دیوار تداخل دارد' };
@@ -3278,6 +3307,7 @@ export function placeFridgeOnWall(
       continue;
     }
     carved = true;
+    if(isLiveRun(b))b.liveUnitLayout=true;
     nextBoxes.push(...carveBoxAroundInterval(b, cutStart, cutEnd));
   }
   rebindSteppedPairs(nextBoxes);

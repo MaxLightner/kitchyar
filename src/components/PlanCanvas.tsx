@@ -34,6 +34,8 @@ import {
   WallNodeRef,
 } from '../cad/cornerLogic';
 import { createEmptyBox, createSteppedUpperBoxes, createWall } from '../cad/doorRules';
+import { isLiveRun, planLiveUnitBays } from '../cad/liveUnitLayout';
+import { getCornerBlockedZonesForWall } from '../cad/cornerLogic';
 import {
   ApplianceKind,
   BoxKind,
@@ -1447,16 +1449,25 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
     const mergedOwners = placement.owners;
     const polys: Array<{ key: string; points: Array<{ x: number; y: number }> }> = [];
+    const seams: Array<{key:string;x1:number;y1:number;x2:number;y2:number}>=[];
     for (const tw of tempWalls) {
       for (const b of tw.boxes) {
         if (!dummyMap.has(b.id)) continue;
         const pts = getPlanPolygonForBox(b, tw, tempWalls, mergedOwners);
         if (pts.length >= 3) polys.push({ key: b.id, points: pts });
+        if(isLiveRun(b)){
+          const zones=getCornerBlockedZonesForWall(tw,tempWalls,mergedOwners);
+          const v=getWallVectors(tw);
+          for(const bay of planLiveUnitBays(b,tw,zones).slice(0,-1)){
+            const x=tw.x1Cm+v.tx*(b.offsetX+bay.end), y=tw.y1Cm+v.ty*(b.offsetX+bay.end);
+            seams.push({key:b.id+'_'+bay.end,x1:x,y1:y,x2:x+v.nx*b.depth,y2:y+v.ny*b.depth});
+          }
+        }
       }
     }
 
     const previewBridges = getOutsideCornerBridges(tempWalls, mergedOwners);
-    return { polys, previewBridges };
+    return { polys, previewBridges, seams };
   }, [cabSweep.active, cabSweep.segments, cabSweep.suggestedOwners, cabSweep.flipOverrides, drawBoxKind, cornerOwners, walls, settings, tool, planHoverWall, touchRow, touchTarget]);
 
   return (
@@ -2519,6 +2530,8 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
                 strokeDasharray="5,3"
               />
             ))}
+            {sweepPreviewData.seams.map(l=><line key={l.key} x1={l.x1*s} y1={l.y1*s} x2={l.x2*s} y2={l.y2*s}
+              stroke="#4f46e5" strokeWidth={2}/>)}
           </g>
         )}
         {/* Saved reference shared by the plan and the XR camera alignment. */}
