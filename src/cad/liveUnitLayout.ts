@@ -261,6 +261,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
     for(const box of wall.boxes){
       if(box.type==='fridge')continue;
       const before=prior?.boxes.find(b=>b.id===box.id);
+      if(prior&&!before&&box.units?.length)box.units=undefined; // copied/split run gets independent unit IDs
       const geometryChanged=!before||geo(box,wall,zones)!==geo(before,prior!,oldZones);
       const equipmentChanged=!before||equipment(box,wall)!==equipment(before,prior!);
       const designChanged=!!before&&design(box)!==design(before);

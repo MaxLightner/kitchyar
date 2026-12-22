@@ -20,6 +20,16 @@ test('250cm: independent physical sides, floors, fibers, braces, and no base roo
   assert.equal(new Set(parts.map(p=>p.id)).size,parts.length);
   assert.ok(parts.every(p=>p.unitId));
 });
+test('central three-drawer unit exports all fifteen drawer body blanks and fronts',()=>{
+  const p=initializeProjectUnits(make());
+  const designed=applySmartKitchenDesign(p).next;
+  const parts=collectCutMasterParts(designed);
+  const drawers=parts.filter(p=>p.category==='DRAWER_BODY');
+  assert.equal(drawers.length,15);
+  assert.equal(drawers.filter(p=>p.thicknessMm===6).length,3);
+  assert.equal(parts.filter(p=>p.category==='DRAWER_FRONT').length,3);
+  assert.equal(new Set(drawers.map(p=>p.unitId)).size,1);
+});
 test('washer is a void from floor through carcass; both adjoining units have sides',()=>{
   const p=initializeProjectUnits(make());const prior=structuredClone(p),w=p.walls[0],b=w.boxes[0];
   w.appliances=[{id:'wash',kind:'washing',boxId:b.id,offsetX:100,width:60}];
@@ -44,4 +54,16 @@ test('wall sink unit owns bowl footprint only; no double rack on stepped upper',
   assert.equal(upper.units?.filter(u=>u.kind==='dish-rack').length,0);
   const designed=applySmartKitchenDesign(p).next;
   for(const box of designed.walls[0].boxes)for(const d of box.doors)assert.ok(box.units?.some(u=>d.startCm>=u.startCm-.05&&d.startCm+d.widthCm<=u.endCm+.05));
+});
+test('hidden hood belongs to a single upper unit and has an opening for its bottom',()=>{
+  const p=make(300),w=p.walls[0],b=w.boxes[0];
+  const lower=createEmptyBox('wall',0,300),upper=createEmptyBox('wall-deep',0,300);
+  lower.elevY=150;upper.elevY=220;w.boxes.push(lower,upper);
+  w.appliances=[{id:'gas',kind:'gas',offsetX:100,width:90,boxId:b.id,hoodKind:'hidden'}];
+  initializeProjectUnits(p);
+  const hood=buildUnitCarcasses(lower,w).find(c=>c.unit.kind==='hood-hidden');
+  assert.ok(hood);
+  assert.ok(hood.parts.some(p=>p.kind==='side-left'));
+  assert.ok(!hood.parts.some(p=>p.kind==='floor'));
+  assert.ok(!upper.units?.some(u=>u.kind==='hood-hidden'));
 });

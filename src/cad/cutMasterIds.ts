@@ -1,6 +1,8 @@
 import { buildUnitCarcasses } from './unitManufacturing';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
-import { CABINET_BACK_CM } from './constants';
+import { APRON_SINK_DEPTH_CM, CABINET_BACK_CM, CABINET_BOARD_CM, CORNER_FILLER_CM } from './constants';
+import { drawerMountingBounds } from './drawerMounting';
+import { buildDrawerParts } from './carcassParts';
 import { findParentBoxForAppliance, getBoxFrameInsets, getDoorFrontPanels } from './doorRules';
 import type {
   CabinetBox,
@@ -18,6 +20,7 @@ export type CutPartCategory =
   | 'UNIT_BACK'
   | 'DOOR'
   | 'DRAWER_FRONT'
+  | 'DRAWER_BODY'
   | 'SHELF'
   | 'OVEN_SHELF'
   | 'FILLER'
@@ -99,7 +102,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const boxMat = buildMaterialSignature(project, box);
       const backMat = buildMaterialSignature(project, box, undefined, true);
       const bodyHeightCm = Math.max(14, box.height - (box.plinth ?? 0) - (box.countertopCm ?? 0));
-      const bodyH = Math.round(bodyHeightCm * 10);
+      const bodyH = bodyHeightCm * 10;
       
       const bodyD = Math.round(Math.max(12,box.depth-2)*10);
 
@@ -118,19 +121,21 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
             grain:isBack?'none':isSide?'vertical':'horizontal',label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
         }
       }
+      const frame = getBoxFrameInsets(box);
+      const widthScale = Math.max(0.2,(box.width-frame.left-frame.right)/Math.max(1,box.width));
       // 5. Interior Shelves
       box.shelves.forEach((sh) => {
-        const spanMm = Math.max(60, Math.round((sh.endCm - sh.startCm) * 10) - 2*boardMm);
+        const spanMm = Math.max(60, Math.round((sh.endCm - sh.startCm) * widthScale * 10) - 2*boardMm);
         const isVert = sh.orient === 'vertical';
         parts.push({
           id: makeCutPartId({ category: 'SHELF', wallId: wall.id, boxId: box.id, subId: sh.id, materialSig: boxMat }),
           category: 'SHELF',
           wallId: wall.id,
           boxId: box.id,
-          sourceItemId: sh.id,
+          sourceItemId: sh.id, unitId:sh.unitId,
           materialSig: boxMat,
           widthMm: isVert ? Math.max(80, bodyD - 40) : spanMm,
-          heightMm: isVert ? Math.max(60, bodyH - boardMm * 2) : Math.max(80, bodyD - 40),
+          heightMm: isVert ? Math.max(80, Math.round(bodyH-(frame.top+frame.bottom)*10-20)) : Math.max(80, bodyD - 40),
           thicknessMm: boardMm,
           grain: isVert ? 'vertical' : 'horizontal',
           label: `${box.name} - Shelf ${sh.id}`,
@@ -169,34 +174,56 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
         }
       }
 
-      // 7. Doors & Drawer Fronts (each carries its own door finish + box texture/color signature)
-      const frame = getBoxFrameInsets(box);
-      const widthScale = Math.max(0.2, (box.width - frame.left - frame.right) / Math.max(1, box.width));
-      for (const source of box.doors) {
-        if (source.kind === 'open' || source.kind === 'rail' || source.kind === 'fridge') continue;
-        const panels = getDoorFrontPanels(box, source, wall);
-        panels.forEach(({door, trimTop, trimBottom}, section) => {
-          const partId = panels.length === 1 ? door.id : door.id + '_section_' + section;
-          const materialSig = buildMaterialSignature(project, box, door);
-          const height = bodyH - (frame.top + frame.bottom + trimTop + trimBottom) * 10;
-          const widthMm = Math.round(door.widthCm * widthScale * 10) - 4;
-          const band = door.drawerBand;
-          const cuts = band ? [band.position === 'top' ? band.ratio : 1 - band.ratio]
-            : door.kind === 'lift' || door.kind === 'drawer' ? door.drawerRatios : [];
-          const edges = [0, ...cuts, 1];
-          edges.slice(1).forEach((end, row) => {
-            const heightMm = Math.round(height * end) - Math.round(height * edges[row]) - 4;
-            if (widthMm <= 0 || heightMm <= 0) return;
-            const drawerBand = band && !door.tallDoorSplit && (band.position === 'top' ? row === 0 : row === 1);
-            const category = door.kind === 'drawer' || drawerBand ? 'DRAWER_FRONT' : 'DOOR';
-            const subId = edges.length > 2 ? partId + '_r' + row : partId;
-            parts.push({
-              id: makeCutPartId({category, wallId: wall.id, boxId: box.id, subId, materialSig}),
-              category, wallId: wall.id, boxId: box.id, sourceItemId: source.id, materialSig,
-              widthMm, heightMm, thicknessMm: 18,
-              grain: category === 'DRAWER_FRONT' ? 'horizontal' : 'vertical',
-              label: box.name + ' - ' + subId,
-            });
+      // 7. Facade blanks and the actual drawer bodies. Use the same mounting
+      // faces, gaps, corner trims, and stock generator as the 3D builder.
+      for(const source of box.doors){
+        if(['open','rail','fridge'].includes(source.kind))continue;
+        const panels=getDoorFrontPanels(box,source,wall,true);
+        panels.forEach(({door,trimTop,trimBottom,compartmentKey},section)=>{
+          const inside=compartmentKey==='wardrobe-inside';
+          const partId=panels.length===1?door.id:door.id+'_section_'+section;
+          const materialSig=buildMaterialSignature(project,box,door);
+          let cornerTrim=0;
+          const tier=box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower';
+          for(const z of zones){
+            if(z.tier!==tier)continue;
+            const ls=+(z.startCm-box.offsetX).toFixed(1),le=+(z.endCm-box.offsetX).toFixed(1);
+            if(door.widthCm>=34&&Math.abs(door.startCm-le)<=.8)cornerTrim+=CORNER_FILLER_CM;
+            if(door.widthCm>=34&&Math.abs(door.startCm+door.widthCm-ls)<=.8)cornerTrim+=CORNER_FILLER_CM;
+          }
+          const apron=box.type==='base'&&wall.appliances.some(a=>a.kind==='sink'&&a.sinkModel==='ceramic-apron'&&door.startCm+door.widthCm/2>=a.offsetX-box.offsetX-1&&door.startCm+door.widthCm/2<=a.offsetX+a.width-box.offsetX+1)?APRON_SINK_DEPTH_CM:0;
+          const height=Math.max(.1,bodyH-(frame.top+frame.bottom+trimTop+trimBottom+apron)*10-6);
+          const widthMm=Math.round((door.widthCm-cornerTrim)*widthScale*10-6-(inside?42:0));
+          const band=door.drawerBand;
+          const cuts=door.kind==='drawer'||door.kind==='lift'?door.drawerRatios:[];
+          const edges=[0,...cuts,1];
+          const rows=band?(()=>{
+            const bandH=Math.max(80,height*band.ratio-2),leafH=Math.max(100,height-bandH-4);
+            return band.position==='top'?[bandH,leafH]:[leafH,bandH];
+          })():edges.slice(1).map((end,i)=>door.kind==='drawer'||door.kind==='lift'&&cuts.length?Math.max(50,(end-edges[i])*height-3):height);
+          rows.forEach((rowSize,row)=>{
+            const heightMm=Math.round(rowSize);
+            if(widthMm<=0||heightMm<=0)return;
+            const drawerBand=band&&!door.tallDoorSplit&&(band.position==='top'?row===0:row===1);
+            const category:CutPartCategory=door.kind==='drawer'||drawerBand?'DRAWER_FRONT':'DOOR';
+            const subId=rows.length>1?partId+'_r'+row:partId;
+            parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId,materialSig}),
+              category,wallId:wall.id,boxId:box.id,sourceItemId:source.id,unitId:source.unitId,materialSig,
+              widthMm,heightMm,thicknessMm:CABINET_BOARD_CM*10,grain:category==='DRAWER_FRONT'?'horizontal':'vertical',label:box.name+' - '+subId});
+            if(door.kind!=='drawer')return;
+            const mount=drawerMountingBounds(box,door,frame,widthScale);
+            const bodyW=Math.max(2,mount.right-mount.left-2*mount.clearance);
+            const bodyD=Math.max(8,(inside?Math.max(10,box.depth-2-5.5):Math.max(12,box.depth-2))-CABINET_BACK_CM-4);
+            const sideH=Math.max(3,Math.min(16,rowSize/10*.58));
+            for(const part of buildDrawerParts(bodyW,sideH,bodyD)){
+              const [x,y,z,X,Y,Z]=part.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
+              const bottom=part.kind==='floor',side=part.kind==='side-left'||part.kind==='side-right';
+              const thicknessMm=bottom?dy:side?dx:dz;
+              const materialSig=bottom?'drawer-bottom-'+thicknessMm+'mm':boxMat;
+              const category:CutPartCategory='DRAWER_BODY';
+              parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:subId+'_'+part.id,materialSig}),category,wallId:wall.id,boxId:box.id,unitId:source.unitId,sourceItemId:source.id,materialSig,
+                widthMm:side?dz:dx,heightMm:bottom?dz:dy,thicknessMm,grain:bottom?'none':'horizontal',label:box.name+' / '+subId+' / '+part.id});
+            }
           });
         });
       }
