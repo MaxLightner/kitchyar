@@ -3,12 +3,13 @@ export type CutEdge=typeof CUT_EDGES[number];
 export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
-export type CutPiece = {id:number; sourcePartId?:string; label?:string; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations};
+export type CutGroove = {edge:CutEdge;offsetMm:number;widthMm:number;depthMm:number;lengthMm:number};
+export type CutPiece = {id:number; sourcePartId?:string; label?:string; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations; grooves?:CutGroove[]; materialSig?:string; thicknessMm?:number; miterAngle?:number};
 export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number; packingCertificate?:string};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
 export function edgeLength(p:CutPiece,edge:CutEdge){return edge==='top'||edge==='bottom'?p.w:p.h;}
-export function operationLength(p:CutPiece,op:CutOperation){return CUT_EDGES.reduce((sum,edge)=>sum+(p.operations?.[op]?.[edge]?edgeLength(p,edge):0),0);}
+export function operationLength(p:CutPiece,op:CutOperation){return CUT_EDGES.reduce((sum,edge)=>sum+(p.operations?.[op]?.[edge]?(op==="groove"?p.grooves?.find(g=>g.edge===edge)?.lengthMm??edgeLength(p,edge):edgeLength(p,edge)):0),0);}
 export function operationTotals(pieces:CutPiece[]):Record<CutOperation,number>{
  return {band:pieces.reduce((n,p)=>n+operationLength(p,'band'),0),miter:pieces.reduce((n,p)=>n+operationLength(p,'miter'),0),groove:pieces.reduce((n,p)=>n+operationLength(p,'groove'),0)};
 }
@@ -35,7 +36,7 @@ export function cutRows(pieces:CutPiece[]){
 export function rotateCutPiece(p:CutPiece):CutPiece{
  const operations:EdgeOperations={};
  for(const op of CUT_OPERATIONS){const edges:Partial<Record<CutEdge,boolean>>={};CUT_EDGES.forEach((edge,i)=>{if(p.operations?.[op]?.[edge])edges[CUT_EDGES[(i+1)%4]]=true;});operations[op]=edges;}
- return {...p,w:p.h,h:p.w,grain:p.grain==='horizontal'?'vertical':p.grain==='vertical'?'horizontal':undefined,operations,rowRotation:((p.rowRotation??0)+1)%4};
+ return {...p,grooves:p.grooves?.map(g=>({...g,edge:CUT_EDGES[(CUT_EDGES.indexOf(g.edge)+1)%4]})),w:p.h,h:p.w,grain:p.grain==='horizontal'?'vertical':p.grain==='vertical'?'horizontal':undefined,operations,rowRotation:((p.rowRotation??0)+1)%4};
 }
 export function canonicalCutPiece(p:CutPiece):CutPiece{
  let result=p;const rotation=((p.rowRotation??0)%4+4)%4;
@@ -48,9 +49,9 @@ export function orientCutPiece(p:CutPiece,rotation:number):CutPiece{
  return result;
 }
 export function grooveFits(p:CutPiece,offset:number,width:number){
- return CUT_EDGES.every(edge=>!p.operations?.groove?.[edge]||offset+width<=(edge==='top'||edge==='bottom'?p.h:p.w));
+ return CUT_EDGES.every(edge=>{const g=p.grooves?.find(g=>g.edge===edge);return !p.operations?.groove?.[edge]||(g?.offsetMm??offset)+(g?.widthMm??width)<=(edge==='top'||edge==='bottom'?p.h:p.w);});
 }
-export const stockGrain=(l:CutLayout):'horizontal'|'vertical'|undefined=>(l.hasGrain??!!l.sheetGrain)?(l.width>=l.height?'horizontal':'vertical'):undefined;
+export const stockGrain=(l:CutLayout):'horizontal'|'vertical'|undefined=>((l.hasGrain??!!l.sheetGrain)||l.pieces.some(p=>p.sourcePartId&&p.grain))?(l.width>=l.height?'horizontal':'vertical'):undefined;
 export const sheetOf=(p:CutPiece)=>p.sheet??0;
 export const sheetCount=(l:CutLayout)=>Math.max(1,l.sheetCount??1,...l.pieces.map(p=>sheetOf(p)+1));
 const EPS=1e-6;
@@ -105,10 +106,10 @@ export function cutPdf(l:CutLayout):Blob {
     stream+=label(36,25,10,'Total band: '+(totals.band/1000).toFixed(3)+' m | Miter: '+(totals.miter/1000).toFixed(3)+' m | Groove: '+(totals.groove/1000).toFixed(3)+' m');
     streams.push(stream);
   }
-  const sides=(p:CutPiece,op:CutOperation)=>CUT_EDGES.filter(e=>p.operations?.[op]?.[e]).map(e=>e[0].toUpperCase()).join('/')||'-';
+  const sides=(p:CutPiece,op:CutOperation)=>CUT_EDGES.filter(e=>p.operations?.[op]?.[e]).map(e=>{const g=op==='groove'?p.grooves?.find(g=>g.edge===e):undefined;return e[0].toUpperCase()+(g?' '+g.offsetMm+'/'+g.widthMm+'/'+g.depthMm:op==='miter'?' '+(p.miterAngle??45):'');}).join(' ')||'-';
   for(let i=0;i<l.pieces.length;i+=24){
-   let page='0 0 0 rg\n'+label(36,H-30,18,'Cut Master | Parts (mm)')+label(36,H-48,10,'Groove: offset '+(l.grooveOffset??GROOVE_OFFSET_MM)+' mm | blade '+(l.grooveWidth??GROOVE_WIDTH_MM)+' mm | T/R/B/L: top/right/bottom/left')+label(36,H-68,10,'Row     Sheet     Width      Height      X       Y       Band       Miter       Groove       Grain');
-   l.pieces.slice(i,i+24).forEach((p,j)=>{const y=H-90-j*18;[cutRowId(p),sheetOf(p)+1,p.w,p.h,p.x,p.y,sides(p,'band'),sides(p,'miter'),sides(p,'groove'),p.grain==='horizontal'?'H':p.grain==='vertical'?'V':'-'].forEach((v,k)=>{page+=label([36,86,143,212,282,340,399,488,575,677][k],y,10,String(v));});});streams.push(page);
+   let page='0 0 0 rg\n'+label(36,H-30,18,'Cut Master | Parts (mm)')+label(36,H-48,10,'Groove: offset '+(l.grooveOffset??GROOVE_OFFSET_MM)+' mm | blade '+(l.grooveWidth??GROOVE_WIDTH_MM)+' mm | Part grooves: offset/width/depth; T/R/B/L')+label(36,H-68,10,'Row     Sheet     Width      Height      X       Y       Band       Miter       Groove       Grain');
+   l.pieces.slice(i,i+24).forEach((p,j)=>{const y=H-90-j*18;[cutRowId(p),sheetOf(p)+1,p.w,p.h,p.x,p.y,sides(p,'band'),sides(p,'miter'),sides(p,'groove'),p.grain==='horizontal'?'H':p.grain==='vertical'?'V':'-'].forEach((v,k)=>{page+=label([36,86,143,212,282,340,399,488,575,677][k],y,k===8?7:10,String(v));});});streams.push(page);
   }
   const objects:string[]=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids:string[]=[];

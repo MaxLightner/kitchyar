@@ -279,9 +279,9 @@ export const HARDWARE_KIND_META: Record<
 
 export const SHEET_MM = 16;
 export const UNIT_DOUBLE_MM = 32;
-export const MIN_DOOR_CM = 30;
+export const MIN_DOOR_CM = 40;
 export const MIN_PANTRY_CM = 15;
-export const MIN_DYNAMIC_DOOR_CM = 35;
+export const MIN_DYNAMIC_DOOR_CM = 40;
 export const MAX_DOOR_CM = 60;
 export const DRAWER_MIN_CM = 40;
 export const DRAWER_MAX_CM = 110;

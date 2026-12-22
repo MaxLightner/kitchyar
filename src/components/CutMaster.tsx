@@ -87,7 +87,7 @@ function edgeLine(e:CutEdge,x:number,y:number,w:number,h:number,i=0){
  return e==='top'?{x1:x,y1:y+i,x2:x+w,y2:y+i}:e==='bottom'?{x1:x,y1:y+h-i,x2:x+w,y2:y+h-i}:e==='left'?{x1:x+i,y1:y,x2:x+i,y2:y+h}:{x1:x+w-i,y1:y,x2:x+w-i,y2:y+h};
 }
 function Marks({piece,x,y,w,h,scale=1,offset,blade,stroke=2}:{piece:CutPiece;x:number;y:number;w:number;h:number;scale?:number;offset:number;blade:number;stroke?:number}){
- return <g pointerEvents="none">{CUT_OPERATIONS.flatMap(op=>CUT_EDGES.filter(e=>piece.operations?.[op]?.[e]).map(e=><line key={op+e} {...edgeLine(e,x,y,w,h,op==='groove'?(offset+blade/2)*scale:0)} stroke={opColors[op]} strokeWidth={op==='groove'?Math.max(stroke*.7,blade*scale):op==='band'?stroke*2:stroke*1.5} strokeDasharray={op==='miter'?stroke*2+' '+stroke:undefined}/>))}</g>;
+ return <g pointerEvents="none">{CUT_OPERATIONS.flatMap(op=>CUT_EDGES.filter(e=>piece.operations?.[op]?.[e]).map(e=><line key={op+e} {...edgeLine(e,x,y,w,h,op==='groove'?((piece.grooves?.find(g=>g.edge===e)?.offsetMm??offset)+(piece.grooves?.find(g=>g.edge===e)?.widthMm??blade)/2)*scale:0)} stroke={opColors[op]} strokeWidth={op==='groove'?Math.max(stroke*.7,(piece.grooves?.find(g=>g.edge===e)?.widthMm??blade)*scale):op==='band'?stroke*2:stroke*1.5} strokeDasharray={op==='miter'?stroke*2+' '+stroke:undefined}/>))}</g>;
 }
 function RowMarks({piece}:{piece:CutPiece}){
  return <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
@@ -128,20 +128,20 @@ export function CutMaster({onClose,projectId,project}:{onClose:()=>void;projectI
  const [importVersion,setImportVersion]=useState(0);
  useEffect(()=>{
    const parts=collectCutMasterParts(project);
-   const fingerprint=JSON.stringify(parts.map(p=>[p.id,p.widthMm,p.heightMm,p.thicknessMm,p.grain]));
-   const signatureKey=base+':project-parts-v2';
+   const fingerprint=JSON.stringify(parts.map(p=>[p.id,p.widthMm,p.heightMm,p.thicknessMm,p.grain,p.operations,p.grooves,p.miterAngle]));
+   const signatureKey=base+':project-parts-v3';
    try{if(localStorage.getItem(signatureKey)===fingerprint)return;}catch{}
    const groups=new Map<string,typeof parts>();
    for(const p of parts){const id='cad-'+p.materialSig+'-'+p.thicknessMm;const items=groups.get(id)||[];items.push(p);groups.set(id,items);}
    const generated:Material[]=[];
    for(const [id,items] of groups){
      generated.push({id,name:items[0].materialSig+' / '+items[0].thicknessMm+' mm'});
-     const old=read(base+':'+id),layout:CutLayout={...old,pieces:[],packingCertificate:undefined};
+     const old=read(base+':'+id),layout:CutLayout={...old,pieces:[],hasGrain:items.some(p=>p.grain!=='none'),packingCertificate:undefined};
      const rowIds=new Map<string,number>();
      for(const [i,p] of items.entries()){
-       const key=[p.widthMm,p.heightMm,p.grain,p.category].join(':');
+       const key=[p.widthMm,p.heightMm,p.grain,p.category,JSON.stringify(p.operations),JSON.stringify(p.grooves),p.miterAngle].join(':');
        const rowId=rowIds.get(key)??i+1;rowIds.set(key,rowId);
-       const piece:CutPiece={id:i+1,rowId,x:0,y:0,w:p.widthMm,h:p.heightMm,grain:p.grain==='none'?undefined:p.grain,sourcePartId:p.id,label:p.label};
+       const piece:CutPiece={id:i+1,rowId,x:0,y:0,w:p.widthMm,h:p.heightMm,grain:p.grain==='none'?undefined:p.grain,sourcePartId:p.id,label:p.label,operations:p.operations,grooves:p.grooves,miterAngle:p.miterAngle,materialSig:p.materialSig,thicknessMm:p.thicknessMm};
        layout.pieces.push(placeNewPiece(piece,layout));
      }
      try{localStorage.setItem(base+':'+id,JSON.stringify(layout));}catch{}
@@ -209,7 +209,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
    for(const p of l.pieces.filter(p=>changed.has(cutRowId(p)))){
      const source=changed.get(cutRowId(p))!,q=map.get(p.id)||p;
      const oriented=alignGrain(orientCutPiece(source,q.rowRotation??0),stockGrain(l));
-     updated.push(settle({...q,w:oriented.w,h:oriented.h,operations:oriented.operations,grain:oriented.grain,rowRotation:oriented.rowRotation},updated,l.kerf));
+     updated.push(settle({...q,w:oriented.w,h:oriented.h,operations:oriented.operations,grooves:oriented.grooves,grain:oriented.grain,rowRotation:oriented.rowRotation},updated,l.kerf));
    }
    const order=new Map(l.pieces.map((p,i)=>[p.id,i]));updated.sort((a,b)=>(order.get(a.id)??0)-(order.get(b.id)??0));
    commit({...l,pieces:updated});
@@ -317,7 +317,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
    catch(e){if(!controller.signal.aborted)setArrangeMessage(e instanceof Error?e.message:'خطای اجرای PackingSolver');else setArrangeMessage('چیدمان لغو شد');}
    finally{if(arrangeAbort.current===controller){arrangeAbort.current=null;setArranging(false);}}
  };
- const cycleGrain=()=>{if(!selected)return;const p=canonicalCutPiece(selected);const grain=p.grain===undefined?'horizontal':p.grain==='horizontal'?'vertical':undefined;replace([orientCutPiece({...p,grain},selected.rowRotation??0)]);};
+ const cycleGrain=()=>{if(!selected||selected.sourcePartId)return;const p=canonicalCutPiece(selected);const grain=p.grain===undefined?'horizontal':p.grain==='horizontal'?'vertical':undefined;replace([orientCutPiece({...p,grain},selected.rowRotation??0)]);};
  const utilization=l.pieces.reduce((a,p)=>a+(outside(p,l)?0:p.w*p.h),0)/(count*l.width*l.height);
  const pageUtilization=visible.reduce((a,p)=>a+(outside(p,l)?0:p.w*p.h),0)/(l.width*l.height);
  const pageBad=visible.some(p=>outside(p,l)||!legal(p,visible,l.kerf)||!grooveFits(p,offset,blade)||!!p.grain&&!!stockGrain(l)&&p.grain!==stockGrain(l));
@@ -345,7 +345,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
  <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-white border-b border-slate-200 px-3 py-1.5">
    <div className="flex items-center gap-1"><select aria-label="نوع ورق" value={material.id} onChange={e=>onMaterial(e.target.value)} className="h-8 max-w-44 rounded border bg-white px-2 text-base font-bold">{materials.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select><button className={rail()} title="جنس جدید" onClick={onAddMaterial}><Plus size={18}/></button><button className={rail()} title="تغییر نام جنس" onClick={onRenameMaterial}><Pencil size={16}/></button></div>
    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-     <button type="button" role="switch" aria-label="راه چوب ورق" aria-checked={!!stockGrain(l)} className="flex items-center gap-2 px-2 h-8 shrink-0" onClick={()=>{const next={...l,hasGrain:!stockGrain(l)};const pieces:CutPiece[]=[];for(const p of l.pieces)pieces.push(settle(alignGrain(p,stockGrain(next)),pieces,l.kerf));commit({...next,pieces});}}><span>راه چوب</span><span dir="ltr" className={'relative w-9 h-5 rounded-full transition-colors '+(stockGrain(l)?'bg-indigo-600':'bg-slate-300')}><span className={'absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform '+(stockGrain(l)?'translate-x-[18px]':'translate-x-0.5')}/></span></button><span>ابعاد ورق (mm)</span>
+     <button type="button" role="switch" aria-label="راه چوب ورق" aria-checked={!!stockGrain(l)} className="flex items-center gap-2 px-2 h-8 shrink-0" disabled={l.pieces.some(p=>p.sourcePartId&&p.grain)} onClick={()=>{const next={...l,hasGrain:!stockGrain(l)};const pieces:CutPiece[]=[];for(const p of l.pieces)pieces.push(settle(alignGrain(p,stockGrain(next)),pieces,l.kerf));commit({...next,pieces});}}><span>راه چوب</span><span dir="ltr" className={'relative w-9 h-5 rounded-full transition-colors '+(stockGrain(l)?'bg-indigo-600':'bg-slate-300')}><span className={'absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform '+(stockGrain(l)?'translate-x-[18px]':'translate-x-0.5')}/></span></button><span>ابعاد ورق (mm)</span>
      {(['width','height'] as const).map(f=><input aria-label={f==='width'?'طول ورق':'عرض ورق'} key={f+':'+l[f]} className="w-[82px] h-8 rounded-md border border-slate-300 text-center tabular-nums" inputMode="numeric" dir="ltr" defaultValue={l[f]} onBlur={e=>changeSheet(f,num(e.target.value))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>)}
      <label className="flex items-center gap-1">فاصله تیغ <input aria-label="فاصله تیغ" key={l.kerf} className="w-16 h-8 rounded-md border border-slate-300 text-center tabular-nums" inputMode="numeric" dir="ltr" defaultValue={l.kerf} onBlur={e=>changeSheet('kerf',num(e.target.value,0))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/> mm</label>
    </div>

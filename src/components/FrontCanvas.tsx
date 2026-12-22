@@ -1,3 +1,4 @@
+import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
@@ -2044,7 +2045,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         if (bId && boxObj && !Number.isNaN(uCm)) {
           onSetMultiSelection(undefined);
           onSelectUnitDivider?.({ boxId: bId, seamCm: uCm });
-          if (tool !== 'move') return;
+          if (tool !== 'move'||!canResizeLiveUnitSeam(boxObj,uCm)) return;
           const insets = getEffectiveBoxInsets(boxObj);
           const scaleX = Math.max(
             0.2,
@@ -2099,16 +2100,14 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
               onSetMultiSelection(undefined);
               onSelectUnit?.({ boxId: hit.box.id, startCm: uStart, endCm: uEnd });
               if (tool !== 'move') return;
+              const box=hit.box;
+              const insets=getEffectiveBoxInsets(box);
+              const scaleX=Math.max(.2,(box.width-insets.left-insets.right)/Math.max(1,box.width));
+              const seam=nearestLiveUnitSeam(box,((pt.x-originX)/s-box.offsetX-insets.left)/scaleX);
+              if(seam===undefined)return;
               e.currentTarget.setPointerCapture(e.pointerId);
               beginDrag(e.pointerId);
-              dragOp.current = {
-                mode: 'move-box',
-                boxId: hit.box.id,
-                startPt: pt,
-                origX: hit.box.offsetX,
-                lastTargetX: hit.box.offsetX,
-                sessionId: `fbox_${Date.now()}_${Math.random()}`,
-              };
+              dragOp.current={mode:'resize-unit-div',boxId:box.id,origSeamCm:seam,currentSeamCm:seam,startX:pt.x,bx:originX+box.offsetX*s,insetsLeft:insets.left,scaleX};
               return;
             }
           }
@@ -2128,6 +2127,14 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         onSetMultiSelection(undefined);
         onSelectBoxAndDoor(hit.box.id, doorId);
         if (tool !== 'move') return;
+        if(hit.box.type!=='fridge'&&hit.box.units?.length){
+          const box=hit.box,insets=getEffectiveBoxInsets(box),scaleX=Math.max(.2,(box.width-insets.left-insets.right)/Math.max(1,box.width));
+          const seam=nearestLiveUnitSeam(box,((pt.x-originX)/s-box.offsetX-insets.left)/scaleX);
+          if(seam===undefined)return;
+          e.currentTarget.setPointerCapture(e.pointerId);beginDrag(e.pointerId);
+          dragOp.current={mode:'resize-unit-div',boxId:box.id,origSeamCm:seam,currentSeamCm:seam,startX:pt.x,bx:originX+box.offsetX*s,insetsLeft:insets.left,scaleX};
+          return;
+        }
         e.currentTarget.setPointerCapture(e.pointerId);
         beginDrag(e.pointerId);
         dragOp.current = {
@@ -2695,7 +2702,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       op.deltaY = Math.round((op.startPt.y - pt.y) / s);
       onResizeCabinet(op.boxId, op.side, op.deltaX, op.deltaY, false);
     } else if (op.mode === 'resize-unit-div') {
-      const targetCm = ((pt.x - op.bx) / s - op.insetsLeft) / op.scaleX;
+      const targetCm = op.origSeamCm+(pt.x-op.startX)/s/op.scaleX;
       let nextSeam = op.currentSeamCm;
       onMutateWall((w) => {
         const b = w.boxes.find((x) => x.id === op.boxId);

@@ -1,3 +1,4 @@
+import {nearestLiveUnitSeam} from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/diningLayout';
@@ -163,6 +164,7 @@ interface PlanCanvasProps {
     commit: boolean,
     sessionId?: string
   ) => void;
+  onResizeUnitFromPlan?: (wallId:string,boxId:string,oldSeam:number,target:number)=>number | undefined;
   onMoveBoxFromPlan: (
     wallId: string,
     boxId: string,
@@ -246,6 +248,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   onAddWall,
   onMoveWallNode,
   onMoveWall,
+  onResizeUnitFromPlan,
   onMoveBoxFromPlan,
   onMoveApplianceFromPlan,
   onDeleteWall,
@@ -322,6 +325,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   const dragOp = useRef<
     | { mode: 'resize-upper-depth'; wallId: string; boxId: string; angle: number; flip: number;
         startPtCm: { x: number; y: number }; initialDepth: number; lastDepth: number; moved: boolean }
+    | {mode:'resize-plan-unit';wallId:string;boxId:string;angle:number;startPtCm:{x:number;y:number};origin:number;current:number}
     | { mode: 'resize-box'; wallId: string; boxId: string; side: 'left' | 'right'; angle: number;
         start: { x: number; y: number }; dx: number; moved: boolean }
     | { mode: 'pan'; startX: number; startY: number; origX: number; origY: number }
@@ -951,6 +955,15 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       if (w && box) {
         onSelectWall(w.id, box.id);
         if (tool === 'move') {
+          if(box.type!=='fridge'&&box.units?.length){
+            const rad=w.angle*Math.PI/180;
+            const x=(ptCm.x-w.x1Cm)*Math.cos(rad)+(ptCm.y-w.y1Cm)*Math.sin(rad)-box.offsetX;
+            const seam=nearestLiveUnitSeam(box,x);
+            if(seam===undefined)return;
+            e.currentTarget.setPointerCapture(e.pointerId);onBeginDrag();
+            dragOp.current={mode:'resize-plan-unit',wallId:w.id,boxId:box.id,angle:w.angle,startPtCm:ptCm,origin:seam,current:seam};
+            return;
+          }
           e.currentTarget.setPointerCapture(e.pointerId);
           onBeginDrag();
           dragOp.current = {
@@ -1117,6 +1130,12 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
           op.lastDy = totalDy;
           onMoveWall(op.wallId, totalDx, totalDy, op.moveEntireComponent, false, op.sessionId);
         }
+      } else if(op.mode==='resize-plan-unit'){
+        const rad=op.angle*Math.PI/180;
+        const dx=(ptCm.x-op.startPtCm.x)*Math.cos(rad)+(ptCm.y-op.startPtCm.y)*Math.sin(rad);
+        const target=Math.round(op.origin+dx);
+        const next=onResizeUnitFromPlan?.(op.wallId,op.boxId,op.current,target);
+        if(next!==undefined)op.current=next;
       } else if (op.mode === 'move-plan-box') {
         const rad = (op.angle * Math.PI) / 180;
         const deltaProj =

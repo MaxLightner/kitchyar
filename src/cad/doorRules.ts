@@ -199,7 +199,7 @@ export function getFreeSpansInBox(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const localStart = Math.max(0, z.startCm - box.offsetX);
     const localEnd = Math.min(box.width, z.endCm - box.offsetX);
     if (localEnd - localStart > 1) {
@@ -254,7 +254,7 @@ export function getBoxUsableFrontSpan(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = Math.max(0, +(z.startCm - box.offsetX).toFixed(1));
     const le = Math.min(box.width, +(z.endCm - box.offsetX).toFixed(1));
     if (le - ls <= 1) continue;
@@ -316,7 +316,7 @@ export function isDividerNearBlockedCorner(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = +(z.startCm - box.offsetX).toFixed(1);
     const le = +(z.endCm - box.offsetX).toFixed(1);
     if (le <= 0.5 || ls >= box.width - 0.5) continue;
@@ -374,7 +374,7 @@ export function isDoorAdjacentToInsideCorner(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = +(z.startCm - box.offsetX).toFixed(1);
     const le = +(z.endCm - box.offsetX).toFixed(1);
     const doorEnd = +(door.startCm + door.widthCm).toFixed(1);
@@ -468,7 +468,7 @@ export function getUnitsInBox(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = +(z.startCm - box.offsetX).toFixed(1);
     const le = +(z.endCm - box.offsetX).toFixed(1);
     if (ls > 2 && ls < box.width - 2) pts.add(ls);
@@ -554,7 +554,7 @@ function getBaySpanContainingCursor(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = z.startCm - box.offsetX;
     const le = z.endCm - box.offsetX;
     if (ls > 0 && ls < box.width) bounds.push(ls);
@@ -3421,7 +3421,7 @@ export function resizeDoorSafely(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const localStart = z.startCm - box.offsetX;
     if (localStart >= door.startCm + MIN_DOOR_CM - 1) {
       maxRight = Math.min(maxRight, localStart);
@@ -4893,7 +4893,7 @@ export function getBoxFrameInsets(box: CabinetBox): {
   top: number;
   bottom: number;
 } {
-  const res = { left: 0, right: 0, top: 0, bottom: 0 };
+  const res = { left: box.fridgeSurroundInsetCm ?? 0, right: box.fridgeSurroundInsetCm ?? 0, top: 0, bottom: 0 };
   for (const f of box.frames || []) {
     if (f.side === 'left') res.left = Math.max(res.left, f.widthCm);
     else if (f.side === 'right') res.right = Math.max(res.right, f.widthCm);
@@ -4933,7 +4933,7 @@ export function getBoxSideExposure(
     const tierMatches =
       z.tier === boxTier ||
       ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
 
     if (z.startCm <= 2) {
       if (box.offsetX < z.endCm - 1 || Math.abs(box.offsetX - z.endCm) <= 2) {
@@ -5777,6 +5777,17 @@ export function getDoorsInHorizontalRange(
  * Resizes a unit divider (`oldSeamCm` -> `newSeamCm`) inside a cabinet box while keeping all linked
  * doors, drawer ratios, styles, hinge sides, handles, shelves, and seam frames 100% synchronized.
  */
+export function nearestLiveUnitSeam(box:CabinetBox,x:number):number|undefined{
+  const u=box.units?.find(u=>x>=u.startCm-.1&&x<=u.endCm+.1);
+  const candidates=u?[u.startCm,u.endCm]:box.unitDividers;
+  return candidates.filter(n=>canResizeLiveUnitSeam(box,n)).sort((a,b)=>Math.abs(a-x)-Math.abs(b-x))[0];
+}
+export function canResizeLiveUnitSeam(box:CabinetBox,seam:number):boolean{
+  if(box.type==='fridge'||box.linkedToBoxId)return false;
+  if(!box.units?.length)return box.unitDividers.some(n=>Math.abs(n-seam)<.1);
+  const l=box.units.find(u=>Math.abs(u.endCm-seam)<.1),r=box.units.find(u=>Math.abs(u.startCm-seam)<.1);
+  return !!l&&!!r&&[l,r].every(u=>!u.applianceIds.length&&['cabinet','drawers','lift','pantry'].includes(u.kind));
+}
 export function resizeUnitDividerWithDoorsSync(
   box: CabinetBox,
   oldSeamCm: number,
@@ -5789,6 +5800,7 @@ export function resizeUnitDividerWithDoorsSync(
   rightUnit: { startCm: number; endCm: number };
 } | null {
   if (box.type === 'fridge') return null;
+  if (!canResizeLiveUnitSeam(box,oldSeamCm)) return null;
   const units = getUnitsInBox(box, blockedZones);
   const rightIdx = units.findIndex((u) => Math.abs(u.startCm - oldSeamCm) <= 2);
   if (rightIdx <= 0) return null;
@@ -5802,7 +5814,7 @@ export function resizeUnitDividerWithDoorsSync(
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
 
   const getDoorBounds = (d: DoorUnit) => {
-    const min = d.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
+    const min = d.hardwareKind==='pantry-pullout'?MIN_PANTRY_CM:d.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : d.kind==='drawer'?DRAWER_MIN_CM:MIN_DOOR_CM;
     const max =
       d.kind === 'lift' && isWall
         ? MAX_LIFT_DOOR_CM
@@ -5820,14 +5832,14 @@ export function resizeUnitDividerWithDoorsSync(
     : MIN_DOOR_CM;
   const leftMax = leftDoors.length
     ? leftDoors.reduce((s, d) => s + getDoorBounds(d).max, 0)
-    : Math.max(MIN_DOOR_CM, rightBound - leftBound - MIN_DOOR_CM);
+    : Math.min(125,Math.max(MIN_DOOR_CM, rightBound - leftBound - MIN_DOOR_CM));
 
   const rightMin = rightDoors.length
     ? rightDoors.reduce((s, d) => s + getDoorBounds(d).min, 0)
     : MIN_DOOR_CM;
   const rightMax = rightDoors.length
     ? rightDoors.reduce((s, d) => s + getDoorBounds(d).max, 0)
-    : Math.max(MIN_DOOR_CM, rightBound - leftBound - MIN_DOOR_CM);
+    : Math.min(125,Math.max(MIN_DOOR_CM, rightBound - leftBound - MIN_DOOR_CM));
 
   const minSeam = Math.max(leftBound + leftMin, rightBound - rightMax);
   const maxSeam = Math.min(leftBound + leftMax, rightBound - rightMin);
@@ -6843,7 +6855,7 @@ export function getBoxCarpentryElements(
   for (const z of blockedZones) {
     const tierMatches =
       z.tier === boxTier || ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = +(z.startCm - box.offsetX).toFixed(1);
     const le = +(z.endCm - box.offsetX).toFixed(1);
 
@@ -7620,6 +7632,7 @@ export function alignWallAndBaseDoorSeams(
     message: `خطوط درز عمودی ${updatedBoxes} باکس دیواری (بدون دست‌کاری کنج و هود/آبچکان) با پایین هم‌راستا شد`,
   };
 }
+
 
 
 

@@ -5,7 +5,10 @@ import type { BoxKind } from './types';
 export type StockCuboid=[number,number,number,number,number,number];
 export interface CarcassPart {
   id:string;
-  kind:'side-left'|'side-right'|'floor'|'roof'|'fiber'|'brace';
+  kind:'side-left'|'side-right'|'floor'|'roof'|'fiber'|'brace'|'trim-front'|'trim-return';
+  /** Exact plan polygon of a mitered vertical strip. */
+  miterPolygonXZ?: [number,number][];
+  miterEdge?: 'left'|'right';
   stock:StockCuboid;
   grooves:StockCuboid[];
   solids:StockCuboid[];

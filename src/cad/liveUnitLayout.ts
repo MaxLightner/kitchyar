@@ -1,3 +1,5 @@
+import { alignAboveFridge } from './fridgePlacement';
+import { MIN_DOOR_CM, MAX_DOOR_CM, MIN_PANTRY_CM } from './constants';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
 import { applianceSupport } from './sinkGeometry';
 import { effectiveHoodKind, getBoxUsableFrontSpan, getWallHorizontalDrawerRatios, uid } from './doorRules';
@@ -15,10 +17,10 @@ export const isLiveRun = (b: CabinetBox) => !b.linkedToBoxId && ['base', 'wall',
  * A 250cm run is 100 + 50 drawers + 100. Widths 60–80 are one drawer/lift bay. */
 export function regularLiveBays(start: number, end: number, base: boolean): LiveBay[] {
   const width = end - start;
-  if (width <= EPS) return [];
-  if (width < 15 - EPS) return [{start,end,kind:'filler'}];
-  if (width < 40 - EPS) return [{ start, end, kind: 'pantry' }];
-  const min = Math.ceil((width - EPS) / 60), max = Math.floor((width + EPS) / 40);
+  if (!Number.isFinite(width)||width <= EPS) return [];
+  if (width < MIN_PANTRY_CM - EPS) return [{start,end,kind:'filler'}];
+  if (width < MIN_DOOR_CM - EPS) return [{ start, end, kind: 'pantry' }];
+  const min = Math.ceil((width - EPS) / MAX_DOOR_CM), max = Math.floor((width + EPS) / MIN_DOOR_CM);
   if (max < min) return [{ start, end, kind: base ? 'drawers' : 'lift' }];
   const leaves = Math.max(min, Math.min(max, Math.round(width / 50)));
   const single = leaves % 2 ? (leaves >= 5 ? 2 * Math.floor(leaves / 4) : leaves - 1) : -1;
@@ -32,7 +34,7 @@ export function regularLiveBays(start: number, end: number, base: boolean): Live
   return result;
 }
 
-export const isVoidUnit=(u:Pick<LiveBay,'kind'>)=>['machine','hood','filler'].includes(u.kind);
+export const isVoidUnit=(u:Pick<LiveBay,'kind'>)=>['machine','hood','filler','corner-void'].includes(u.kind);
 const isUpper=(b:CabinetBox)=>['wall','wall-deep'].includes(b.type);
 const overlaps=(a:number,b:number,c:number,d:number)=>a<d-EPS&&b>c+EPS;
 function equipmentBays(box: CabinetBox, wall: Wall, from: number, to: number): LiveBay[] {
@@ -90,6 +92,7 @@ function canExtend(b: LiveBay | undefined, by: number): boolean {
  * defines the minimum sink cabinet. Absorb non-useful slivers into its unit;
  * reserve useful narrow gaps for a pull-out instead. */
 export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone[] = [], preferred?:number[]): LiveBay[] {
+  if(box.linkedToBoxId&&box.fridgeSurroundInsetCm)return [{start:0,end:box.width,kind:'cabinet'}];
   const {startCm: from, endCm: to} = getBoxUsableFrontSpan(box, zones);
   const fixed = equipmentBays(box, wall, from, to);
   for(let i=0;i<fixed.length;i++){
@@ -102,7 +105,8 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
     else if(left+right>=need-EPS){b.start=round(b.start-left);b.end=round(b.end+need-left);}
   }
   const result: LiveBay[] = [];
-  if(from>EPS)result.push({start:0,end:from,kind:'corner'});
+  const cornerKind=(s:number,e:number):Kind=>zones.some(z=>(!z.boxId||z.boxId===box.id)&&z.tier===(box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower')&&z.role==='side-profile'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm))?'corner-void':'corner';
+  if(from>EPS)result.push({start:0,end:from,kind:cornerKind(0,from)});
   for (let i = 0; i <= fixed.length; i++) {
     const left = fixed[i-1], right = fixed[i];
     const start = left?.end ?? from, end = right?.start ?? to, gap = end-start;
@@ -120,7 +124,7 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
     }
     if (right) result.push(right);
   }
-  if(to<box.width-EPS)result.push({start:to,end:box.width,kind:'corner'});
+  if(to<box.width-EPS)result.push({start:to,end:box.width,kind:cornerKind(to,box.width)});
   return result;
 }
 
@@ -242,6 +246,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
   if(previous===next)return;
   for(const wall of next.walls) {
     const prior=previous.walls.find(w=>w.id===wall.id);
+    for(const fridge of wall.boxes.filter(b=>b.type==='fridge'))alignAboveFridge(wall,fridge);
     const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
     const oldZones=prior?getCornerBlockedZonesForWall(prior,previous.walls,previous.cornerOwners):[];
     // A fridge cut can create a new right-side box id. Reattach surviving
@@ -255,7 +260,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
         if(found)a.boxId=found.id;
       }
     }
-    const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,getBoxUsableFrontSpan(b,z),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
+    const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,b.fridgeSurroundInsetCm,getBoxUsableFrontSpan(b,z),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
     const equipment=(b:CabinetBox,w:Wall)=>JSON.stringify(w.appliances.filter(a=>isUpper(b)?a.kind==='gas'||a.kind==='sink':a.boxId===b.id).map(a=>[a.id,a.kind,a.offsetX,a.width,a.sinkModel,a.hoodKind,a.elevY]));
     const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves]);
     for(const box of wall.boxes){

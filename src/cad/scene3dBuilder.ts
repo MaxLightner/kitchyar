@@ -1420,6 +1420,7 @@ function buildUpperCornerInfills3D(
     if (!wA || !wB) continue;
 
     const geom = analyzeCornerJunction(wA, j.wallAEnd, wB, j.wallBEnd);
+    if(geom.kind==='inside-90'&&wA.boxes.some(b=>b.units?.length)&&wB.boxes.some(b=>b.units?.length))continue;
     const vA = getWallVectors(wA);
     const vB = getWallVectors(wB);
     const cornerPos =
@@ -1737,7 +1738,7 @@ function buildBox3D(ctx: {
   if (box.type === 'fridge') {
     const model = box.fridgeModel || 'side-by-side';
     const cfg = FRIDGE_MODELS[model];
-    const hasFridgeFrame = box.hasFridgeFrame ?? doesFridgeTouchCabinet(wall, box);
+    const hasFridgeFrame = box.hasFridgeFrame ?? true;
     const ff = hasFridgeFrame ? FRIDGE_FRAME_CM * CM : 0;
     // Regular enclosures are 60 or 80cm deep. The fridge front ALWAYS
     // protrudes at least 15cm in front of this surround. Concealed fronts
@@ -1746,17 +1747,25 @@ function buildBox3D(ctx: {
       (box.fridgeFrameDepthCm === 80 ? 0.80 : 0.60);
 
     if (ff > 0) {
-      const fLeft = new THREE.Mesh(new THREE.BoxGeometry(ff, bh, frameDepth), boxBodyMat);
-      fLeft.position.set(bx + ff / 2, by + bh / 2, normalSign * (frameDepth / 2));
-      const fRight = new THREE.Mesh(new THREE.BoxGeometry(ff, bh, frameDepth), boxBodyMat);
-      fRight.position.set(bx + bw - ff / 2, by + bh / 2, normalSign * (frameDepth / 2));
-      const fTop = new THREE.Mesh(new THREE.BoxGeometry(bw, ff, frameDepth), boxBodyMat);
-      fTop.position.set(bx + bw / 2, by + bh - ff / 2, normalSign * (frameDepth / 2));
-      fLeft.userData = fRight.userData = fTop.userData = { kind: 'box', wallId: wall.id, boxId: box.id } as Scene3DHitData;
-      grp.add(fLeft, fRight, fTop);
-      interactables.push(fLeft, fRight, fTop);
+      for(const {unit,parts} of buildUnitCarcasses(box,wall,blockedZones)){
+        for(const part of parts){
+          let mesh:THREE.Mesh;
+          const [x,y,z,X,Y,Z]=part.stock;
+          if(part.miterPolygonXZ){
+            const shape=new THREE.Shape(part.miterPolygonXZ.map(([a,b])=>new THREE.Vector2(a*CM,-b*CM*normalSign)));
+            const geometry=new THREE.ExtrudeGeometry(shape,{depth:(Y-y)*CM,bevelEnabled:false});
+            geometry.rotateX(-Math.PI/2);
+            mesh=new THREE.Mesh(geometry,boxBodyMat);
+            mesh.position.set(bx,by+y*CM,0);
+          }else{
+            mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),boxBodyMat);
+            mesh.position.set(bx+(x+X)/2*CM,by+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
+          }
+          mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:unit.id+'_'+part.id};
+          mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
+        }
+      }
     }
-
     const fW = Math.max(0.4, bw - ff * 2 - (hasFridgeFrame ? .020 : 0));
     const fH = Math.max(1.2, cfg.height * CM);
     const fD = box.fridgeConcealed ? frameDepth - 0.042 : bd - 0.045;
@@ -2510,7 +2519,7 @@ function buildDoor3D(ctx: {
   for (const z of blockedZones) {
     const tierMatches =
       z.tier === boxTier || ((box.type === 'tall' || box.type === 'closet') && z.tier === 'lower');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const ls = +(z.startCm - box.offsetX).toFixed(1);
     const le = +(z.endCm - box.offsetX).toFixed(1);
     if (door.widthCm >= 34 && Math.abs(door.startCm - le) <= 0.8) {

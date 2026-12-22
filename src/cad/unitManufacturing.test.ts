@@ -67,3 +67,66 @@ test('hidden hood belongs to a single upper unit and has an opening for its bott
   assert.ok(!hood.parts.some(p=>p.kind==='floor'));
   assert.ok(!upper.units?.some(u=>u.kind==='hood-hidden'));
 });
+
+test('fridge surround has full-height sides, 5cm miter strips and only two upper boards',()=>{
+  const p=make(),wall=p.walls[0];
+  const fridge=createEmptyBox('fridge',250,100),upper=createEmptyBox('wall-deep',250,100);
+  fridge.hasFridgeFrame=true;fridge.fridgeModel='side-by-side';upper.linkedToBoxId=fridge.id;upper.elevY=190;upper.height=50;
+  wall.boxes.push(fridge,upper);initializeProjectUnits(p);
+  const surround=buildUnitCarcasses(fridge,wall)[0],cap=buildUnitCarcasses(upper,wall)[0];
+  assert.equal(surround.parts.length,6);
+  assert.equal(surround.parts.filter(p=>p.miterPolygonXZ).length,4);
+  assert.equal(surround.unit.heightCm,upper.elevY+upper.height-fridge.elevY);
+  assert.equal(cap.x0,5);assert.equal(cap.x1,95);
+  assert.deepEqual(cap.parts.map(p=>p.kind),['floor','roof']);
+  const cuts=collectCutMasterParts(p).filter(c=>c.boxId===fridge.id);
+  assert.equal(cuts.filter(c=>c.miterAngle===45).length,4);
+  assert.equal(cuts.filter(c=>c.miterAngle===45&&c.widthMm===50).length,4);
+});
+test('solid finish uses no grain; patterned faces and drawer grooves retain data',()=>{
+  const p=initializeProjectUnits(make());
+  const designed=applySmartKitchenDesign(p).next;
+  const plain=collectCutMasterParts(designed);
+  assert.ok(plain.every(c=>c.grain==='none'));
+  assert.ok(plain.some(c=>c.grooves?.some(g=>g.widthMm===3&&g.depthMm===3)));
+  assert.ok(plain.some(c=>c.grooves?.some(g=>g.widthMm===6&&g.depthMm===4)));
+  designed.walls[0].boxes[0].texture='oak';
+  const textured=collectCutMasterParts(designed);
+  assert.ok(textured.some(c=>c.category==='DOOR'&&c.grain==='vertical'));
+  assert.ok(textured.some(c=>c.category==='DRAWER_FRONT'&&c.grain==='horizontal'));
+  assert.ok(textured.filter(c=>c.category==='UNIT_BACK').every(c=>c.grain==='none'));
+});
+test('mixed-depth upper right corner has one physical owner and no second body',()=>{
+  const p=make(),a=p.walls[0],b=createWall('B',500,0,500,300,1);
+  a.boxes=[createEmptyBox('wall',300,200)];b.boxes=[createEmptyBox('wall-deep',0,200)];
+  a.boxes[0].elevY=160;b.boxes[0].elevY=180;
+  a.boxes[0].height=80;b.boxes[0].height=60;
+  p.walls.push(b);initializeProjectUnits(p);
+  const units=p.walls.flatMap(w=>w.boxes.flatMap(b=>b.units??[]));
+  assert.equal(units.filter(u=>u.kind==='corner').length,1);
+  assert.equal(units.filter(u=>u.kind==='corner-void').length,1);
+  assert.ok(p.walls.every(w=>w.boxes.every(b=>buildUnitCarcasses(b,w).every(c=>c.unit.kind!=='corner-void'))));
+});
+
+test('generated grain follows stock and rotates machining coordinates with the blank',async()=>{
+  const {alignGrain,stockGrain,rotateCutPiece,canonicalCutPiece}=await import('./cutMaster');
+  const p={id:1,sourcePartId:'panel',x:0,y:0,w:500,h:800,grain:'vertical' as const,operations:{groove:{left:true}},grooves:[{edge:'left' as const,offsetMm:16,widthMm:3,depthMm:3,lengthMm:800}]};
+  const l={width:2800,height:2070,kerf:3,pieces:[p],hasGrain:false};
+  assert.equal(stockGrain(l),'horizontal');
+  const oriented=alignGrain(p,stockGrain(l));
+  assert.equal(oriented.grain,'horizontal');
+  assert.equal(oriented.grooves?.[0].edge,'top');
+  assert.equal(canonicalCutPiece(oriented).grooves?.[0].edge,'left');
+});
+test('only a free adjacent seam can be dragged; machine boundaries cannot move',async()=>{
+  const {canResizeLiveUnitSeam,resizeUnitDividerWithDoorsSync}=await import('./doorRules');
+  const p=initializeProjectUnits(make()),w=p.walls[0],b=w.boxes[0];
+  assert.ok(canResizeLiveUnitSeam(b,100));
+  assert.ok(resizeUnitDividerWithDoorsSync(b,100,95)?.ok);
+  assert.equal(b.width,250);assert.equal(b.offsetX,0);
+  const prior=structuredClone(p);
+  w.appliances=[{id:'wash',kind:'washing',boxId:b.id,offsetX:100,width:60}];
+  synchronizeLiveUnitLayouts(prior,p);
+  assert.equal(canResizeLiveUnitSeam(b,100),false);
+  assert.equal(canResizeLiveUnitSeam(b,160),false);
+});

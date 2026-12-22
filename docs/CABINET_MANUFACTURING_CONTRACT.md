@@ -1,0 +1,9 @@
+# Unit-based cabinet design and production contract
+
+- Cabinet runs own their endpoints; their manufacturing bays are recalculated in real time. Cabinet body drag moves an adjacent legal seam and never moves a whole cabinet run. Appliances and blocked corners anchor their openings. Outer handles control run length.
+- Hinged fronts are nominally 40–60 cm per leaf; paired leaves, drawers and usable pantry units are preferred to dead gaps. Equipment openings are not carcasses. A machine opening has no bottom, roof, back or inherited panel.
+- Framed refrigerator: independent full-height side boards; 50 mm front and 50 mm return strips with 45° joints. Linked upper cabinet has two spanning boards and no duplicated sides or back. Real refrigerator height and physical model remain independent.
+- At a right-angle corner, upper boxes interact when elevations overlap, irrespective of wall/wall-deep classification. Owner creates the physical corner bay, non-owner reserves the overlap as a void. Angled corner machining is outside the rectangular-cut contract.
+- Cut Master obtains unit stock from the same generator as the 3D carcasses. Imported records include material/color/texture signature, thickness, directional grain only for directional materials, banding edge flags, 45° miter edge and groove offset/width/depth/length. Rotation transforms edge metadata. Back and drawer bottoms use separate material groups.
+- Patterned imported stock cannot be made nondirectional in Cut Master; orientation must match sheet grain. Manual pieces can still be configured manually. Imported layouts regenerate when the project part fingerprint changes.
+- Production output remains rectangular blank planning; machine-specific CNC toolpaths, arbitrary angled joints, and detailed fittings are not certified by this contract.

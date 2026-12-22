@@ -1,14 +1,52 @@
-import { buildCarcassParts, type CarcassPart } from './carcassParts';
+import { buildCarcassParts, type CarcassPart, type StockCuboid } from './carcassParts';
+import { CABINET_BOARD_CM, FRIDGE_FRAME_CM } from './constants';
 import { getBoxFrameInsets } from './doorRules';
 import { isVoidUnit, resolveCabinetUnits } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, CabinetUnit, Wall } from './types';
 
 export interface UnitCarcass { unit: CabinetUnit; x0:number; x1:number; parts:CarcassPart[] }
 
+function surroundUnit(box:CabinetBox,height:number,depth:number):CabinetUnit{
+  return {id:box.id+'_surround',kind:'cabinet',startCm:0,endCm:box.width,widthCm:box.width,heightCm:height,depthCm:depth,applianceIds:[],frontIds:[],shelfIds:[]};
+}
+export function buildFridgeSurround(box:CabinetBox,wall:Wall):UnitCarcass[]{
+  if(!(box.hasFridgeFrame??true))return [];
+  const upper=wall.boxes.find(b=>b.linkedToBoxId===box.id);
+  const h=Math.max(box.height,upper?upper.elevY+upper.height-box.elevY:0);
+  const d=box.fridgeConcealed?box.depth:box.fridgeFrameDepthCm??60;
+  const w=box.width,t=CABINET_BOARD_CM,f=FRIDGE_FRAME_CM;
+  if(w<=2*f||d<=f||h<=0)return [];
+  const parts:CarcassPart[]=[];
+  const add=(id:string,kind:CarcassPart['kind'],stock:StockCuboid,polygon?:[number,number][],edge?:'left'|'right')=>{
+    parts.push({id,kind,stock,solids:polygon?[]:[stock],grooves:[],miterPolygonXZ:polygon,miterEdge:edge});
+  };
+  add('surround-left','side-left',[0,0,0,t,h,d-t]);
+  add('surround-right','side-right',[w-t,0,0,w,h,d-t]);
+  const face:[number,number][]=[[0,d-t],[f-t,d-t],[f,d],[0,d]];
+  const ret:[number,number][]=[[f-t,d-f],[f,d-f],[f,d],[f-t,d-t]];
+  const mirror=(p:[number,number][]):[number,number][]=>p.map(([x,z]):[number,number]=>[w-x,z]).reverse();
+  add('face-left','trim-front',[0,0,d-t,f,h,d],face,'right');
+  add('face-right','trim-front',[w-f,0,d-t,w,h,d],mirror(face),'left');
+  add('return-left','trim-return',[f-t,0,d-f,f,h,d],ret,'right');
+  add('return-right','trim-return',[w-f,0,d-f,w-f+t,h,d],mirror(ret),'right');
+  return [{unit:surroundUnit(box,h,d),x0:0,x1:w,parts}];
+}
+
 /** This is the sole physical blank generator for a rectangular unit.
  * Coordinates are cm, relative to the run. A machine opening has no blanks. */
 export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):UnitCarcass[]{
+  if(box.type==='fridge')return buildFridgeSurround(box,wall);
   const frame=getBoxFrameInsets(box);
+  const fridge=wall.boxes.find(b=>b.id===box.linkedToBoxId&&b.type==='fridge');
+  if(fridge&&(fridge.hasFridgeFrame??true)){
+    const f=FRIDGE_FRAME_CM,t=CABINET_BOARD_CM,h=box.height,d=Math.max(12,box.depth-2),w=box.width-2*f;
+    if(w<=0||h<=2*t)return [];
+    const parts:CarcassPart[]=[['floor',[0,0,0,w,t,d]],['roof',[0,h-t,0,w,h,d]]].map(([kind,b])=>{
+      const stock=b as StockCuboid;
+      return {id:kind as string,kind:kind as 'floor'|'roof',stock,solids:[stock],grooves:[]};
+    });
+    return [{unit:resolveCabinetUnits(box,wall,zones)[0]??surroundUnit(box,h,d),x0:f,x1:box.width-f,parts}];
+  }
   const scale=Math.max(.2,(box.width-frame.left-frame.right)/Math.max(1,box.width));
   const units=resolveCabinetUnits(box,wall,zones);
   // Appliance boundaries are real dimensions, not coordinates to rescale when

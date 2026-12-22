@@ -347,7 +347,23 @@ export function getCornerBlockedZonesForWall(
     const geom = analyzeCornerJunction(wall, myEnd, otherWall, otherEnd);
     if (geom.kind === 'outside' || geom.kind === 'mismatched') continue;
 
-    const tiers: Array<'lower' | 'wall-lower' | 'wall-upper'> = ['lower', 'wall-lower', 'wall-upper'];
+    // Upper elevations are physical, not categorical: a stepped and a simple
+    // upper run can meet if their vertical intervals actually intersect.
+    const upper=(b:CabinetBox)=>b.type==='wall'||b.type==='wall-deep';
+    if(geom.kind==='inside-90'){
+      const owner=j.ownerWallId===wall.id;
+      for(const b of wall.boxes.filter(upper)){
+        const dist=myEnd==='start'?b.offsetX:wall.length-b.offsetX-b.width;
+        const contacts=otherWall.boxes.filter(c=>upper(c)&&
+          b.elevY<c.elevY+c.height-.1&&b.elevY+b.height>c.elevY+.1&&
+          dist<c.depth+.1&&(otherEnd==='start'?c.offsetX:otherWall.length-c.offsetX-c.width)<b.depth+.1);
+        if(!contacts.length)continue;
+        const d=Math.max(...contacts.map(c=>c.depth));
+        zones.push({boxId:b.id,startCm:myEnd==='start'?0:Math.max(0,wall.length-d),endCm:myEnd==='start'?Math.min(wall.length,d):wall.length,
+          depthCm:d,tier:getBoxTier(b),role:owner?'blind-behind':'side-profile',otherWallName:otherWall.name,cornerKey:j.key});
+      }
+    }
+    const tiers: Array<'lower' | 'wall-lower' | 'wall-upper'> = geom.kind==='inside-90'?['lower']:['lower','wall-lower','wall-upper'];
 
     for (const tier of tiers) {
       if (geom.kind === 'inside-angled') {
@@ -454,7 +470,7 @@ export function isBoxIntervalBlocked(
       (boxTier === 'wall-lower' && z.tier === 'wall-lower') ||
       (boxTier === 'wall-upper' && z.tier === 'wall-upper') ||
       (box.type === 'tall' || box.type === 'closet');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
     const overlap = Math.min(absEnd, z.endCm) - Math.max(absStart, z.startCm);
     if (overlap > 2) return z;
   }
@@ -481,7 +497,7 @@ export function getPlanVisualSpanForBox(
     const tierMatches =
       z.tier === tier ||
       (box.type === 'tall' || box.type === 'closet');
-    if (!tierMatches) continue;
+    if (!tierMatches || (z.boxId && z.boxId !== box.id)) continue;
 
     if (z.startCm === 0 && startCm < z.endCm) {
       startCm = Math.min(endCm, z.endCm);

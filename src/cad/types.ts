@@ -188,7 +188,7 @@ export interface WardrobeSettings {
 }
 
 export type CabinetUnitKind = 'cabinet' | 'drawers' | 'lift' | 'pantry' | 'sink' | 'gas' |
-  'machine' | 'hood' | 'hood-hidden' | 'dish-rack' | 'oven' | 'corner' | 'filler';
+  'machine' | 'hood' | 'hood-hidden' | 'dish-rack' | 'oven' | 'corner' | 'corner-void' | 'filler';
 
 /** A manufacturing bay. All coordinates refer to the parent run, in cm.
  * Appliance openings have their own identity but no wood carcass. */
@@ -234,6 +234,7 @@ export interface CabinetBox {
   roughness?: number;
   /** Links e.g. over-fridge upper cabinet to its parent fridge box */
   linkedToBoxId?: string;
+  fridgeSurroundInsetCm?: number;
   /** Persistent identity of the two independent bodies of a stepped upper cabinet. */
   steppedGroupId?: string;
   tierGroupId?: string;
@@ -353,6 +354,7 @@ export interface CornerJunction {
 }
 
 export interface BlockedZone {
+  boxId?: string;
   startCm: number;
   endCm: number;
   depthCm: number;

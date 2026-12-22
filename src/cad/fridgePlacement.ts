@@ -29,6 +29,7 @@ export function alignAboveFridge(wall: Wall, fridge: CabinetBox): void {
   upper.height = Math.max(20, top - bottom);
   upper.offsetX = fridge.offsetX;
   upper.width = fridge.width;
+  upper.fridgeSurroundInsetCm = hasFrame ? FRIDGE_FRAME_CM : 0;
   if (upper.doors.length === 1) {
     upper.doors[0].startCm = 0;
     upper.doors[0].widthCm = upper.width;

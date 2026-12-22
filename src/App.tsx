@@ -4138,6 +4138,18 @@ export default function App() {
                   }}
                   onMoveWallNode={handleMoveWallNode}
                   onMoveWall={handleMoveWall}
+                  onResizeUnitFromPlan={(wallId,boxId,oldSeam,target)=>{
+                    const w=project.walls.find(w=>w.id===wallId),box=w?.boxes.find(b=>b.id===boxId);
+                    if(!w||!box)return;
+                    const blocked=getCornerBlockedZonesForWall(w,project.walls,project.cornerOwners);
+                    const result=resizeUnitDividerWithDoorsSync(structuredClone(box),oldSeam,target,blocked);
+                    if(!result?.ok)return;
+                    mutateWallById(wallId,wall=>{
+                      const b=wall.boxes.find(b=>b.id===boxId);
+                      if(b)resizeUnitDividerWithDoorsSync(b,oldSeam,result.seamCm,blocked);
+                    },false);
+                    return result.seamCm;
+                  }}
                   onMoveBoxFromPlan={handleMoveBox}
                   onMoveApplianceFromPlan={handleMoveAppliance}
                   onDeleteWall={handleDeleteWall}
@@ -4778,3 +4790,4 @@ export default function App() {
     </ToolGuideHost.Provider>
   );
 }
+

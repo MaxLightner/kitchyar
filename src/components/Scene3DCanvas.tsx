@@ -1,3 +1,4 @@
+import {nearestLiveUnitSeam,canResizeLiveUnitSeam} from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { UnifiedARSession, initialARState } from '../ar/unifiedARSession';
 import { ARControls } from './ARControls';
@@ -1761,7 +1762,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         }
         if (data.kind === 'unit-div' && data.boxId && data.seamCm !== undefined) {
           cur.onSelectUnitDivider(wall.id, { boxId: data.boxId, seamCm: data.seamCm });
-          if (moveActive && wallProj) {
+          if (moveActive && wallProj && wall.boxes.some(b=>b.id===data.boxId&&canResizeLiveUnitSeam(b,data.seamCm!))) {
             controls.enabled = false;
             e.stopImmediatePropagation();
             try { dom.setPointerCapture(e.pointerId); } catch {}
@@ -1845,6 +1846,15 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           }
 
           if (moveActive && box && wallProj) {
+            if(box.type!=='fridge'&&box.units?.length){
+              const seam=nearestLiveUnitSeam(box,wallProj.xCm-box.offsetX);
+              if(seam===undefined)return;
+              controls.enabled=false;e.stopPropagation();
+              try{dom.setPointerCapture(e.pointerId);}catch{}
+              beginModelDrag(e.pointerId);
+              drag3DRef.current={kind:'resize-unit-divider',wallId:wall.id,boxId:box.id,seamCm:seam,startSeamCm:seam,startDot:wallProj.xCm};
+              return;
+            }
             controls.enabled = false;
             e.stopPropagation();
             try {

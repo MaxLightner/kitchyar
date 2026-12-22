@@ -1,8 +1,9 @@
 import { buildUnitCarcasses } from './unitManufacturing';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
-import { APRON_SINK_DEPTH_CM, CABINET_BACK_CM, CABINET_BOARD_CM, CORNER_FILLER_CM } from './constants';
+import { APRON_SINK_DEPTH_CM, CABINET_BACK_CM, CABINET_BOARD_CM, CORNER_FILLER_CM, CABINET_FINISHES } from './constants';
 import { drawerMountingBounds } from './drawerMounting';
-import { buildDrawerParts } from './carcassParts';
+import type { CutEdge, CutGroove, EdgeOperations } from './cutMaster';
+import { buildDrawerParts, type CarcassPart } from './carcassParts';
 import { findParentBoxForAppliance, getBoxFrameInsets, getDoorFrontPanels } from './doorRules';
 import type {
   CabinetBox,
@@ -41,6 +42,9 @@ export interface CutMasterPart {
   thicknessMm: number;
   grain: 'vertical' | 'horizontal' | 'none';
   label: string;
+  operations?: EdgeOperations;
+  grooves?: CutGroove[];
+  miterAngle?:number;
 }
 
 function sanitizeToken(raw?: string | null): string {
@@ -66,11 +70,28 @@ export function buildMaterialSignature(
     return `back-hdf-${CABINET_BACK_CM*10}mm_white`;
   }
   const finish = sanitizeToken(door?.finish ?? box.finish ?? project.cabinetFinish ?? 'warm-white');
-  const texture = sanitizeToken(box.texture ?? project.cabinetTexture ?? 'smooth');
-  const color = box.color ? `_${sanitizeToken(box.color)}` : '';
-  return `${finish}_${texture}${color}`;
+  const texture = sanitizeToken(door?.finish?'smooth':box.texture ?? project.cabinetTexture ?? 'smooth');
+  const color = !door?.finish && box.color ? `_${sanitizeToken(box.color)}` : '';
+  return `mdf_${finish}_${texture}${color}`;
 }
 
+const neutral='mdf-carcass-neutral';
+function grainFor(project:ProjectState,box:CabinetBox,door?:DoorUnit):boolean{
+  const finish=door?.finish??box.finish??project.cabinetFinish??'warm-white';
+  const texture=door?.finish?'smooth':box.texture??project.cabinetTexture??'smooth';
+  return !!CABINET_FINISHES[finish]?.woodGrain||texture==='oak'||texture==='walnut';
+}
+function machining(p:CarcassPart,axisW:number,axisH:number,axisT:number,band?:CutEdge):Pick<CutMasterPart,'operations'|'grooves'|'miterAngle'>{
+  const mm=(n:number)=>Math.round(n*100)/10;
+  const grooves:CutGroove[]=p.grooves.map(g=>{
+    const span=(axis:number)=>g[axis+3]-g[axis];
+    const horizontal=span(axisW)>=span(axisH),axis=horizontal?axisH:axisW;
+    const near=g[axis]-p.stock[axis],far=p.stock[axis+3]-g[axis+3];
+    const edge:CutEdge=horizontal?(near<=far?'top':'bottom'):(near<=far?'left':'right');
+    return {edge,offsetMm:mm(Math.min(near,far)),widthMm:mm(span(axis)),depthMm:mm(span(axisT)),lengthMm:mm(span(horizontal?axisW:axisH))};
+  });
+  return {grooves,operations:{band:band?{[band]:true}:{},miter:p.miterEdge?{[p.miterEdge]:true}:{},groove:Object.fromEntries(grooves.map(g=>[g.edge,true]))},miterAngle:p.miterEdge?45:undefined};
+}
 /**
  * Generates a distinct, structured part ID separating doors, unit carcasses, back panels,
  * shelves, dividers, and fillers, while encoding the active material/color/texture signature.
@@ -110,15 +131,16 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       for(const {unit,parts:blanks} of buildUnitCarcasses(box,wall,zones)){
         for(const p of blanks){
           const [x,y,z,X,Y,Z]=p.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
-          const isSide=p.kind==='side-left'||p.kind==='side-right',isBack=p.kind==='fiber';
-          const category:CutPartCategory=isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
+          const isSide=p.kind==='side-left'||p.kind==='side-right'||p.kind==='trim-return',isBack=p.kind==='fiber',trimFace=p.kind==='trim-front';
+          const category:CutPartCategory=trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
           const dims=[dx,dy,dz].sort((a,b)=>a-b);
-          const materialSig=isBack?backMat:boxMat;
+          const decorative=trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
+          const materialSig=isBack?backMat:decorative?boxMat:neutral;
           const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
-          const heightMm=isSide||isBack?dy:p.kind==='brace'?dims[1]:dz;
+          const heightMm=isSide||isBack||trimFace?dy:p.kind==='brace'?dims[1]:dz;
           parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
-            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack?dz:p.kind==='brace'?dims[0]:dy,
-            grain:isBack?'none':isSide?'vertical':'horizontal',label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
+            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||trimFace?dz:p.kind==='brace'?dims[0]:dy,
+            grain:decorative&&grainFor(project,box)?isSide||trimFace?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||trimFace||isBack?1:2,isSide?0:trimFace||isBack?2:1,isBack||p.miterEdge?undefined:isSide?'right':p.kind==='floor'||p.kind==='roof'?'bottom':undefined),label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
         }
       }
       const frame = getBoxFrameInsets(box);
@@ -128,16 +150,16 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
         const spanMm = Math.max(60, Math.round((sh.endCm - sh.startCm) * widthScale * 10) - 2*boardMm);
         const isVert = sh.orient === 'vertical';
         parts.push({
-          id: makeCutPartId({ category: 'SHELF', wallId: wall.id, boxId: box.id, subId: sh.id, materialSig: boxMat }),
+          id: makeCutPartId({ category: 'SHELF', wallId: wall.id, boxId: box.id, subId: sh.id, materialSig: neutral }),
           category: 'SHELF',
           wallId: wall.id,
           boxId: box.id,
           sourceItemId: sh.id, unitId:sh.unitId,
-          materialSig: boxMat,
+          materialSig: neutral,
           widthMm: isVert ? Math.max(80, bodyD - 40) : spanMm,
           heightMm: isVert ? Math.max(80, Math.round(bodyH-(frame.top+frame.bottom)*10-20)) : Math.max(80, bodyD - 40),
           thicknessMm: boardMm,
-          grain: isVert ? 'vertical' : 'horizontal',
+          grain: 'none', operations:{band:isVert?{right:true}:{bottom:true}},
           label: `${box.name} - Shelf ${sh.id}`,
         });
       });
@@ -158,17 +180,17 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
               wallId: wall.id,
               boxId: box.id,
               subId: `${app.id}_${pos}`,
-              materialSig: boxMat,
+              materialSig: neutral,
             }),
             category: 'OVEN_SHELF',
             wallId: wall.id,
             boxId: box.id,
             sourceItemId: app.id,
-            materialSig: boxMat,
+            materialSig: neutral,
             widthMm: shelfW,
             heightMm: shelfD,
             thicknessMm: 18,
-            grain: 'horizontal',
+            grain: 'none', operations:{band:{bottom:true}},
             label: `${box.name} - ${app.kind} ${pos} support shelf`,
           });
         }
@@ -186,7 +208,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           let cornerTrim=0;
           const tier=box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower';
           for(const z of zones){
-            if(z.tier!==tier)continue;
+            if(z.tier!==tier||(z.boxId&&z.boxId!==box.id))continue;
             const ls=+(z.startCm-box.offsetX).toFixed(1),le=+(z.endCm-box.offsetX).toFixed(1);
             if(door.widthCm>=34&&Math.abs(door.startCm-le)<=.8)cornerTrim+=CORNER_FILLER_CM;
             if(door.widthCm>=34&&Math.abs(door.startCm+door.widthCm-ls)<=.8)cornerTrim+=CORNER_FILLER_CM;
@@ -209,7 +231,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
             const subId=rows.length>1?partId+'_r'+row:partId;
             parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId,materialSig}),
               category,wallId:wall.id,boxId:box.id,sourceItemId:source.id,unitId:source.unitId,materialSig,
-              widthMm,heightMm,thicknessMm:CABINET_BOARD_CM*10,grain:category==='DRAWER_FRONT'?'horizontal':'vertical',label:box.name+' - '+subId});
+              widthMm,heightMm,thicknessMm:CABINET_BOARD_CM*10,grain:grainFor(project,box,door)?category==='DRAWER_FRONT'?'horizontal':'vertical':'none',operations:{band:{top:true,right:true,bottom:true,left:true}},label:box.name+' - '+subId});
             if(door.kind!=='drawer')return;
             const mount=drawerMountingBounds(box,door,frame,widthScale);
             const bodyW=Math.max(2,mount.right-mount.left-2*mount.clearance);
@@ -219,10 +241,10 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
               const [x,y,z,X,Y,Z]=part.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
               const bottom=part.kind==='floor',side=part.kind==='side-left'||part.kind==='side-right';
               const thicknessMm=bottom?dy:side?dx:dz;
-              const materialSig=bottom?'drawer-bottom-'+thicknessMm+'mm':boxMat;
+              const materialSig=bottom?'drawer-bottom-'+thicknessMm+'mm':neutral;
               const category:CutPartCategory='DRAWER_BODY';
               parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:subId+'_'+part.id,materialSig}),category,wallId:wall.id,boxId:box.id,unitId:source.unitId,sourceItemId:source.id,materialSig,
-                widthMm:side?dz:dx,heightMm:bottom?dz:dy,thicknessMm,grain:bottom?'none':'horizontal',label:box.name+' / '+subId+' / '+part.id});
+                widthMm:side?dz:dx,heightMm:bottom?dz:dy,thicknessMm,grain:'none',...machining(part,side?2:0,bottom?2:1,bottom?1:side?0:2,bottom?undefined:'bottom'),label:box.name+' / '+subId+' / '+part.id});
             }
           });
         });
