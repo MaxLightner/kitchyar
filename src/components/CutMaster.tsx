@@ -1,6 +1,7 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {ArrowLeft,Copy,MousePointer2,Move,RotateCw,Trash2,Undo2,Redo2,Magnet,Download,Plus,Maximize2,ZoomIn,Scissors,Mic,MicOff,GripHorizontal,Pencil,Calculator,Lock,ArrowLeftRight,ChevronLeft,ChevronRight,LayoutGrid} from 'lucide-react';
-import type {SelectionMode} from '../cad/types';
+import {collectCutMasterParts} from '../cad/cutMasterIds';
+import type {ProjectState,SelectionMode} from '../cad/types';
 import {type CutLayout,type CutPiece,outside,legal,settle,snap,settleGroup,snapGroup,sheetClearances,validLayout,cutPdf,CUT_EDGES,CUT_OPERATIONS,type CutEdge,type CutOperation,operationTotals,cutRowId,cutRows,canonicalCutPiece,orientCutPiece,normalizeCutOperations,toggleCutOperation,rotateCutPiece,grooveFits,GROOVE_OFFSET_MM,GROOVE_WIDTH_MM,sheetOf,sheetCount,smartCutRows,alignGrain,stockGrain} from '../cad/cutMaster';
 import {solveWithPackingSolver} from '../cad/packingSolver';
 const btn='h-9 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 inline-flex items-center justify-center gap-1.5 text-base font-semibold shrink-0 transition';
@@ -120,15 +121,41 @@ function PiecePreview({piece,onResize,operation,onOperation,onGrain,offset,blade
 }
 type Material={id:string;name:string};
 const defaultMaterials:Material[]=[{id:'default',name:'ورق MDF'},{id:'wood',name:'MDF طرح چوب'},{id:'gloss',name:'هایگلاس'},{id:'back',name:'فیبر پشتی'}];
-export function CutMaster({onClose,projectId}:{onClose:()=>void;projectId:string}){
+export function CutMaster({onClose,projectId,project}:{onClose:()=>void;projectId:string;project:ProjectState}){
  const base='kitchyar-cut-v1:'+projectId,materialKey=base+':materials';
  const [materials,setMaterials]=useState<Material[]>(()=>{try{const v=JSON.parse(localStorage.getItem(materialKey)||'null');if(Array.isArray(v)&&v.length&&v.every(m=>typeof m.id==='string'&&typeof m.name==='string'))return v;}catch{}return defaultMaterials;});
  const [active,setActive]=useState(()=>{try{return localStorage.getItem(base+':active-material')||'default';}catch{return 'default';}});
- const selected=materials.find(m=>m.id===active)||materials[0];
+ const [importVersion,setImportVersion]=useState(0);
+ useEffect(()=>{
+   const parts=collectCutMasterParts(project);
+   const fingerprint=JSON.stringify(parts.map(p=>[p.id,p.widthMm,p.heightMm,p.thicknessMm,p.grain]));
+   const signatureKey=base+':project-parts-v2';
+   try{if(localStorage.getItem(signatureKey)===fingerprint)return;}catch{}
+   const groups=new Map<string,typeof parts>();
+   for(const p of parts){const id='cad-'+p.materialSig+'-'+p.thicknessMm;const items=groups.get(id)||[];items.push(p);groups.set(id,items);}
+   const generated:Material[]=[];
+   for(const [id,items] of groups){
+     generated.push({id,name:items[0].materialSig+' / '+items[0].thicknessMm+' mm'});
+     const old=read(base+':'+id),layout:CutLayout={...old,pieces:[],packingCertificate:undefined};
+     const rowIds=new Map<string,number>();
+     for(const [i,p] of items.entries()){
+       const key=[p.widthMm,p.heightMm,p.grain,p.category].join(':');
+       const rowId=rowIds.get(key)??i+1;rowIds.set(key,rowId);
+       const piece:CutPiece={id:i+1,rowId,x:0,y:0,w:p.widthMm,h:p.heightMm,grain:p.grain==='none'?undefined:p.grain,sourcePartId:p.id,label:p.label};
+       layout.pieces.push(placeNewPiece(piece,layout));
+     }
+     try{localStorage.setItem(base+':'+id,JSON.stringify(layout));}catch{}
+   }
+   setMaterials(prev=>[...generated,...prev.filter(m=>!m.id.startsWith('cad-'))]);
+   if(generated.length)setActive(generated[0].id);
+   setImportVersion(v=>v+1);
+   try{localStorage.setItem(signatureKey,fingerprint);}catch{}
+ },[project,base]);
+  const selected=materials.find(m=>m.id===active)||materials[0];
  useEffect(()=>{try{localStorage.setItem(materialKey,JSON.stringify(materials));localStorage.setItem(base+':active-material',selected.id);}catch{}},[materials,selected.id,materialKey,base]);
  const addMaterial=()=>{const name=window.prompt('نام جنس ورق جدید')?.trim();if(!name)return;const id='m-'+crypto.randomUUID();setMaterials(v=>[...v,{id,name}]);setActive(id);};
  const renameMaterial=()=>{const name=window.prompt('نام جنس ورق',selected.name)?.trim();if(name)setMaterials(v=>v.map(m=>m.id===selected.id?{...m,name}:m));};
- return <CutMaterialEditor key={selected.id} storageKey={selected.id==='default'?base:base+':'+selected.id} onClose={onClose} material={selected} materials={materials} onMaterial={setActive} onAddMaterial={addMaterial} onRenameMaterial={renameMaterial}/>;
+ return <CutMaterialEditor key={selected.id+":"+importVersion} storageKey={selected.id==='default'?base:base+':'+selected.id} onClose={onClose} material={selected} materials={materials} onMaterial={setActive} onAddMaterial={addMaterial} onRenameMaterial={renameMaterial}/>;
 }
 function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onAddMaterial,onRenameMaterial}:{onClose:()=>void;storageKey:string;material:Material;materials:Material[];onMaterial:(id:string)=>void;onAddMaterial:()=>void;onRenameMaterial:()=>void}){
  const key=storageKey;
@@ -379,7 +406,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
          <div className="grid grid-cols-3 gap-1 p-1 border-b border-slate-200">{CUT_OPERATIONS.map(op=><div key={op} className="text-center rounded border text-sm" style={{color:opColors[op],borderColor:opColors[op]}}><div>{opLabels[op]} (متر)</div><div className="font-black text-base tabular-nums" dir="ltr">{(operationTotals(display)[op]/1000).toFixed(3)}</div></div>)}</div>
          <div className="grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2rem_2.5rem] items-center gap-1 p-1 text-sm text-center font-bold bg-slate-100"><span>#</span><span>تعداد</span><span>طول</span><span>عرض</span><span>کپی</span><span>حذف</span></div>
        </div>
-       {rows.map(row=><div ref={el=>{if(el)rowRefs.current.set(row.id,el);else rowRefs.current.delete(row.id);}} key={row.id} role="row" aria-selected={row.parts.some(p=>ids.includes(p.id))} onClick={()=>selectRow(row.id)} className={'relative mx-1 my-1 grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2rem_2.5rem] items-center gap-1 px-2 py-2 rounded-sm cursor-pointer '+(row.parts.some(p=>ids.includes(p.id))?'bg-indigo-100':'bg-white hover:bg-slate-50')}>
+       {rows.map(row=><div ref={el=>{if(el)rowRefs.current.set(row.id,el);else rowRefs.current.delete(row.id);}} key={row.id} title={row.parts.map(p=>p.label).filter(Boolean).join("\n")} role="row" aria-selected={row.parts.some(p=>ids.includes(p.id))} onClick={()=>selectRow(row.id)} className={'relative mx-1 my-1 grid grid-cols-[2.3rem_0.65fr_1fr_1fr_2rem_2.5rem] items-center gap-1 px-2 py-2 rounded-sm cursor-pointer '+(row.parts.some(p=>ids.includes(p.id))?'bg-indigo-100':'bg-white hover:bg-slate-50')}>
          <span className="flex items-center justify-center gap-0.5 text-sm font-bold">{row.id}{row.piece.grain&&<Lock size={13} className="text-amber-700" aria-label="چرخش قفل است"/>}</span>
          {field(row.piece,'quantity',row.quantity)}{field(row.piece,'w',row.quantity)}{field(row.piece,'h',row.quantity)}
          <button className={rail()} title="کپی ردیف مستقل" aria-label={'کپی ردیف '+row.id} onClick={e=>{e.stopPropagation();copyRow(row.id);}}><Copy size={16}/></button>

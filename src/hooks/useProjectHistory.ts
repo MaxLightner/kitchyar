@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ProjectState } from '../cad/types';
-import { synchronizeLiveUnitLayouts } from '../cad/liveUnitLayout';
+import { initializeProjectUnits, synchronizeLiveUnitLayouts } from '../cad/liveUnitLayout';
 
 type Update = ProjectState | ((previous: ProjectState) => ProjectState);
 type EditorState = { project: ProjectState; history: string[]; historyIdx: number };
@@ -24,11 +24,7 @@ function safeParse(snap: string): ProjectState | null {
 // Native pointer callbacks may dispatch several actions before React renders.
 // Publish each action immediately so the next one uses the latest state.
 export function useProjectHistory(initialProject: ProjectState) {
-  const [state, render] = useState<EditorState>(() => ({
-    project: initialProject,
-    history: [safeStringify(initialProject) ?? '{}'],
-    historyIdx: 0,
-  }));
+  const [state, render] = useState<EditorState>(() => { const project=initializeProjectUnits(initialProject); return {project,history:[safeStringify(project)??'{}'],historyIdx:0}; });
   const current = useRef(state);
 
   const publish = useCallback((next: EditorState) => {
@@ -57,6 +53,7 @@ export function useProjectHistory(initialProject: ProjectState) {
   const setProject = useCallback((update: Update) => commitState(update, false), [commitState]);
 
   const resetHistory = useCallback((project: ProjectState) => {
+    project=initializeProjectUnits(project);
     publish({ project, history: [safeStringify(project) ?? '{}'], historyIdx: 0 });
   }, [publish]);
 
@@ -72,7 +69,7 @@ export function useProjectHistory(initialProject: ProjectState) {
         if (parsed) {
           const nextHistory = [...previous.history.slice(0, previous.historyIdx + 1), liveSnap].slice(-50);
           const restoredIdx = Math.min(previous.historyIdx, nextHistory.length - 2);
-          publish({ project: normalize(parsed), history: nextHistory, historyIdx: Math.max(0, restoredIdx) });
+          publish({ project: initializeProjectUnits(normalize(parsed)), history: nextHistory, historyIdx: Math.max(0, restoredIdx) });
           return true;
         }
       }
@@ -81,7 +78,7 @@ export function useProjectHistory(initialProject: ProjectState) {
     if (index < 0 || index >= previous.history.length) return false;
     const parsed = safeParse(previous.history[index]);
     if (!parsed) return false;
-    const project = normalize(parsed);
+    const project = initializeProjectUnits(normalize(parsed));
     publish({ ...previous, project, historyIdx: index });
     return true;
   }, [publish]);

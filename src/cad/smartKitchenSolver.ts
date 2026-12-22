@@ -18,7 +18,7 @@ import {
 } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts } from './unitPlanner';
-import { installLiveSeams, liveBayFronts, planLiveUnitBays } from './liveUnitLayout';
+import { attachUnitContents, installLiveSeams, liveBayFronts, resolveCabinetUnits, unitToBay } from './liveUnitLayout';
 import { generateKitchenShell, type SmartShellOptions } from './smartKitchenShell';
 import {
   BlockedZone,
@@ -382,8 +382,9 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     for (const box of wall.boxes) {
       if (box.type === 'fridge') continue;
       if (box.liveUnitLayout) {
-        const bays=planLiveUnitBays(box,wall,blockedZones);
-        installLiveSeams(box,bays);
+        const bays=resolveCabinetUnits(box,wall,blockedZones).map(unitToBay);
+        if(!box.units?.length)installLiveSeams(box,bays);
+
         let added=0;
         for(const bay of bays) {
           if(box.doors.some(d=>d.startCm<bay.end-.05&&d.startCm+d.widthCm>bay.start+.05))continue;
@@ -396,6 +397,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
         const handles=installMissingSmartHandles(box,targetHandleStyle);
         placedHandles+=handles;
         const shelves=populateSmartShelvesForBox(box,wall,blockedZones);
+        attachUnitContents(box);
         if(added||handles||shelves)changedBoxes++;
         continue;
       }
@@ -508,3 +510,4 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     summary,
   };
 }
+

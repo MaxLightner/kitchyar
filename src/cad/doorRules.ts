@@ -1,7 +1,7 @@
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
-import { chooseLiveOffset, isLiveRun } from './liveUnitLayout';
+import { chooseLiveOffset, isLiveRun, isVoidUnit } from './liveUnitLayout';
 import {
   APPLIANCE_CONFIGS,
   BOX_PRESETS,
@@ -186,6 +186,7 @@ export function getFreeSpansInBox(
     d.startCm + d.widthCm,
   ]);
 
+  for(const u of box.units??[])if(isVoidUnit(u)||u.kind==='corner')occupied.push([u.startCm,u.endCm]);
   // Also treat blocked corner intervals as occupied so doors cannot be placed inside them!
   const boxTier =
     box.type === 'wall'
@@ -460,7 +461,7 @@ export function getUnitsInBox(
       : 'lower';
 
   const pts = new Set<number>([0, +box.width.toFixed(1)]);
-  for (const u of drawerSupportSeams(box)) {
+  for (const u of box.units?.flatMap(u=>[u.startCm,u.endCm]) ?? drawerSupportSeams(box)) {
     if (u > 2 && u < box.width - 2) pts.add(+u.toFixed(1));
   }
   for (const z of blockedZones) {
@@ -488,6 +489,7 @@ export function getUnitsInBox(
     const uEnd = deduped[i + 1];
     const uWidth = +(uEnd - uStart).toFixed(1);
     if (uWidth < 15) continue;
+    if(box.units?.some(u=>(isVoidUnit(u)||u.kind==='corner')&&u.startCm<uEnd-.05&&u.endCm>uStart+.05))continue;
     if (isBoxIntervalBlocked(box, uStart + 1, uEnd - 1, blockedZones)) continue;
 
     const unitDoors = box.doors
@@ -956,6 +958,7 @@ export function computeDoorBrushPreview(
     return { ok: false, reason: 'روی یخچال درب جداگانه قرار نمی‌گیرد', items: [] };
   }
 
+  if(box.units?.some(u=>(isVoidUnit(u)||u.kind==='corner')&&cursorCmInBox>=u.startCm&&cursorCmInBox<u.endCm))return {ok:false,reason:'دهانهٔ نصب تجهیزات',items:[]};
   // Check if cursor is inside a corner blind zone
   const blockedAtCursor = isBoxIntervalBlocked(
     box,
@@ -2019,6 +2022,7 @@ export function clearHoodUnitForGas(
 
   for (const box of wall.boxes) {
     if (box.type !== 'wall' && box.type !== 'wall-deep') continue;
+    if (box.units?.length) continue;
     if (box.linkedToBoxId) continue;
     const localStart = +(Math.max(0, oldStartX - box.offsetX)).toFixed(1);
     const localEnd = +(Math.min(box.width, oldEndX - box.offsetX)).toFixed(1);
@@ -2083,6 +2087,7 @@ export function syncHoodUnitAboveGas(wall: Wall, gas: ApplianceItem): number {
 
   for (const box of wall.boxes) {
     if (box.type !== 'wall' && box.type !== 'wall-deep') continue;
+    if (box.units?.length) continue;
     if (box.linkedToBoxId) continue;
 
     const rawStart = Math.max(0, gStart - box.offsetX);
@@ -2255,6 +2260,7 @@ export function clearDishRackUnitAboveSink(
   const overhead = getSinkUpperCabinet(wall, oldStartX, oldEndX - oldStartX);
   for (const box of overhead ? [overhead] : wall.boxes) {
     if (box.type !== 'wall' && box.type !== 'wall-deep') continue;
+    if (box.units?.length) continue;
     if (box.linkedToBoxId) continue;
     const localStart = +(Math.max(0, oldStartX - box.offsetX)).toFixed(1);
     const localEnd = +(Math.min(box.width, oldEndX - box.offsetX)).toFixed(1);
@@ -2317,6 +2323,7 @@ export function ensureHorizontalDoorsAboveSink(
 
   for (const box of overhead ? [overhead] : wall.boxes) {
     if (box.type !== 'wall' && box.type !== 'wall-deep') continue;
+    if (box.units?.length) continue;
     if (box.linkedToBoxId) continue;
     const rawStart = Math.max(0, sStart - box.offsetX);
     const rawEnd = Math.min(box.width, sEnd - box.offsetX);
@@ -2717,6 +2724,16 @@ export function placeApplianceWithCabinetRules(
       directHit?.id);
     if (snapped === undefined) return { ok:false, message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد' };
     offsetX=snapped;
+  }
+  if(targetBox.units?.length && targetBox.type==='base' && !cornerSide){
+    if(overlapsAny(offsetX))return {ok:false,message:'فضای کافی برای دستگاه وجود ندارد'};
+    if(directHit)wall.appliances=wall.appliances.filter(a=>a.id!==directHit.id);
+    const app:ApplianceItem={id:uid('app'),kind,boxId:targetBox.id,offsetX:offsetX-support.start,width:deckWidth,sinkModel,cornerSide,
+      hoodKind:kind==='gas'?hoodKind:undefined,hoodModel:kind==='gas'&&hoodKind!=='hidden'?opts?.hoodModel??'curved-black':undefined,
+      washingCapacityKg:washingKg,elevY};
+    wall.appliances.push(app);
+    if(kind==='gas')syncHoodUnitAboveGas(wall,app);
+    return {ok:true,appliance:app,replaced,message:'دستگاه در یونیت مناسب قرار گرفت'};
   }
   if (directHit) {
     const oldSpan=applianceSupport(directHit,wall);

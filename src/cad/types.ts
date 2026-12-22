@@ -108,6 +108,8 @@ export interface BoxFrameItem {
 
 export interface DoorUnit {
   id: string;
+  /** Physical carcass/installation bay owning this front. */
+  unitId?: string;
   startCm: number;
   widthCm: number;
   kind: DoorKind;
@@ -134,6 +136,7 @@ export interface DoorUnit {
 
 export interface ShelfItem {
   id: string;
+  unitId?: string;
   startCm: number;
   endCm: number;
   yRatio: number;
@@ -184,6 +187,24 @@ export interface WardrobeSettings {
   split: 'auto' | 'single' | 'pair';
 }
 
+export type CabinetUnitKind = 'cabinet' | 'drawers' | 'lift' | 'pantry' | 'sink' | 'gas' |
+  'machine' | 'hood' | 'hood-hidden' | 'dish-rack' | 'oven' | 'corner' | 'filler';
+
+/** A manufacturing bay. All coordinates refer to the parent run, in cm.
+ * Appliance openings have their own identity but no wood carcass. */
+export interface CabinetUnit {
+  id: string;
+  startCm: number;
+  endCm: number;
+  widthCm: number;
+  heightCm: number;
+  depthCm: number;
+  kind: CabinetUnitKind;
+  applianceIds: string[];
+  frontIds: string[];
+  shelfIds: string[];
+}
+
 export interface CabinetBox {
   id: string;
   name: string;
@@ -220,6 +241,8 @@ export interface CabinetBox {
   tierBeforeStyle?: {height:number;elevY:number};
   doors: DoorUnit[];
   unitDividers: number[];
+  /** Canonical bays; legacy dividers are only a compatibility projection. */
+  units?: CabinetUnit[];
   /** This run derives physical unit seams from its endpoints and equipment. */
   liveUnitLayout?: boolean;
   shelves: ShelfItem[];

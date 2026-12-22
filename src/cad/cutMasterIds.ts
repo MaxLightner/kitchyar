@@ -1,3 +1,5 @@
+import { buildUnitCarcasses } from './unitManufacturing';
+import { getCornerBlockedZonesForWall } from './cornerLogic';
 import { CABINET_BACK_CM } from './constants';
 import { findParentBoxForAppliance, getBoxFrameInsets, getDoorFrontPanels } from './doorRules';
 import type {
@@ -12,6 +14,7 @@ export type CutPartCategory =
   | 'UNIT_TOP'
   | 'UNIT_BOTTOM'
   | 'UNIT_DIVIDER'
+  | 'UNIT_BRACE'
   | 'UNIT_BACK'
   | 'DOOR'
   | 'DRAWER_FRONT'
@@ -27,6 +30,7 @@ export interface CutMasterPart {
   wallId: string;
   boxId: string;
   sourceItemId?: string;
+  unitId?:string;
   /** Material + color + texture key so CutMaster groups sheets accurately */
   materialSig: string;
   widthMm: number;
@@ -96,98 +100,27 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const backMat = buildMaterialSignature(project, box, undefined, true);
       const bodyHeightCm = Math.max(14, box.height - (box.plinth ?? 0) - (box.countertopCm ?? 0));
       const bodyH = Math.round(bodyHeightCm * 10);
-      const bodyW = Math.round(box.width * 10);
-      const bodyD = Math.round(box.depth * 10);
+      
+      const bodyD = Math.round(Math.max(12,box.depth-2)*10);
 
-      // 1. Carcass Left & Right Side Panels
-      for (const side of ['L', 'R'] as const) {
-        parts.push({
-          id: makeCutPartId({ category: 'UNIT_SIDE', wallId: wall.id, boxId: box.id, subId: side, materialSig: boxMat }),
-          category: 'UNIT_SIDE',
-          wallId: wall.id,
-          boxId: box.id,
-          materialSig: boxMat,
-          widthMm: bodyD,
-          heightMm: bodyH,
-          thicknessMm: boardMm,
-          grain: 'vertical',
-          label: `${box.name} - Side ${side}`,
-        });
+      const zones=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners||{});
+      for(const {unit,parts:blanks} of buildUnitCarcasses(box,wall,zones)){
+        for(const p of blanks){
+          const [x,y,z,X,Y,Z]=p.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
+          const isSide=p.kind==='side-left'||p.kind==='side-right',isBack=p.kind==='fiber';
+          const category:CutPartCategory=isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
+          const dims=[dx,dy,dz].sort((a,b)=>a-b);
+          const materialSig=isBack?backMat:boxMat;
+          const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
+          const heightMm=isSide||isBack?dy:p.kind==='brace'?dims[1]:dz;
+          parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
+            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack?dz:p.kind==='brace'?dims[0]:dy,
+            grain:isBack?'none':isSide?'vertical':'horizontal',label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
+        }
       }
-
-      // 2. Carcass Bottom & Top Panels
-      const innerW = Math.max(60, bodyW - boardMm * 2);
-      parts.push({
-        id: makeCutPartId({ category: 'UNIT_BOTTOM', wallId: wall.id, boxId: box.id, subId: 'bot', materialSig: boxMat }),
-        category: 'UNIT_BOTTOM',
-        wallId: wall.id,
-        boxId: box.id,
-        materialSig: boxMat,
-        widthMm: innerW,
-        heightMm: bodyD,
-        thicknessMm: boardMm,
-        grain: 'horizontal',
-        label: `${box.name} - Bottom`,
-      });
-      parts.push({
-        id: makeCutPartId({ category: 'UNIT_TOP', wallId: wall.id, boxId: box.id, subId: 'top', materialSig: boxMat }),
-        category: 'UNIT_TOP',
-        wallId: wall.id,
-        boxId: box.id,
-        materialSig: boxMat,
-        widthMm: innerW,
-        heightMm: bodyD,
-        thicknessMm: boardMm,
-        grain: 'horizontal',
-        label: `${box.name} - Top`,
-      });
-
-      // 3. Back Panel (distinct ID; omit full back for sink units to leave plumbing clearance)
-      const hasSink = wall.appliances.some(
-        (a) =>
-          a.kind === 'sink' &&
-          findParentBoxForAppliance(wall, a)?.id === box.id,
-      );
-      if (!hasSink) {
-        parts.push({
-          id: makeCutPartId({ category: 'UNIT_BACK', wallId: wall.id, boxId: box.id, subId: 'back', materialSig: backMat }),
-          category: 'UNIT_BACK',
-          wallId: wall.id,
-          boxId: box.id,
-          materialSig: backMat,
-          widthMm: Math.max(60, bodyW - 4),
-          heightMm: Math.max(60, bodyH - 4),
-          thicknessMm: CABINET_BACK_CM * 10,
-          grain: 'none',
-          label: `${box.name} - Back Panel`,
-        });
-      }
-
-      // 4. Unit Dividers
-      box.unitDividers.forEach((seamCm, idx) => {
-        parts.push({
-          id: makeCutPartId({
-            category: 'UNIT_DIVIDER',
-            wallId: wall.id,
-            boxId: box.id,
-            subId: `${idx}_${Math.round(seamCm)}`,
-            materialSig: boxMat,
-          }),
-          category: 'UNIT_DIVIDER',
-          wallId: wall.id,
-          boxId: box.id,
-          materialSig: boxMat,
-          widthMm: Math.max(80, bodyD - 20),
-          heightMm: Math.max(60, bodyH - boardMm * 2),
-          thicknessMm: boardMm,
-          grain: 'vertical',
-          label: `${box.name} - Divider #${idx + 1}`,
-        });
-      });
-
       // 5. Interior Shelves
       box.shelves.forEach((sh) => {
-        const spanMm = Math.max(60, Math.round((sh.endCm - sh.startCm) * 10) - boardMm);
+        const spanMm = Math.max(60, Math.round((sh.endCm - sh.startCm) * 10) - 2*boardMm);
         const isVert = sh.orient === 'vertical';
         parts.push({
           id: makeCutPartId({ category: 'SHELF', wallId: wall.id, boxId: box.id, subId: sh.id, materialSig: boxMat }),
@@ -196,8 +129,8 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           boxId: box.id,
           sourceItemId: sh.id,
           materialSig: boxMat,
-          widthMm: isVert ? Math.max(80, bodyD - 20) : spanMm,
-          heightMm: isVert ? Math.max(60, bodyH - boardMm * 2) : Math.max(80, bodyD - 20),
+          widthMm: isVert ? Math.max(80, bodyD - 40) : spanMm,
+          heightMm: isVert ? Math.max(60, bodyH - boardMm * 2) : Math.max(80, bodyD - 40),
           thicknessMm: boardMm,
           grain: isVert ? 'vertical' : 'horizontal',
           label: `${box.name} - Shelf ${sh.id}`,
@@ -212,7 +145,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       );
       for (const app of boxBuiltIns) {
         const shelfW = Math.max(100, Math.round(app.width * 10) - boardMm);
-        const shelfD = Math.max(200, bodyD - 20);
+        const shelfD = Math.max(200, bodyD - 40);
         for (const pos of ['bottom', 'top'] as const) {
           parts.push({
             id: makeCutPartId({

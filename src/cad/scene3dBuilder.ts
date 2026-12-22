@@ -1,6 +1,7 @@
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
-import { buildCarcassParts, buildDrawerParts } from './carcassParts';
+import { buildDrawerParts } from './carcassParts';
+import { buildUnitCarcasses } from './unitManufacturing';
 import { drawerMountingBounds, drawerSupportSeams } from './drawerMounting';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
@@ -1955,36 +1956,8 @@ function buildBox3D(ctx: {
   const cz = normalSign * (carcD / 2);
   const bodyCenterY = bodyBottomY + bodyH / 2;
 
-  const chimneyCutIntervals =
-    (box.type === 'wall' || box.type === 'wall-deep') && !box.linkedToBoxId
-      ? wall.appliances
-          .filter(
-            (a) =>
-              a.kind === 'gas' &&
-              effectiveHoodKind(wall, a) !== 'hidden' &&
-              a.offsetX < box.offsetX + box.width - 5 &&
-              a.offsetX + a.width > box.offsetX + 5
-          )
-          .map((a) => ({
-            s: Math.max(0, a.offsetX - box.offsetX),
-            e: Math.min(box.width, a.offsetX + a.width - box.offsetX),
-          }))
-          .filter((iv) => iv.e - iv.s >= 25)
-          .sort((a, b) => a.s - b.s)
-      : [];
-
-  const solidHorizSpans: Array<{ s: number; e: number }> = [];
-  if (chimneyCutIntervals.length > 0) {
-    let cur = 0;
-    for (const iv of chimneyCutIntervals) {
-      if (iv.s - cur > 2) solidHorizSpans.push({ s: cur, e: iv.s });
-      cur = Math.max(cur, iv.e);
-    }
-    if (box.width - cur > 2) solidHorizSpans.push({ s: cur, e: box.width });
-  } else {
-    solidHorizSpans.push({ s: 0, e: box.width });
-  }
-
+  const unitCarcasses=buildUnitCarcasses(box,wall,blockedZones);
+  const solidHorizSpans=unitCarcasses.filter(c=>c.parts.length).map(c=>({s:c.x0,e:c.x1}));
   const carcassMeshes: THREE.Mesh[] = [];
   const rawIn=getBoxFrameInsets(box);
   const scaleX=Math.max(.2,(box.width-rawIn.left-rawIn.right)/Math.max(1,box.width));
@@ -2002,34 +1975,23 @@ function buildBox3D(ctx: {
 
   // Every structural bay is independently manufactured (including the
   // two 16mm sides at shared boundaries). Grooves are real removed volume.
-  for(const sp of solidHorizSpans){
-    const edges=[sp.s,...structuralSeams.filter(u=>u>sp.s+2&&u<sp.e-2),sp.e].sort((a,b)=>a-b);
-    for(let i=1;i<edges.length;i++){
-      const u0=edges[i-1],u1=edges[i];
-      const x0=u0<=.1?0:rawIn.left+u0*scaleX;
-      const x1=u1>=box.width-.1?box.width:rawIn.left+u1*scaleX;
-      // A freestanding appliance bay has no MDF floor or rear obstruction.
-      const freeAppliance=box.type==='base'&&wall.appliances.some(a=>['dishwasher','washing'].includes(a.kind)&&
-        Math.abs(a.offsetX-box.offsetX-u0)<1&&Math.abs(a.offsetX+a.width-box.offsetX-u1)<1);
-      if(freeAppliance)continue;
-      const parts=buildCarcassParts(box.type,x1-x0,bodyH/CM,carcD/CM);
-      for(const part of parts){
-        const seam=part.kind==='side-left'&&structuralSeams.some(s=>Math.abs(s-u0)<.1)?u0:
-          part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
-        const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
-        const mat=part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
-          (part.kind==='side-left'||part.kind==='side-right')&&seam===undefined?boxBodyMat:mats.matCarcass;
-        for(const [x,y,z,X,Y,Z] of part.solids){
-          const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
-          mesh.position.set(bx+(x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
-          mesh.userData={kind:seam===undefined?'box':'unit-div',wallId:wall.id,boxId:box.id,seamCm:seam,
-            stockPartId:part.id,stockSizeMm:[(part.stock[3]-part.stock[0])*10,(part.stock[4]-part.stock[1])*10,(part.stock[5]-part.stock[2])*10]} as Scene3DHitData;
-          carcassMeshes.push(mesh);
-        }
+  for(const {unit,x0,parts} of unitCarcasses){
+    const u0=unit.startCm,u1=unit.endCm;
+    for(const part of parts){
+      const seam=part.kind==='side-left'&&structuralSeams.some(s=>Math.abs(s-u0)<.1)?u0:
+        part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
+      const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
+      const mat=part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
+        (part.kind==='side-left'||part.kind==='side-right')&&seam===undefined?boxBodyMat:mats.matCarcass;
+      for(const [x,y,z,X,Y,Z] of part.solids){
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
+        mesh.position.set(bx+(x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
+        mesh.userData={kind:seam===undefined?'box':'unit-div',wallId:wall.id,boxId:box.id,seamCm:seam,
+          stockPartId:unit.id+'_'+part.id,stockSizeMm:[(part.stock[3]-part.stock[0])*10,(part.stock[4]-part.stock[1])*10,(part.stock[5]-part.stock[2])*10]} as Scene3DHitData;
+        carcassMeshes.push(mesh);
       }
     }
   }
-
   for (const pm of carcassMeshes) {
     pm.castShadow = true;
     pm.receiveShadow = true;
@@ -3377,9 +3339,9 @@ function buildAppliance3D(
 
     if (effKind !== 'chimney') {
       const hiddenHood = new THREE.Mesh(new THREE.BoxGeometry(Math.max(aw, cookW), 0.04, 0.28), hoodMat);
-      hiddenHood.position.set(ax, 1.48, normalSign * 0.16);
+      hiddenHood.position.set(ax, hoodY + .02, normalSign * 0.16);
       hoodParts.push(hiddenHood);
-      hoodOutlineCenterY = 1.48;
+      hoodOutlineCenterY = hoodY + .02;
       hoodOutlineH = 0.08;
       hoodOutlineZ = normalSign * 0.16;
     } else {

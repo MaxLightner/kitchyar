@@ -256,29 +256,11 @@ function normalizeProject(raw: ProjectState): ProjectState {
       raw.cornerOwners || {}
     );
     for (const b of normalizedWall.boxes) {
+      if(b.units?.length)continue;
       stripInvalidColumnAndCornerDividers(normalizedWall, b, blockedZones, columns);
-      // Remove stale internal dividers strictly inside base gas/sink appliance openings
-      if (b.type === 'base') {
-        const ownedCutouts = appliances.filter(
-          (a) =>
-            (a.kind === 'gas' || a.kind === 'sink') &&
-            a.offsetX >= b.offsetX - 2 &&
-            a.offsetX + a.width <= b.offsetX + b.width + 2
-        );
-        for (const app of ownedCutouts) {
-          const ls = +(app.offsetX - b.offsetX).toFixed(1);
-          const le = +(ls + app.width).toFixed(1);
-          b.unitDividers = b.unitDividers.filter((u) => u <= ls + 1.5 || u >= le - 1.5);
-          if (b.frames?.length) {
-            b.frames = b.frames.filter(
-              (f) => f.side !== 'seam' || f.seamCm === undefined || f.seamCm <= ls + 1.5 || f.seamCm >= le - 1.5
-            );
-          }
-        }
-      }
     }
 
-    normalizedWall.boxes.forEach(refitCrossingHingedDoors);
+    normalizedWall.boxes.filter(b=>b.type==='fridge').forEach(refitCrossingHingedDoors);
     keepStackedHoodsIntegrated(normalizedWall);
     return normalizedWall;
   });
@@ -4785,7 +4767,7 @@ export default function App() {
           return next;
         },true);
       }}/>}
-      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} onClose={()=>setWorkshop(null)}/>}
+      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={project} onClose={()=>setWorkshop(null)}/>}
       {storageFailure && (
         <div role="alert" className="fixed bottom-24 left-3 right-3 z-[100] mx-auto max-w-xl rounded-xl border border-red-400 bg-red-950 p-3 text-sm text-white shadow-lg" dir="rtl">
           <p>{storageFailure}</p>
