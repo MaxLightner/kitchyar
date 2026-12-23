@@ -1,4 +1,4 @@
-import {assetThumbnail,assetHandle,libraryHandleFinishes} from '../cad/assetLibrary';
+import {assetThumbnail,assetHandle,assetMaterial,mdfIds,backsplashIds,countertopIds,libraryHandleFinishes} from '../cad/assetLibrary';
 import { createPortal } from 'react-dom';
 import { frontPanelHandles, hardwareAllowed, type DoorSettingsPatch } from '../cad/frontLeafModel';
 import { SelectionModeSwitch } from './SelectionModeSwitch';
@@ -373,6 +373,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
   } = props;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [libraryPopup,setLibraryPopup]=useState<'cabinet'|'backsplash'|'countertop'|null>(null);
   const toggleSettings = () => {
     setSettingsOpen((cur) => !cur);
   };
@@ -873,9 +874,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                 {activeTool === 'finish' && (
                   <section className="space-y-3" data-testid="unified-finish-thumbnails">
                     <div>
-                      <h3 className="mb-1 text-[13px] font-bold text-indigo-700">رنگ و روکش کابینت</h3>
+                      <h3 className="mb-1 text-[13px] font-bold text-indigo-700">رنگ و روکش کابینت</h3><button type="button" onClick={()=>setLibraryPopup('cabinet')} className="w-full border rounded p-2 mb-1 flex items-center gap-2 font-bold">{assetThumbnail(props.cabinetFinishBrush)&&<img src={assetThumbnail(props.cabinetFinishBrush)} alt="" className="w-9 h-9 rounded object-cover"/>}کتابخانه MDF (۴۰ طرح)</button>
                       <div className="grid grid-cols-4 gap-1.5">
-                        {CABINET_FINISH_ORDER.map(fid => {
+                        {CABINET_FINISH_ORDER.filter(id=>!assetMaterial(id)).map(fid => {
                           const cfg=CABINET_FINISHES[fid];
                           const active=props.cabinetFinishBrush===fid;
                           return (
@@ -906,9 +907,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                       </div>
                     </div>
                     <div className="border-t border-slate-100 pt-2">
-                      <h3 className="mb-1 text-[13px] font-bold text-teal-700">کاشی بین کابینتی</h3>
+                      <h3 className="mb-1 text-[13px] font-bold text-teal-700">کاشی بین کابینتی</h3><button type="button" onClick={()=>setLibraryPopup('backsplash')} className="w-full border rounded p-2 mb-1 flex items-center gap-2 font-bold">{assetThumbnail(props.backsplashBrush)&&<img src={assetThumbnail(props.backsplashBrush)} alt="" className="w-9 h-9 rounded object-cover"/>}کتابخانه کاشی (۲۵ طرح)</button>
                       <div className="grid grid-cols-4 gap-1.5">
-                        {BACKSPLASH_FINISH_ORDER.map(bid=>{
+                        {BACKSPLASH_FINISH_ORDER.filter(id=>!assetMaterial(id)).map(bid=>{
                           const cfg=BACKSPLASH_FINISHES[bid];
                           const active=props.backsplashBrush===bid;
                           return (
@@ -931,9 +932,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                       </div>
                     </div>
                     <div className="border-t border-slate-100 pt-2">
-                      <h3 className="mb-1 text-[13px] font-bold text-slate-700">صفحه روی کابینت</h3>
+                      <h3 className="mb-1 text-[13px] font-bold text-slate-700">صفحه روی کابینت</h3><button type="button" onClick={()=>setLibraryPopup('countertop')} className="w-full border rounded p-2 mb-1 flex items-center gap-2 font-bold">{assetThumbnail(props.countertopBrush)&&<img src={assetThumbnail(props.countertopBrush)} alt="" className="w-9 h-9 rounded object-cover"/>}کتابخانه صفحه (۱۵ طرح)</button>
                       <div className="grid grid-cols-4 gap-1.5">
-                        {COUNTERTOP_FINISH_ORDER.map(cid=>{
+                        {COUNTERTOP_FINISH_ORDER.filter(id=>!assetMaterial(id)).map(cid=>{
                           const cfg=COUNTERTOP_FINISHES[cid];
                           const active=props.countertopBrush===cid;
                           return (
@@ -1957,7 +1958,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                     onChange={patch => props.onSetSelectedSurfaceFinish?.('backsplash', patch)} />
                 )}
                 <div className="grid grid-cols-3 gap-1">
-                  {BACKSPLASH_FINISH_ORDER.map((bid) => {
+                  {<button type="button" onClick={()=>setLibraryPopup('backsplash')} className="border rounded px-2 py-1 font-bold">کتابخانه کاشی</button>}{BACKSPLASH_FINISH_ORDER.filter(id=>!assetMaterial(id)).map((bid) => {
                     const cfg = BACKSPLASH_FINISHES[bid];
                     const isAct = props.projectBacksplashFinish === bid;
                     return (
@@ -2105,7 +2106,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
               <div className="space-y-1">
                 <span className="block text-xs font-bold text-slate-500">متریال صفحه</span>
                 <div className="grid grid-cols-2 gap-1">
-                  {COUNTERTOP_FINISH_ORDER.map(id => (
+                  {<button type="button" onClick={()=>setLibraryPopup('countertop')} className="border rounded px-2 py-1 font-bold">کتابخانه صفحه</button>}{COUNTERTOP_FINISH_ORDER.filter(id=>!assetMaterial(id)).map(id => (
                     <button key={id} type="button" aria-pressed={id === props.projectCountertopFinish}
                       onClick={() => props.onApplyFinish('countertop', undefined, undefined, id)}
                       className="rounded border p-1 text-xs aria-pressed:border-indigo-600 aria-pressed:bg-indigo-50">
@@ -2255,6 +2256,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           </div>
         </div>
       )}
+      {libraryPopup&&<FloatingChoices title={libraryPopup==='cabinet'?'کتابخانه متریال MDF':libraryPopup==='backsplash'?'کتابخانه کاشی':'کتابخانه صفحه'} onClose={()=>setLibraryPopup(null)}>
+      {(libraryPopup==='cabinet'?mdfIds:libraryPopup==='backsplash'?backsplashIds:countertopIds).map(id=><button type="button" key={id} className="rounded border p-1.5 flex flex-col gap-1 font-bold text-xs" onClick={()=>{if(libraryPopup==='cabinet')props.onSetCabinetFinishBrush(id as CabinetFinishId);else if(libraryPopup==='backsplash'){props.onSetBacksplashBrush(id as BacksplashFinishId);props.onApplyFinish('backsplash',undefined,undefined,id);}else{props.onSetCountertopBrush(id as CountertopFinishId);props.onApplyFinish('countertop',undefined,undefined,id);}setLibraryPopup(null);}}><img loading="lazy" src={assetThumbnail(id)} className="w-full aspect-square rounded object-cover" alt=""/>{assetMaterial(id)?.name}</button>)}
+      </FloatingChoices>}
     </aside>
   );
 };

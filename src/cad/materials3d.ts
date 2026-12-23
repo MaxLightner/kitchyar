@@ -572,7 +572,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     ...readSurfaceFinish(settings, 1, ctFinish === 'concrete-grey' ? 0.54 : ctFinish === 'oak-butcher' ? 0.44 : 0.21),
   });
   matCountertop.userData.sceneReflection = true;
-  if(ctAsset){matCountertop.roughness=1;matCountertop.userData.assetCoverage={width:ctAsset.width,height:ctAsset.height,top:true};}
+  if(ctAsset){if(settings?.countertopRoughness===undefined)matCountertop.roughness=1;matCountertop.userData.assetCoverage={width:ctAsset.width,height:ctAsset.height,top:true};}
 
   // Dark recessed reveal shadow liner visible in the 4mm seams between closed doors
   const matDoorRevealDark = new THREE.MeshStandardMaterial({
@@ -598,7 +598,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     ...readSurfaceFinish(settings, 2, bsFinish === 'subway-white' || bsFinish === 'calacatta-marble' ? 0.22 : 0.32),
   });
   matBacksplashBase.userData.sceneReflection = true;
-  if(bsAsset)matBacksplashBase.roughness=1;
+  if(bsAsset&&settings?.backsplashRoughness===undefined)matBacksplashBase.roughness=1;
 
   const bodyCache = new Map<string, THREE.MeshStandardMaterial>();
   const doorCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -617,7 +617,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
       ...readSurfaceFinish(settings, 0, Math.max(0.25, cfg.roughness * 0.78), appearance),
     });
     mat.userData.sceneReflection = true;
-    if(surface.library){mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
+    if(surface.library){if(appearance?.roughness===undefined&&settings?.cabinetRoughness===undefined)mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
     bodyCache.set(key, mat);
     return mat;
   };
@@ -689,7 +689,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     };
     mat.customProgramCacheKey = () => 'door-fragment-normal-5mm-clearcoat-v2';
     mat.userData.sceneReflection = true;
-    if(surface.library){mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
+    if(surface.library){if(appearance?.roughness===undefined&&settings?.cabinetRoughness===undefined)mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
     doorCache.set(key, mat);
     return mat;
   };
@@ -726,7 +726,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
       ...readSurfaceFinish(settings, 2, bsFinish === 'subway-white' || bsFinish === 'calacatta-marble' ? 0.22 : 0.32),
     });
     tile.userData.sceneReflection = true;
-    if(bsAsset)tile.roughness=1;
+    if(bsAsset&&settings?.backsplashRoughness===undefined)tile.roughness=1;
     return tile;
   };
 

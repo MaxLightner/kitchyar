@@ -1,3 +1,4 @@
+import {assetMaterial} from './assetLibrary';
 import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { buildUnitCarcasses } from './unitManufacturing';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
@@ -72,14 +73,16 @@ export function buildMaterialSignature(
     return `back-hdf-${CABINET_BACK_CM*10}mm_white`;
   }
   const finish = sanitizeToken(door?.finish ?? box.finish ?? project.cabinetFinish ?? 'warm-white');
-  const texture = sanitizeToken(door?.finish?'smooth':box.texture ?? project.cabinetTexture ?? 'smooth');
-  const color = !door?.finish && box.color ? `_${sanitizeToken(box.color)}` : '';
+  const library=assetMaterial(finish);
+  const texture = sanitizeToken(library||door?.finish?'smooth':box.texture ?? project.cabinetTexture ?? 'smooth');
+  const color = !library && !door?.finish && box.color ? `_${sanitizeToken(box.color)}` : '';
   return `mdf_${finish}_${texture}${color}`;
 }
 
 const neutral='mdf-carcass-neutral';
 function grainFor(project:ProjectState,box:CabinetBox,door?:DoorUnit):boolean{
   const finish=door?.finish??box.finish??project.cabinetFinish??'warm-white';
+  const library=assetMaterial(finish);if(library)return library.directional;
   const texture=door?.finish?'smooth':box.texture??project.cabinetTexture??'smooth';
   return !!CABINET_FINISHES[finish]?.woodGrain||texture==='oak'||texture==='walnut';
 }
