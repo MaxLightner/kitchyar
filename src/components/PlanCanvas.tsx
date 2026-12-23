@@ -94,6 +94,7 @@ function DiningPlanSymbol({ item, scale, selected, ghost }: { item: FloorFurnitu
 }
 
 interface PlanCanvasProps {
+  placementResetSeq?:number;
   arCalibration?: ArCalibrationState;
   onSetARReference?: (reference: ArCalibrationState) => void;
   offerSelection: OfferSelection;
@@ -205,6 +206,7 @@ interface PlanCanvasProps {
 }
 
 export const PlanCanvas: React.FC<PlanCanvasProps> = ({
+  placementResetSeq,
   arCalibration, onSetARReference, onRulerGesture, rulers, activeRulerId,
   offerSelection,
   onBeginDrag,
@@ -390,9 +392,10 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   >(null);
 
   const [touchTarget, setTouchTarget] = useState<PlacementPoint | null>(null);
+  useEffect(()=>{if(placementResetSeq){setTouchRow(null);setFreeRun(null);setCabSweep(emptyCabSweep);setPlanHoverWall(null);setPlanHoverFloorCm(null);}},[placementResetSeq]);
   const touchTargetPointer = useRef<number | null>(null);
   const touchPointerMode = useRef(false);
-  useEffect(() => { setTouchTarget(null); touchTargetPointer.current = null; }, [tool, drawBoxKind]);
+  useEffect(() => { setTouchTarget(null); touchTargetPointer.current = null; }, [tool, drawBoxKind,placementResetSeq]);
   const activePointersRef = useRef<Set<number>>(new Set());
 
   const touchPinch = useRef<{
@@ -1249,6 +1252,8 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     if (touchTargetPointer.current === e.pointerId) {
       touchTargetPointer.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      const action=placementAt(svgRef.current,{clientX:e.clientX,clientY:e.clientY});
+      setTouchTarget(null);if(action)applyPointerAction(action,true);
       return;
     }
     if(freeRun&&!freeRun.touch){
@@ -2601,20 +2606,6 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
           </g>;
         })}
       </svg>
-
-      {touchTarget && isPlanPlacement(tool) && (
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 flex gap-2 rounded-xl border bg-white p-1.5 shadow">
-          <button type="button" data-testid="plan-confirm-placement" className="h-10 whitespace-nowrap rounded-lg bg-emerald-700 px-4 font-bold text-white"
-            onClick={() => {
-              const action = placementAt(svgRef.current, touchTarget);
-              if (!action) return;
-              if (tool !== 'cab-draw') setTouchTarget(null);
-              applyPointerAction(action, true);
-            }}>{tool === 'cab-draw' ? (touchRow ? 'ثبت ردیف' : 'شروع ردیف') : 'تأیید'}</button>
-          <button type="button" className="h-10 rounded-lg px-3 font-bold"
-            onClick={() => { setTouchTarget(null); setTouchRow(null); setPlanHoverWall(null); setPlanHoverFloorCm(null); }}>لغو</button>
-        </div>
-      )}
 
       {selectedColumnId && !touchTarget && (
         <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-white/95 border border-indigo-200 rounded-xl px-3 py-1.5 shadow-sm">

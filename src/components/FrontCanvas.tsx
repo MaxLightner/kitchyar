@@ -116,6 +116,7 @@ const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall'];
 const HANDLE_STYLE_ORDER = HANDLE_STYLES.map(style => style.id);
 
 interface FrontCanvasProps {
+  placementResetSeq?:number;
   offerSelection: OfferSelection;
   onBeginDrag: () => void;
   onCancelDrag: () => void;
@@ -373,6 +374,7 @@ type DragOp =
     };
 
 export const FrontCanvas: React.FC<FrontCanvasProps> = ({
+  placementResetSeq,
   offerSelection,
   onBeginDrag,
   onCancelDrag,
@@ -568,7 +570,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   const touchTargetPointer = useRef<number | null>(null);
   const emptyTap=useRef<PlacementPoint|null>(null);
   const touchPointerMode = useRef(false);
-  useEffect(() => { setTouchTarget(null); touchTargetPointer.current = null; }, [tool, wall?.id]);
+  useEffect(() => { setTouchTarget(null); touchTargetPointer.current = null; }, [tool, wall?.id,placementResetSeq]);
   const activePointersRef = useRef<Set<number>>(new Set());
   const touchPinch = useRef<{
     dist: number;
@@ -2869,13 +2871,10 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     activePointersRef.current.delete(e.pointerId);
     if (touchTargetPointer.current === e.pointerId) {
       touchTargetPointer.current = null;
-      const start=emptyTap.current;
       emptyTap.current=null;
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-      if(start&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<=8&&!hitTestBox(clientToSvg(e.clientX,e.clientY))){
-        setTouchTarget(null);
-        applyPointerAction(e,true);
-      }
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+      const action=placementAt(svgRef.current,{clientX:e.clientX,clientY:e.clientY});
+      setTouchTarget(null);if(action)applyPointerAction(action,true);
       return;
     }
     if (!dragOp.current || dragPointerId.current !== e.pointerId) return;
@@ -6013,30 +6012,13 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
           </g>;
         })}
       </svg>
-      {((touchTarget && isFrontPlacement(tool)) || tool === 'handle') && (
+      {(tool === 'handle') && (
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 flex gap-2 whitespace-nowrap rounded-xl border bg-white p-1.5 shadow">
           {tool === 'handle' && (
             <button type="button" data-testid="front-handle-orientation" className="h-10 rounded-lg border border-slate-300 px-3 font-bold"
               onClick={() => onHandleOrientChange(handleOrient === 'vertical' ? 'horizontal' : 'vertical')}>
               {handleOrient === 'vertical' ? 'دستگیره عمودی' : 'دستگیره افقی'}
             </button>
-          )}
-          {touchTarget && (
-            <>
-              <button type="button" data-testid="front-confirm-placement" className="h-10 rounded-lg bg-emerald-700 px-4 font-bold text-white"
-                onClick={() => {
-                  const action = placementAt(svgRef.current, touchTarget);
-                  if (!action) return;
-                  if (tool === 'handle' && !(action.target as Element).closest('[data-hand-spot]')) {
-                    onToast('یکی از نقاط نصب دستگیره را لمس کنید');
-                    return;
-                  }
-                  setTouchTarget(null);
-                  applyPointerAction(action, true);
-                }}>تأیید</button>
-              <button type="button" className="h-10 rounded-lg px-3 font-bold"
-                onClick={() => { setTouchTarget(null); setCursorPt(null); setDoorHover(null); setAppHover(null); setPencilHover(null); }}>لغو</button>
-            </>
           )}
         </div>
       )}

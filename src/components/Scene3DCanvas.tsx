@@ -116,7 +116,6 @@ import {
 } from '../cad/types';
 import { CursorTargetStatus, CursorToolPreview } from './CursorToolPreview';
 import { PacedGestureStepper } from '../utils/gesturePacing';
-import { SurfaceCursor, createSurfaceCursorMarker, updateSurfaceCursorMarker } from '../utils/surfaceCursor';
 import { wideViewVerticalFov, WideViewMode } from '../ar/wideView';
 
 const APPLIANCE_ORDER: ApplianceKind[] = APPLIANCE_PLACEABLE_ORDER;
@@ -125,6 +124,7 @@ const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall'];
 const HANDLE_STYLE_ORDER = HANDLE_STYLES.map(style => style.id);
 
 interface Scene3DCanvasProps {
+  placementResetSeq?: number;
   hdrRotationDegrees?: number;
   offerSelection: OfferSelection;
   onResizeCabinet: (wallId: string, boxId: string, side: 'left'|'right'|'top'|'bottom', dx: number, dy: number, commit: boolean) => void;
@@ -408,12 +408,9 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
   const [arState,setARState] = useState(initialARState);
   const arEditingBlocked = arState.starting || (arState.active && (!arState.floorLocked || arState.calibrating));
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const surfaceCursorRef = useRef(new SurfaceCursor());
-  const commitPlacementRef = useRef<() => void>(()=>{});
   const finishWallsRef = useRef<() => void>(() => {});
   const [hasWallDraft,setHasWallDraft]=useState(false);
   const cancelPlacementRef = useRef<() => void>(() => {});
-  const [hasPlacementCursor, setHasPlacementCursor] = useState(false);
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [camPreset, setCamPreset] = useState<'iso' | 'front' | 'top'>('iso');
   const [localWideViewMode, setLocalWideViewMode] = useState<WideViewMode>('normal');
@@ -668,8 +665,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     controls.maxDistance = 18;
     controlsRef.current = controls;
 
-    const surfaceMarker = createSurfaceCursorMarker();
-    scene.add(surfaceMarker);
 
     const floorGrid = new THREE.GridHelper(12, 24, 0xcbd5e1, 0xe2e8f0);
     floorGrid.position.y = -0.02;
@@ -683,7 +678,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
 
     let rafId: number | null = null;
     let needsRender = true;
-    let lastAimTime = 0;
     let lastAnimTs = performance.now();
     const DOOR_ANIM_DURATION_S = 0.58;
 
@@ -709,7 +703,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (ar?.active) {
         ar.configureView(wideViewModeRef.current);
         controls.enabled = false;
-        if (ar.editingBlocked) { ghostGroup.visible = false; floorWallGroup.visible = false; surfaceMarker.visible = false; }
+        if (ar.editingBlocked) { ghostGroup.visible = false; floorWallGroup.visible = false; }
         else floorWallGroup.visible = true;
       } else floorWallGroup.visible = true;
       if (built && built.animatedDoors.length > 0) {
@@ -757,8 +751,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       if (needsRender || xrFrame) {
         needsRender = false;
-        if (!ar?.editingBlocked) updateSurfaceCursorMarker(surfaceMarker, surfaceCursorRef.current);
-        else surfaceMarker.visible = false;
         built?.syncOcclusion?.();
         lighting.setIntensities(propsRef.current.project.settings);
         lighting.followCamera(camera);
@@ -783,13 +775,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       confirmed: () => { cancelPlacementRef.current(); propsRef.current.onFloorConfirmed?.(); },
       frame: time => {
         if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
-        // Device aiming updates the SAME placement preview and confirmation path.
-        const cur=propsRef.current;
-        if(cur.viewportActive!==false && time-lastAimTime>=33 && arSession.locked && !arSession.editingBlocked && !drag3DRef.current && cur.tool!=='select' && cur.tool!=='move') {
-          const rect=renderer.domElement.getBoundingClientRect();
-          if(rect.width>0&&rect.height>0)pinSurfaceCursor(rect.left+rect.width/2,rect.top+rect.height/2);
-          lastAimTime=time;
-        }
         renderLoop(time,true);
       },
       render: requestRender,
@@ -1518,26 +1503,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     updateGhostAndHoverRef.current = updateGhostAndHover;
 
 
-    const pinSurfaceCursor = (clientX:number,clientY:number) => {
-      raycaster.setFromCamera(setNdc(clientX,clientY),camera);
-      builtRef.current?.root.updateWorldMatrix(true,true);
-      const hit=builtRef.current ? raycaster.intersectObjects(builtRef.current.interactables,false)[0] : null;
-      if(hit && propsRef.current.tool !== 'dining') {
-        const normal=hit.face?.normal.clone().transformDirection(hit.object.matrixWorld) || new THREE.Vector3(0,1,0);
-        if(normal.dot(raycaster.ray.direction)>0)normal.negate();
-        surfaceCursorRef.current.pin(hit.point,normal);
-      } else {
-        const floor=new THREE.Vector3();
-        if(!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),floor))return;
-        surfaceCursorRef.current.pin(floor);
-      }
-      setHasPlacementCursor(true);
-      updateSurfaceCursorMarker(surfaceMarker,surfaceCursorRef.current);
-      updateGhostAndHover(clientX,clientY);
-      requestRender();
-    };
-    const cursorScreen = (x:number,y:number) => surfaceCursorRef.current.screen(camera,renderer.domElement) || {x,y};
-
     let dragPointerId: number | null = null;
     const beginModelDrag = (pointerId: number) => {
       dragPointerId = pointerId;
@@ -1584,6 +1549,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       return bestNode||bestLine;
     };
+    let placementPointer:number|null=null;
+    let placementCancelled=false;
     let pencilPress:{id:number;wallId:string;x:number;y:number}|null=null;
     const onPointerDown = (e: PointerEvent) => {
       if(arSession.pointerDown(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
@@ -1609,15 +1576,14 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         }
         return;
       }
-      if (e.pointerType === 'touch' && propsRef.current.tool !== 'select' && propsRef.current.tool !== 'move' && propsRef.current.tool !== 'finish') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        controls.enabled = false;
-        if (!surfaceCursorRef.current.begin(e.pointerId, e.clientX, e.clientY)) return;
-        if (!surfaceCursorRef.current.point||propsRef.current.tool==='front-cut') pinSurfaceCursor(e.clientX, e.clientY-(propsRef.current.tool==='front-cut'?48:0));
-        try {
-          renderer.domElement.setPointerCapture(e.pointerId);
-        } catch {}
+      if (e.pointerType === 'touch' && propsRef.current.tool !== 'select' && propsRef.current.tool !== 'move') {
+        if(arSession.editingBlocked||propsRef.current.dialogOpen)return;
+        e.preventDefault();e.stopImmediatePropagation();
+        if(placementPointer!==null){placementCancelled=true;downClientRef.current=null;return;}
+        placementPointer=e.pointerId;placementCancelled=false;
+        controls.enabled=false;downClientRef.current={x:e.clientX,y:e.clientY};
+        updateGhostAndHover(e.clientX,e.clientY);
+        try{renderer.domElement.setPointerCapture(e.pointerId);}catch{}
         return;
       }
       if (e.button === 2) {
@@ -1922,8 +1888,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         }
       }
       if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
-      if(e.pointerType === 'touch' && surfaceCursorRef.current.dragging) {
-        if(surfaceCursorRef.current.moving(e.pointerId,e.clientX,e.clientY))pinSurfaceCursor(e.clientX,e.clientY-(propsRef.current.tool==='front-cut'?48:0));
+      if(e.pointerType==='touch'&&placementPointer!==null){
+        if(e.pointerId===placementPointer&&!placementCancelled)updateGhostAndHover(e.clientX,e.clientY);
         return;
       }
       const dr = drag3DRef.current;
@@ -2210,21 +2176,12 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
       let actionX=e.clientX, actionY=e.clientY;
-      if(e.pointerType==='touch' && ((propsRef.current.tool!=='select' && propsRef.current.tool!=='move' && propsRef.current.tool!=='finish') || surfaceCursorRef.current.dragging)) {
-        // Empty taps rotate the active tool at the actual finger position,
-        // even if an earlier operation left the placement cursor on a door.
-        const tool=propsRef.current.tool;
-        const rotate=surfaceCursorRef.current.isTap(e.pointerId,e.clientX,e.clientY)&&
-          (tool==='handle'||tool==='doors'||tool==='pencil'||tool==='skeleton'||tool==='front-cut')&&
-          !raycastWithHandleSpots(e.clientX,e.clientY-(tool==='front-cut'?48:0)).topData?.boxId;
-        const commit=surfaceCursorRef.current.end(e.pointerId);
-        controls.enabled=propsRef.current.tool!=='wall'&&propsRef.current.tool!=='cab-draw';
-        if ((!commit&&!rotate) || propsRef.current.tool === 'select') return;
-        const pinned = rotate?{x:e.clientX,y:e.clientY-(tool==='front-cut'?48:0)}:surfaceCursorRef.current.screen(camera, dom);
-        if (!pinned) return;
-        actionX=pinned.x;actionY=pinned.y;
+      if(e.pointerType==='touch'&&placementPointer!==null){
+        if(e.pointerId!==placementPointer)return;
+        placementPointer=null;
+        if(placementCancelled||propsRef.current.dialogOpen){placementCancelled=false;downClientRef.current=null;controls.enabled=!arSession.active;return;}
         downClientRef.current={x:actionX,y:actionY};
-      }
+      } else if(e.pointerType==='touch'&&propsRef.current.tool!=='select'&&propsRef.current.tool!=='move')return;
 
       const dr = drag3DRef.current;
       const press = downClientRef.current;
@@ -2932,22 +2889,12 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       pendingFreeRun.current = null;
       pendingCabDraw3DRef.current = null;
       pendingWallStart3DRef.current = null;
-      surfaceCursorRef.current.clear();
-      setHasPlacementCursor(false);
+      placementPointer=null;placementCancelled=false;downClientRef.current=null;
       setHoverPreview(null);
       clearGhost();
       clearWallFloorPreview();
       requestRender();
     };
-    commitPlacementRef.current = () => {
-      if(arSession.editingBlocked || propsRef.current.dialogOpen)return;
-      if(propsRef.current.tool==='select')return;
-      const pinned=surfaceCursorRef.current.screen(camera,renderer.domElement);
-      if(!pinned)return;
-      downClientRef.current={x:pinned.x,y:pinned.y};
-      onPointerUp(new PointerEvent('pointerup',{clientX:pinned.x,clientY:pinned.y,pointerType:'mouse',button:0}));
-    };
-
     const is3DCyclableTool = (t: ToolId): boolean =>
       t !== 'select' && t !== 'move' && t !== 'wall' && t !== 'eraser';
 
@@ -3097,10 +3044,10 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         e.stopImmediatePropagation();
         const pacedDir = gestureStepperRef.current.consumeWheelDelta(e.deltaY, e.deltaMode);
         if (pacedDir !== 0) {
-          const target=cursorScreen(e.clientX,e.clientY);
+          const target={x:e.clientX,y:e.clientY};
           step3DToolOption(pacedDir, target.x, target.y);
         }
-        const target=cursorScreen(e.clientX,e.clientY);
+        const target={x:e.clientX,y:e.clientY};
         requestAnimationFrame(() => updateGhostAndHover(target.x,target.y));
       }
     };
@@ -3127,56 +3074,29 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
     };
 
-    let lastTwoFingerMidY: number | null = null;
-    const onTouchStart = (e: TouchEvent) => {
-      if(arSession.editingBlocked)return;
-      if (e.touches.length === 2 && is3DCyclableTool(propsRef.current.tool)) {
-        surfaceCursorRef.current.cancelGesture();
-        controls.enabled = false;
-        gestureStepperRef.current.resetTouch();
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        lastTwoFingerMidY = midY;
-        if(!surfaceCursorRef.current.point)pinSurfaceCursor(midX,midY);
-        const target=cursorScreen(midX,midY);
-        updateGhostAndHover(target.x,target.y);
-      } else {
-        lastTwoFingerMidY = null;
-      }
+    // Two fingers navigate instead of changing the selected model.
+    let pinch: {x:number;y:number;distance:number}|null=null;
+    const onTouchStart=(e:TouchEvent)=>{
+      if(e.touches.length!==2||placementPointer===null)return;
+      placementCancelled=true;downClientRef.current=null;clearGhost();setHoverPreview(null);
+      const a=e.touches[0],b=e.touches[1];
+      pinch={x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
     };
-    const onTouchMove = (e: TouchEvent) => {
-      if(arSession.editingBlocked)return;
-      if (
-        e.touches.length !== 2 ||
-        !is3DCyclableTool(propsRef.current.tool) ||
-        lastTwoFingerMidY === null
-      ) {
-        return;
-      }
+    const onTouchMove=(e:TouchEvent)=>{
+      if(!pinch||e.touches.length!==2||arSession.active)return;
       e.preventDefault();
-      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      const deltaY = midY - lastTwoFingerMidY;
-      lastTwoFingerMidY = midY;
-      const pacedDir = gestureStepperRef.current.consumeTouchDelta(deltaY);
-      if (pacedDir !== 0) {
-        const target=cursorScreen(midX,midY);
-        step3DToolOption(pacedDir, target.x, target.y);
-      }
-      const target=cursorScreen(midX,midY);
-      requestAnimationFrame(() => updateGhostAndHover(target.x,target.y));
+      const a=e.touches[0],b=e.touches[1];
+      const next={x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
+      const delta=camera.position.clone().sub(controls.target);
+      const distance=THREE.MathUtils.clamp(delta.length()*pinch.distance/Math.max(1,next.distance),controls.minDistance,controls.maxDistance);
+      delta.setLength(distance);
+      const factor=2*distance*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/Math.max(1,renderer.domElement.clientHeight);
+      const shift=new THREE.Vector3(-(next.x-pinch.x)*factor,(next.y-pinch.y)*factor,0).applyQuaternion(camera.quaternion);
+      controls.target.add(shift);camera.position.copy(controls.target).add(delta);controls.update();requestRender();pinch=next;
     };
-
-    const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) {
-        lastTwoFingerMidY = null;
-        gestureStepperRef.current.resetTouch();
-        if (!drag3DRef.current) controls.enabled = !arSession.active;
-      }
-    };
+    const onTouchEnd=(e:TouchEvent)=>{if(e.touches.length<2)pinch=null;};
 
     const onPointerLeave = () => {
-      if(surfaceCursorRef.current.point)return;
       clearGhost();
       clearWallFloorPreview();
       setHoverPreview(null);
@@ -3188,10 +3108,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if ((event.target as HTMLElement)?.closest('input, textarea, select, button, [contenteditable=true]') || event.repeat) {
         return;
       }
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        commitPlacementRef.current();
-      } else if (event.key === 'z' || event.key === 'Z') {
+      if (!event.ctrlKey && !event.metaKey && (event.key === 'z' || event.key === 'Z')) {
         event.preventDefault();
         if (propsRef.current.onTriggerZoomSelected) propsRef.current.onTriggerZoomSelected();
         else triggerFocusZoomRef.current();
@@ -3218,7 +3135,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (dragPointerId === null && !dom.hasPointerCapture(e.pointerId) && e.target !== dom && !downClientRef.current) return;
       cancelModelDrag();
       doorTap.reset();
-      surfaceCursorRef.current.resetGesture(e.pointerId);
+      if(placementPointer===e.pointerId){placementPointer=null;placementCancelled=false;}
       downClientRef.current = null;
       rightDownClientRef.current = null;
       if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
@@ -3239,7 +3156,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       dom.removeEventListener('wheel', onWheelCapture, { capture: true });
       dom.removeEventListener('pointerdown', onPointerDown, { capture: true });
       window.removeEventListener('keydown',onPlacementKey);
-      disposeObject3D(surfaceMarker);
       floorGrid.geometry.dispose();
       (floorGrid.material as THREE.Material).dispose();
       originAxes.geometry.dispose();
@@ -3356,6 +3272,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     requestRenderRef.current();
   }, [props.hdrRotationDegrees, arEditingBlocked]);
 
+  useEffect(()=>{if(props.placementResetSeq)cancelPlacementRef.current();},[props.placementResetSeq]);
+
   useEffect(() => {
     if (!props.zoomSelectedSeq || arEditingBlocked) return;
     triggerFocusZoomRef.current();
@@ -3368,19 +3286,12 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     if (controlsRef.current) {
       controlsRef.current.enabled = !arSessionRef.current?.active && !arEditingBlocked && tool !== 'wall' && tool !== 'cab-draw';
     }
-    if (tool === 'select' || tool === 'move') {
-      surfaceCursorRef.current.clear();
-      setHasPlacementCursor(false);
-    }
+
     pendingFreeRun.current=null;
     if (tool !== 'cab-draw' || pendingCabDraw3DRef.current?.kind !== props.drawBoxKind) {
       pendingCabDraw3DRef.current = null;
     }
-    if (tool === 'wall') {
-      // Show the floor target immediately when the wall tool is selected.
-      const rect = hostRef.current?.getBoundingClientRect();
-      if (rect) updateWallPreviewRef.current(rect.left + rect.width * 0.5, rect.top + rect.height * 0.68);
-    } else {
+    if (tool !== 'wall') {
       pendingWallStart3DRef.current = null;
       clearWallPreviewRef.current();
       requestRenderRef.current();
@@ -3610,10 +3521,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
   return (
     <div
       data-testid="scene-3d-root"
-      data-cursor-placed={hasPlacementCursor ? '1' : '0'}
-      data-cursor-x={surfaceCursorRef.current.point?.x}
-      data-cursor-y={surfaceCursorRef.current.point?.y}
-      data-cursor-z={surfaceCursorRef.current.point?.z}
       data-active-wall-id={project.activeWallId || ''}
       className={`relative w-full h-full overflow-hidden select-none ${props.arEnabled ? 'bg-transparent' : 'bg-slate-100'}`}
       data-xr-active={arState.active ? '1' : '0'}
@@ -3653,15 +3560,15 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       {/* راهنمای مختصر پایین سه‌بعدی */}
       <div className="pointer-events-none absolute bottom-2.5 left-3 bg-white/95 border border-slate-200 rounded-lg px-2.5 py-1 text-[13px] font-bold text-slate-600 shadow-xs">
         {tool === 'wall'
-          ? 'نشانگر روی زمین را حرکت دهید و با کلیک نقطه‌ها دیوار بکشید (راست‌کلیک = انتخاب)'
+          ? 'روی زمین لمس کنید یا کلیک کنید تا نقاط دیوار مشخص شوند'
           : tool === 'move'
           ? 'قطعه یا دستگیرهٔ تغییر اندازه را بکشید'
           : tool === 'select'
           ? 'دو کلیک روی در برای باز کردن · یک کلیک برای بستن'
-          : 'موس روی دیوار = پیش‌نمایش و اسکرول تغییر مدل · راست‌کلیک = بازگشت به انتخاب'}
+          : 'لمس یا کلیک مستقیم روی محل موردنظر'}
       </div>
 
-      {!arEditingBlocked && ((hasPlacementCursor && tool !== 'select' && tool !== 'move' && tool !== 'finish') || tool === 'handle' || (tool==='wall' && hasWallDraft)) && (
+      {!arEditingBlocked && (tool === 'handle' || (tool==='wall' && hasWallDraft)) && (
         <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex gap-2">
           {tool === 'handle' && (
             <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold"
@@ -3670,15 +3577,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
               {props.handleOrient === 'vertical' ? 'دستگیره عمودی' : 'دستگیره افقی'}
             </button>
           )}
-          {hasPlacementCursor && <button type="button" data-testid="scene-confirm-placement" onClick={()=>commitPlacementRef.current()}
-            className="h-11 rounded-xl px-5 bg-emerald-700 text-white font-bold">
-              {tool === 'cab-draw' ? (pendingCabDraw3DRef.current ? 'ثبت ردیف' : 'شروع ردیف') : 'تأیید'}
-          </button>}
           {tool==='wall' && hasWallDraft && <button type="button" data-testid="scene-finish-wall-draft"
             className="h-11 rounded-xl px-4 bg-indigo-700 text-white font-bold" onClick={()=>finishWallsRef.current()}>
             پایان ترسیم
           </button>}
-          {(hasPlacementCursor || (tool==='wall' && hasWallDraft)) && <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold"
+          {(tool==='wall' && hasWallDraft) && <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-bold"
             onClick={() => cancelPlacementRef.current()}>لغو</button>}
         </div>
       )}

@@ -372,7 +372,7 @@ export default function App() {
     onApplied?: (next: ProjectState) => void;
   } | null>(null);
 
-  const { project, setProject, history, historyIdx, commitState, resetHistory, travelHistory, getProject } = useProjectHistory(initialProject);
+  const { project, committedProject, hasDraft, hasPendingDraft, canUndo, canRedo, confirmDraft, cancelDraft, commitCalibration, getCommittedProject, setProject, commitState, resetHistory, travelHistory, getProject } = useProjectHistory(initialProject);
   const activeRuler = rulers.find(r=>r.id===activeRulerId);
   const visibleRulers = draftRuler ? [...rulers.filter(r=>r.id!==draftRuler.id),draftRuler] : rulers;
   const captureMeasure: RulerGesture = useCallback((raw,phase,hit)=>{
@@ -440,6 +440,15 @@ export default function App() {
   }, []);
 
   const [tool, setTool] = useState<ToolId>('select');
+  const [pendingTransition,setPendingTransition]=useState<(()=>void)|null>(null);
+  const [placementResetSeq,setPlacementResetSeq]=useState(0);
+  const finishEdit=useCallback((accept:boolean)=>{
+    if(accept)confirmDraft();else cancelDraft();
+    setPlacementResetSeq(n=>n+1);
+  },[confirmDraft,cancelDraft]);
+  const requestTransition=useCallback((action:()=>void)=>{
+    if(hasPendingDraft())setPendingTransition(()=>action);else action();
+  },[hasPendingDraft]);
   const [selectionWheelEnabled, setSelectionWheelEnabled] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('2d');
   const [overlap, setOverlap] = useState<{ x: number; y: number; candidates: PickCandidate[] } | null>(null);
@@ -639,14 +648,14 @@ export default function App() {
   }, [project, activeProjectId, viewMode, tool]);
 
   useEffect(() => {
-    if (screen !== 'editor' || !activeProjectId || getProject() !== project) return;
+    if (screen !== 'editor' || !activeProjectId || getCommittedProject() !== committedProject) return;
     setProjects(previous => {
       const record = previous.find(p => p.id === activeProjectId);
-      if (!record || (record.state === project && record.preferredMode === viewMode)) return previous;
-      return upsertProjectRecord(previous, record.id, record.name, project, viewMode);
+      if (!record || (record.state === committedProject && record.preferredMode === viewMode)) return previous;
+      return upsertProjectRecord(previous, record.id, record.name, committedProject, viewMode);
     });
     persistActiveProjectId(activeProjectId);
-  }, [screen, project, activeProjectId, viewMode, getProject]);
+  }, [screen, committedProject, activeProjectId, viewMode, getCommittedProject]);
 
   const handleUndo = useCallback(() => {
     if (!travelHistory(-1, normalizeProject)) return;
@@ -741,12 +750,15 @@ export default function App() {
     (nextTool: ToolId) => {
       if(nextTool==='doors')nextTool='front-cut';
       if(['hardware','door-style','handle','pencil','skeleton','fill-gap'].includes(nextTool))nextTool='select';
+      if(nextTool===tool)return;
+      requestTransition(()=>{
       if (nextTool !== 'front-cut') cancelFrontCut();
       if (nextTool !== 'measure') { forceNewRuler.current=false; cancelRulerDrag(); }
       if (nextTool === 'move') setSelectionMode('single');
       setTool(nextTool);
+      });
     },
-    [cancelFrontCut, cancelRulerDrag]
+    [tool,requestTransition,cancelFrontCut, cancelRulerDrag]
   );
 
   const fillGap = (wallId: string,x: number,y: number) => {
@@ -803,12 +815,8 @@ export default function App() {
   };
 
   const handleExitToSelect = useCallback(() => {
-    cancelFrontCut();
-    if (tool !== 'select') {
-      setTool('select');
-      showToast('ابزار انتخاب فعال شد');
-    }
-  }, [tool, showToast, cancelFrontCut]);
+    handleSelectTool('select');
+  }, [handleSelectTool]);
 
   const handleToggleDoorsHidden = useCallback(() => {
     const next = cloneProject(project);
@@ -1149,7 +1157,7 @@ export default function App() {
     next.selectedHandleId = null;
     commitState(next, true);
     if (wallChanged) fitWallToView(w);
-    setTool('select');
+    // Keep the editing tool active until the transaction is confirmed.
     showToast(res.message);
   };
 
@@ -1182,7 +1190,7 @@ export default function App() {
     next.selectedHandleId = null;
     commitState(next, true);
     if (wallChanged) fitWallToView(w);
-    setTool('select');
+    // Keep the editing tool active until the transaction is confirmed.
     showToast(res.message);
   };
 
@@ -2583,6 +2591,7 @@ export default function App() {
 
   const handleSetSelectionMode = useCallback(
     (mode: SelectionMode) => {
+      const apply=()=>{
       setSelectionMode(mode);
       if (mode === 'add') {
         if (tool !== 'select' && tool !== 'handle' && tool !== 'door-style') {
@@ -2617,8 +2626,9 @@ export default function App() {
       } else {
         showToast('حالت انتخاب تکی (●)');
       }
+      }; if(mode!=='single'&&tool!=='select')requestTransition(apply);else apply();
     },
-    [tool, showToast]
+    [tool, showToast,requestTransition]
   );
 
   const handleApplyFinish = useCallback(
@@ -3329,14 +3339,14 @@ export default function App() {
     [project, activeBox, commitState, showToast, triggerAutoUnitHighlight]
   );
 
-  const handleExitEditorTo = useCallback((target: 'welcome' | 'projects') => {
+  const handleExitEditorTo = useCallback((target: 'welcome' | 'projects') => requestTransition(()=>{
     setArSessionKillSignal((n) => n + 1);
     setFloorScanActive(false);
     setInitialXrSession(null);
     // Leaving the editor must also release fullscreen and its viewport insets.
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     setScreen(target);
-  }, []);
+  }), [requestTransition]);
 
   if (screen === 'welcome') {
     return (
@@ -3459,7 +3469,7 @@ export default function App() {
     );
   }
 
-  const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null);
+  const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null || pendingTransition!==null);
   const setBoxAppearance = (patch: { color?: string; texture?: CabinetTextureId } & SurfaceFinishPatch) => {
     if (!activeBox || activeBox.type === 'fridge') return;
     commitState(prev => ({...prev, walls: prev.walls.map(w => ({...w, boxes: w.boxes.map(b => b.type !== 'fridge' && (applyAll || b.id === activeBox.id) ? {...b,...patch} : b)}))}), true);
@@ -3527,10 +3537,10 @@ export default function App() {
       {newProjectModal}
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
       <TopBar
-        onOpenUnitBuilder={() => { setApplyAll(false); setWorkshop('units'); }}
-        onOpenCutMaster={() => setWorkshop('cut')}
-        canUndo={historyIdx > 0}
-        canRedo={historyIdx < history.length - 1}
+        onOpenUnitBuilder={() => requestTransition(()=>{ setApplyAll(false); setWorkshop('units'); })}
+        onOpenCutMaster={() => requestTransition(()=>setWorkshop('cut'))}
+        canUndo={canUndo}
+        canRedo={canRedo}
         viewMode={viewMode}
         designStyle={project.designStyle}
         hasActiveBox={Boolean(activeBox)}
@@ -3560,7 +3570,7 @@ export default function App() {
         onToggleFullscreen={handleToggleFullscreen}
         onOpenStyles={() => setStyleGalleryOpen(true)}
         onSmartDesign={openSmartDesign}
-        onNewProject={() => handleCreateAndOpenProject('2d')}
+        onNewProject={() => requestTransition(()=>handleCreateAndOpenProject('2d'))}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onSelectViewMode={handleSwitchViewMode}
@@ -3568,7 +3578,7 @@ export default function App() {
         floorScanActive={floorScanActive}
         arViewActive={floorScanActive && viewMode === '3d' && sharedWideMode === 'normal'}
         onToggleFloorScan={() => {
-          beginTrackedFloorScan();
+          requestTransition(()=>beginTrackedFloorScan());
         }}
         onOpenSettings={() => setSettingsOpen(true)}
         onEqualizeVertical={handleEqualizeVertical}
@@ -3614,7 +3624,7 @@ export default function App() {
               onToggleSelectionWheel={() => {
                 setSelectionWheelEnabled(v => !v);
                 closeOverlap();
-                setTool('select');
+                handleSelectTool('select');
               }}
               activeWall={activeWall}
               activeBox={activeBox}
@@ -3662,7 +3672,7 @@ export default function App() {
               drawBoxKind={drawBoxKind}
               onSelectDrawBoxKind={setDrawBoxKind}
               drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
-              onOpenCornerBuilder={tier=>{setCornerTier(tier);setWorkshop('corner');}}
+              onOpenCornerBuilder={tier=>requestTransition(()=>{setCornerTier(tier);setWorkshop('corner');})}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -3780,9 +3790,13 @@ export default function App() {
                 <button data-testid="toggle-fullscreen" type="button" aria-label={isFullscreen?'خروج از تمام‌صفحه':'تمام‌صفحه'} title="تمام‌صفحه" onClick={handleToggleFullscreen} className="h-10 w-10 rounded-lg border bg-white/95 shadow flex items-center justify-center">{isFullscreen?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button>
                 {viewMode==='3d'&&<div ref={setCameraToolbarHost} className="rounded-lg bg-white/95 shadow"/>}
               </div>
+              {!workshop && hasDraft && <div data-testid="edit-transaction" dir="rtl" className="absolute bottom-2 left-1/2 -translate-x-1/2 z-[70] flex gap-2 rounded-xl bg-white/95 border shadow-lg p-1.5">
+                <button data-testid="edit-confirm" type="button" className="h-11 px-5 rounded-lg bg-emerald-700 text-white font-bold" onClick={()=>finishEdit(true)}>تأیید</button>
+                <button data-testid="edit-cancel" type="button" className="h-11 px-5 rounded-lg border font-bold" onClick={()=>finishEdit(false)}>لغو</button>
+              </div>}
               <div className="absolute bottom-2 left-2 z-40 flex items-center gap-1">
-                <button type="button" aria-label="بازگشت" title="بازگشت" disabled={historyIdx<=0} onClick={handleUndo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Undo2 size={23}/></button>
-                <button type="button" aria-label="تکرار" title="تکرار" disabled={historyIdx>=history.length-1} onClick={handleRedo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Redo2 size={23}/></button>
+                <button type="button" aria-label="بازگشت" title="بازگشت" disabled={!canUndo} onClick={handleUndo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Undo2 size={23}/></button>
+                <button type="button" aria-label="تکرار" title="تکرار" disabled={!canRedo} onClick={handleRedo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Redo2 size={23}/></button>
                 <button data-testid="rail-zoom-selected" type="button" aria-label="زوم روی انتخاب" title="زوم روی انتخاب" disabled={!hasAnySelection} onClick={handleZoomToSelected} className="h-9 w-9 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><ZoomIn size={18}/></button>
               </div>
               {viewMode==='3d'&&<div className="absolute bottom-2 right-2 z-40 flex gap-1">
@@ -3792,6 +3806,7 @@ export default function App() {
               {(viewMode === '3d' || floorScanActive) && (
                 <div data-testid="tracked-viewport" style={{ display: viewMode === '3d' ? undefined : 'none' }} className="relative flex-1 min-h-0 w-full overflow-hidden">
                 <Scene3DCanvas
+                    placementResetSeq={placementResetSeq}
                     onSetDiningSeats={setDiningSeats}
               diningShape={diningShape}
                  hdrRotationDegrees={hdrRotationDegrees}
@@ -3821,7 +3836,7 @@ export default function App() {
               dialogOpen={dialogOpen}
               onSessionEnded={() => {setFloorScanActive(false);setTrackedFloorConfirmed(false);setInitialXrSession(null);setSharedWideMode('normal');}}
               onFloorConfirmed={() => {setTrackedFloorConfirmed(true);setTool('select');setSharedWideMode('normal');}}
-              onARCalibration={(a,b,realDistanceCm)=>commitState(prev=>({...prev,arCalibration:{a,b,realDistanceCm}}),true)}
+              onARCalibration={(a,b,realDistanceCm)=>commitCalibration({a,b,realDistanceCm})}
               wideViewModeExternal={sharedWideMode}
               onWideViewModeChange={setSharedWideMode}
               zoomSelectedSeq={zoomSelectedSeq}
@@ -4063,9 +4078,10 @@ export default function App() {
             <>
               <div style={{ height: `${topHeightPct}%` }} className="min-h-[110px] shrink-0">
                 <PlanCanvas
+                   placementResetSeq={placementResetSeq}
                   onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
                   arCalibration={project.arCalibration}
-                  onSetARReference={reference=>commitState(prev=>({...prev,arCalibration:reference}),true)}
+                  onSetARReference={commitCalibration}
                   onDiningSeatsChange={setDiningSeats}
                   diningShape={diningShape}
                   offerSelection={offerSelection}
@@ -4282,6 +4298,7 @@ export default function App() {
               </div>
 
               <FrontCanvas
+                 placementResetSeq={placementResetSeq}
                 offerSelection={offerSelection}
                 onSelectSurface={selectSurface}
                 frontCutOrient={frontCutOrient}
@@ -4536,14 +4553,14 @@ export default function App() {
           <div className="px-2 py-1 text-sm font-bold break-words">{activeProjectRecord.name}</div>
           <CustomerPhoneLink phone={activeProjectRecord.customerPhone}/>
           {projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=>
-            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>p.id===activeProjectId?setRevisionMenuOpen(false):handleLoadRecordIntoEditor(p,viewMode,true)}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
-          <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>createProjectRevision(activeProjectId)}>⑂ ریویژن جدید</button>
+            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>p.id===activeProjectId?setRevisionMenuOpen(false):requestTransition(()=>handleLoadRecordIntoEditor(p,viewMode,true))}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
+          <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>requestTransition(()=>createProjectRevision(activeProjectId))}>⑂ ریویژن جدید</button>
         </div>}
           doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
           unitPicker={tool==='cab-draw'&&<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-1 inset-x-2 z-50 flex justify-center pointer-events-none">
             <div className="pointer-events-auto flex flex-wrap justify-center gap-1 rounded-xl border bg-white p-1.5 shadow-xl">
               {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
-              {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>{setCornerTier(tier);setWorkshop('corner');setTool('select');}} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
+              {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>requestTransition(()=>{setCornerTier(tier);setWorkshop('corner');setTool('select');})} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
             </div>
           </div>}
           activeTool={tool}
@@ -4551,8 +4568,8 @@ export default function App() {
           onDiningSeats={setDiningSeats} onRotateDining={rotateDining}
           diningShape={diningShape} onDiningShape={setDiningShape}
           onChooseFurniture={kind => {
-            if (tool === 'dining' && furnitureKind === kind) setTool('select');
-            else { setFurnitureKind(kind); setTool('dining'); }
+            requestTransition(()=>{if (tool === 'dining' && furnitureKind === kind) setTool('select');
+            else { setFurnitureKind(kind); setTool('dining'); }});
           }}
           hasAnySelection={hasAnySelection}
           doorsHidden={Boolean(project.doorsHidden)}
@@ -4565,6 +4582,7 @@ export default function App() {
         />
       )}
 
+      {pendingTransition&&<div data-testid="edit-tool-transition" role="dialog" aria-modal="true" dir="rtl" className="fixed inset-0 z-[250] flex items-center justify-center bg-black/50 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-4"><h2 className="font-bold text-lg">تغییرات این مرحله ثبت نشده‌اند</h2><div className="flex gap-2"><button data-testid="edit-transition-confirm" type="button" className="flex-1 rounded-lg bg-emerald-700 text-white font-bold p-3" onClick={()=>{finishEdit(true);setPendingTransition(null);pendingTransition();}}>تأیید و ادامه</button><button data-testid="edit-transition-cancel" type="button" className="flex-1 rounded-lg border font-bold p-3" onClick={()=>{finishEdit(false);setPendingTransition(null);pendingTransition();}}>لغو تغییرات</button></div></section></div>}
       {smartReport&&<div role="dialog" aria-modal="true" aria-label="گزارش تکمیل طرح" dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl space-y-3"><h2 className="font-extrabold">نتیجه تکمیل طرح</h2>{smartReport.map(m=><p key={m} className="text-sm">{m}</p>)}<button type="button" className="w-full h-10 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>setSmartReport(null)}>بستن</button></section></div>}
       {smartEquipment!==null&&<div role="dialog" aria-modal="true" aria-label="تکمیل هوشمند آشپزخانه" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" dir="rtl">
         <section className="w-full max-w-md max-h-[85dvh] overflow-auto rounded-xl bg-white shadow-2xl p-4 space-y-3">
@@ -4820,7 +4838,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
+      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} canUndo={canUndo} canRedo={canRedo}
         historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
           const source=base??getProject();
@@ -4840,7 +4858,7 @@ export default function App() {
           return next;
         },true);
       }}/>}
-      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={project} onClose={()=>setWorkshop(null)} onProductionAdjustment={next=>commitState(next,true,getProject())}/>}
+      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={committedProject} onClose={()=>setWorkshop(null)} onProductionAdjustment={next=>{commitState(next,true,getProject());confirmDraft();}}/>}
       {storageFailure && (
         <div role="alert" className="fixed bottom-24 left-3 right-3 z-[100] mx-auto max-w-xl rounded-xl border border-red-400 bg-red-950 p-3 text-sm text-white shadow-lg" dir="rtl">
           <p>{storageFailure}</p>
