@@ -1,3 +1,4 @@
+import {assetHandle,assetHandles,type LibraryHandleId} from './assetLibrary';
 import type { HandleStyle, Orientation } from './types';
 
 export const HANDLE_STYLES: { id: HandleStyle; label: string }[] = [
@@ -9,9 +10,11 @@ export const HANDLE_STYLES: { id: HandleStyle; label: string }[] = [
   { id: 'hidden', label: 'مخفی توکار' },
   { id: 'f-profile', label: 'مخفی پروفیل F' },
   { id: 'handleless', label: 'بدون دستگیره (فشاری)' },
+  ...Object.entries(assetHandles).map(([id,h])=>({id:id as LibraryHandleId,label:h.name})),
 ];
 
 export function defaultHandleLengthCm(style: HandleStyle) {
+  const asset=assetHandle(style);if(asset)return asset.lengthCm;
   switch (style) {
     case 'long-bar': return 40;
     case 'knob': return 3.6;
@@ -29,6 +32,8 @@ export function fitHandleLengthCm(
   const span = orient === 'horizontal' ? leafWidth : leafHeight;
   const anchor = orient === 'horizontal' ? xRatio : yRatio;
   if (style === 'handleless') return 0;
+  const asset=assetHandle(style);
+  if(asset){if(asset.mount==='profile')return Math.max(.5,span-.5);if(!asset.scalable)return asset.lengthCm;return Math.max(.5,Math.min(requested||asset.lengthCm,span-.5));}
   if (style === 'f-profile') return Math.max(0.5, span - 0.5);
   const defaultLength = defaultHandleLengthCm(style);
   const limit = style === 'knob' ? 4 : style === 'tab' ? 14 : style === 'hidden' ? 24 : 48;

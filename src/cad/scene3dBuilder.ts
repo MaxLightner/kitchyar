@@ -1,3 +1,5 @@
+import type { LibraryHandleFinishId } from './assetLibrary';
+import {buildLibraryHandle} from './libraryHandleMeshes';
 import { frontPanelHandles } from './frontLeafModel';
 import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
@@ -342,10 +344,13 @@ export function buildHandleMesh(
   matDarkChrome: THREE.Material,
   matHiddenTrim: THREE.Material,
   xRatio = 0.5,
-  yRatio = 0.5
+  yRatio = 0.5,
+  finish?:LibraryHandleFinishId
 ): THREE.Object3D {
   const grp = new THREE.Group();
   if (style === 'handleless') return grp;
+  const libraryHandle=buildLibraryHandle(style,orient,lengthCm,w,h,thick,normalSign,matDarkChrome,xRatio,yRatio,finish);
+  if(libraryHandle)return libraryHandle;
 
   if (style === 'knob') {
     // True half-sphere mushroom/button knob spaced ~1.5cm off the door surface on a narrow neck stem
@@ -1402,6 +1407,22 @@ export function buildKitchen3DScene(
     if (changed) updateLighting(next, 4);
     return changed;
   };
+  const scaledMaterials=new Map<string,THREE.Material>();
+  root.traverse(node=>{
+    if(!(node instanceof THREE.Mesh)||Array.isArray(node.material))return;
+    const orig=node.material as THREE.MeshStandardMaterial,coverage=orig.userData.assetCoverage;
+    if(!coverage||!orig.map)return;
+    node.geometry.computeBoundingBox();const size=node.geometry.boundingBox?.getSize(new THREE.Vector3());if(!size)return;
+    const u=Math.max(.001,size.x)/coverage.width;
+    const v=Math.max(.001,coverage.top?size.z:size.y)/coverage.height;
+    const key=orig.uuid+':'+u.toFixed(4)+':'+v.toFixed(4);
+    let scaled=scaledMaterials.get(key);
+    if(!scaled){const mat=orig.clone();mat.onBeforeCompile=orig.onBeforeCompile;mat.customProgramCacheKey=orig.customProgramCacheKey;
+      for(const prop of ['map','normalMap','roughnessMap'] as const){const tex=orig[prop];if(!tex)continue;const clone=tex.clone();delete clone.userData.sharedKitchenTexture;clone.repeat.set(u,v);clone.needsUpdate=true;mat[prop]=clone;}
+      scaled=mat;scaledMaterials.set(key,mat);
+    }
+    node.material=scaled;
+  });
   return { root, interactables, animatedDoors, wallTransforms, bounds,
     deferredEquipmentJobs, updateEquipment,
     syncOcclusion: () => syncAo?.(), activateOcclusion, updateLighting };
@@ -2728,7 +2749,7 @@ function buildDoor3D(ctx: {
       const isLower = h.rowIndex === 1;
       const leafHeight = isLower ? lowerHeight : upperHeight;
       const grip = buildHandleMesh(h.style, h.orient, h.lengthCm || 16, dw, leafHeight,
-        doorThick, normalSign, mats.matDarkChrome, mats.matHiddenTrim, h.xRatio, h.yRatio);
+        doorThick, normalSign, mats.matDarkChrome, mats.matHiddenTrim, h.xRatio, h.yRatio, h.finish);
       grip.position.set((h.xRatio - 0.5) * dw, -leafHeight * h.yRatio, 0);
       grip.userData = { ...doorHit, kind: 'handle', handleId: h.id };
       (isLower ? lower : upper).add(grip);
@@ -2905,7 +2926,8 @@ function buildDoor3D(ctx: {
           mats.matDarkChrome,
           mats.matHiddenTrim,
           h.xRatio,
-          h.yRatio
+          h.yRatio,
+          h.finish
         );
         hMesh.position.set(hx, hy, 0);
         hMesh.userData = {
@@ -2968,7 +2990,8 @@ function buildDoor3D(ctx: {
         mats.matDarkChrome,
         mats.matHiddenTrim,
           h.xRatio,
-          h.yRatio
+          h.yRatio,
+          h.finish
       );
       hMesh.position.set(hx, hy, 0);
       hMesh.userData = {
@@ -3030,7 +3053,8 @@ function buildDoor3D(ctx: {
         mats.matDarkChrome,
         mats.matHiddenTrim,
           h.xRatio,
-          h.yRatio
+          h.yRatio,
+          h.finish
       );
       hMesh.position.set(hx, hy, 0);
       hMesh.userData = {
@@ -3160,7 +3184,8 @@ function buildDoor3D(ctx: {
       mats.matDarkChrome,
       mats.matHiddenTrim,
           h.xRatio,
-          h.yRatio
+          h.yRatio,
+          h.finish
     );
     hMesh.position.set(hx, hy, 0);
     hMesh.userData = {

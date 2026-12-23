@@ -1,3 +1,4 @@
+import {assetMaterials,mdfIds,backsplashIds,countertopIds} from './assetLibrary';
 import {
   ApplianceKind,
   BacksplashFinishId,
@@ -36,9 +37,11 @@ export const CABINET_FINISH_ORDER: CabinetFinishId[] = [
   'charcoal',
   'natural-oak',
   'walnut',
+  ...mdfIds,
 ];
 
 export const CABINET_FINISHES: Record<CabinetFinishId, CabinetFinishConfig> = {
+  ...Object.fromEntries(mdfIds.map(id=>{const m=assetMaterials[id];return [id,{id,label:m.name,shortLabel:m.name,hex:'#d6d0c5',hexDark:'#9e9586',edgeHex:'#8b8173',roughness:m.roughness,woodGrain:m.directional}];})) as Record<(typeof mdfIds)[number],CabinetFinishConfig>,
   'warm-white': {
     id: 'warm-white',
     label: 'سفید صابونی مات',
@@ -133,9 +136,11 @@ export const BACKSPLASH_FINISH_ORDER: BacksplashFinishId[] = [
   'terrazzo-grey',
   'herringbone-charcoal',
   'transparent',
+  ...backsplashIds,
 ];
 
 export const BACKSPLASH_FINISHES: Record<BacksplashFinishId, BacksplashFinishConfig> = {
+  ...Object.fromEntries(backsplashIds.map(id=>{const m=assetMaterials[id];return [id,{id,label:m.name,shortLabel:m.name,baseHex:'#dedbd6',groutHex:'#b5b0aa',accentHex:'#ece9e4',pattern:'subway'}];})) as Record<(typeof backsplashIds)[number],BacksplashFinishConfig>,
   transparent: { id: 'transparent', label: 'شفاف کامل — نمایش دیوار واقعی', shortLabel: 'بدون پوشش', baseHex: '#e2e8f0', groutHex: '#94a3b8', accentHex: '#ffffff', pattern: 'subway' },
   'calacatta-marble': {
     id: 'calacatta-marble',
@@ -206,9 +211,11 @@ export const COUNTERTOP_FINISH_ORDER: CountertopFinishId[] = [
   'calacatta-top',
   'concrete-grey',
   'oak-butcher',
+  ...countertopIds,
 ];
 
 export const COUNTERTOP_FINISHES: Record<CountertopFinishId, CountertopFinishConfig> = {
+  ...Object.fromEntries(countertopIds.map(id=>{const m=assetMaterials[id];return [id,{id,label:m.name,shortLabel:m.name,hex:'#d6d0c5',veinHex:'#9e9586'}];})) as Record<(typeof countertopIds)[number],CountertopFinishConfig>,
   'dark-quartz': {
     id: 'dark-quartz',
     label: 'کوارتز مشکی',

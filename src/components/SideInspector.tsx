@@ -1,3 +1,4 @@
+import {assetThumbnail,assetHandle,libraryHandleFinishes} from '../cad/assetLibrary';
 import { createPortal } from 'react-dom';
 import { frontPanelHandles, hardwareAllowed, type DoorSettingsPatch } from '../cad/frontLeafModel';
 import { SelectionModeSwitch } from './SelectionModeSwitch';
@@ -108,11 +109,13 @@ import {
 
 
 function HandleThumbnail({style,orientation='horizontal'}:{style:HandleStyle;orientation?:Orientation}){
+  const thumb=assetThumbnail(style);if(thumb)return <img src={thumb} loading="lazy" alt="" className={'w-14 h-12 object-contain rounded border bg-white '+(orientation==='vertical'?'rotate-90':'')}/>;
   return <span className="relative w-14 h-10 border rounded bg-amber-50 flex items-center justify-center">
     {style==='knob'?<span className="w-4 h-4 rounded-full bg-gradient-to-br from-slate-300 to-slate-800 shadow"/>:style==='handleless'?<span className="text-xs font-bold text-slate-500">مگنت</span>:<span className={'rounded-full bg-gradient-to-b from-slate-300 to-slate-800 shadow '+(orientation==='vertical'?(style==='long-bar'?'w-1.5 h-8':'w-1.5 h-6'):(style==='long-bar'?'w-11 h-1.5':style==='arch'?'w-8 h-2 border-t-2 border-slate-300 rounded-t-full':style==='tab'?'w-5 h-3 rounded-sm':'w-7 h-1.5'))}/>}
   </span>;
 }
 function FinishThumbnail({finish}:{finish:CabinetFinishId}){
+  const thumb=assetThumbnail(finish);if(thumb)return <img src={thumb} loading="lazy" alt="" className="w-full aspect-square object-cover rounded border"/>;
   const m=CABINET_FINISHES[finish];return <span className="block w-full aspect-square rounded border border-slate-300 shadow-sm" style={{background:m.woodGrain?'repeating-linear-gradient(95deg,'+m.hex+' 0px,'+m.hexDark+' 2px,'+m.hex+' 5px,'+m.hex+' 14px)':m.hex}}/>;
 }
 function DoorStyleThumbnail({style}:{style:DoorStyle}){
@@ -144,10 +147,11 @@ function DoorSettings({door,box,onChange,multiCount,projectFinish}:{door:DoorUni
     <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)}/> اعمال روی انتخاب‌شده‌ها ({Math.max(1,multiCount)})</label>
     <div className="font-bold text-slate-600">موقعیت نصب</div>
     <div className="relative mx-auto w-28 h-36 border-2 border-slate-500 rounded bg-amber-50 grid grid-cols-3 grid-rows-3">{[.15,.5,.85].flatMap(yr=>[.15,.5,.85].map(xr=><button key={xr+':'+yr} type="button" aria-label={'محل '+xr+' '+yr} onClick={()=>apply({x:xr,y:yr})} className="relative flex items-center justify-center"><span className={'rounded-full '+(Math.abs(x-xr)<.13&&Math.abs(y-yr)<.13?'bg-indigo-700 '+(orient==='vertical'?'w-1.5 h-8':'w-8 h-1.5'):'w-2 h-2 bg-slate-300')}/></button>))}</div>
-    <div className="grid grid-cols-2 gap-1">{(['vertical','horizontal'] as const).map(o=><button type="button" key={o} className={'border rounded p-1 flex items-center justify-center gap-1 '+(orient===o?'bg-indigo-100 border-indigo-600':'')} onClick={()=>apply({orientation:o})}><span className="w-8 h-8 border rounded bg-amber-50 flex items-center justify-center"><span className={'bg-slate-700 rounded '+(o==='vertical'?'w-1 h-5':'w-5 h-1')}/></span>{o==='vertical'?'عمودی':'افقی'}</button>)}</div>
+    <div className="grid grid-cols-2 gap-1">{(['vertical','horizontal'] as const).map(o=><button type="button" key={o} className={'border rounded p-1 flex items-center justify-center gap-1 '+(orient===o?'bg-indigo-100 border-indigo-600':'')} disabled={o==='vertical'&&assetHandle(style)?.vertical===false} onClick={()=>apply({orientation:o})}><span className="w-8 h-8 border rounded bg-amber-50 flex items-center justify-center"><span className={'bg-slate-700 rounded '+(o==='vertical'?'w-1 h-5':'w-5 h-1')}/></span>{o==='vertical'?'عمودی':'افقی'}</button>)}</div>
     <div className="font-bold text-slate-600">نوع دستگیره</div>
     <button type="button" className={chooser} onClick={()=>setPopup('handle')}><HandleThumbnail style={style} orientation={orient}/><span className="flex-1">{style==='handleless'?'مگنتی / بدون دستگیره':HANDLE_STYLES.find(h=>h.id===style)?.label}</span><span>▾</span></button>
-    <label className="flex gap-2 items-center font-bold">اندازه (cm)<input key={door.id+':'+handle?.lengthCm} type="number" min="0" max="120" disabled={style==='handleless'} defaultValue={handle?.lengthCm??16} className="w-20 border rounded px-2 py-1" onBlur={e=>{if(e.target.value!==''&&Number.isFinite(+e.target.value))apply({length:+e.target.value})}} /></label>
+    {assetHandle(style)&&<div className="grid grid-cols-7 gap-1">{libraryHandleFinishes.map(f=><button type="button" key={f.id} title={f.name} aria-label={f.name} aria-pressed={handle?.finish===f.id} onClick={()=>apply({handleFinish:f.id})} className={'aspect-square rounded border-2 '+(handle?.finish===f.id?'border-indigo-600':'border-slate-200')} style={{backgroundColor:f.hex}}/>)}</div>}
+    <label className="flex gap-2 items-center font-bold">اندازه (cm)<input key={door.id+':'+handle?.lengthCm} type="number" min="0" max="120" disabled={style==='handleless'||(!!assetHandle(style)&&!assetHandle(style)?.scalable)} defaultValue={handle?.lengthCm??16} className="w-20 border rounded px-2 py-1" onBlur={e=>{if(e.target.value!==''&&Number.isFinite(+e.target.value))apply({length:+e.target.value})}} /></label>
     <div className="font-bold text-slate-600">نوع یراق</div>
     <div className="grid grid-cols-3 gap-1">{(['pantry-pullout','lift-bifold','corner'] as const).map(h=><button type="button" key={h} disabled={!hardwareAllowed(box,door,h)} onClick={()=>apply({hardware:h})} className={'rounded border p-1 flex flex-col items-center gap-1 text-xs disabled:opacity-30 disabled:cursor-not-allowed '+(door.hardwareKind===h?'bg-indigo-100 border-indigo-600':'bg-white')} title={HARDWARE_KIND_META[h].desc}>
       <span className="relative w-10 h-10 border rounded border-slate-500 bg-amber-50"><span className={'absolute bg-slate-700 rounded '+(h==='lift-bifold'?'top-1 left-1 right-1 h-1':h==='pantry-pullout'?'top-2 bottom-2 left-1/2 w-1':'top-2 bottom-2 right-1 w-1')}/>{h==='lift-bifold'&&<span className="absolute top-1/2 left-0 right-0 border-t border-slate-500"/>}</span>{h==='corner'?'کنج ۱۳۵°':HARDWARE_KIND_META[h].shortLabel}</button>)}</div>
@@ -881,7 +885,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                               className={`min-w-0 overflow-hidden rounded border-2 bg-white
                                 ${active?'border-indigo-600 ring-1 ring-indigo-200':'border-slate-200'}`}>
                               <span className="block w-full aspect-square"
-                                style={{background:`linear-gradient(155deg,${cfg.hex},${cfg.hexDark})`}}/>
+                                style={{background:assetThumbnail(fid)?`center / cover url("${assetThumbnail(fid)}")`:`linear-gradient(155deg,${cfg.hex},${cfg.hexDark})`}}/>
                               <span className="flex h-8 items-center justify-center px-0.5 text-[10px] font-bold leading-3 text-slate-700">
                                 {cfg.shortLabel}
                               </span>
@@ -917,7 +921,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                               className={`min-w-0 overflow-hidden rounded border-2 bg-white
                                 ${active?'border-teal-600 ring-1 ring-teal-200':'border-slate-200'}`}>
                               <span className="block aspect-square w-full"
-                                style={{backgroundColor:cfg.baseHex,backgroundImage:bid==='transparent'?'repeating-conic-gradient(#fff 0% 25%, #cbd5e1 0% 50%)':undefined,backgroundSize:'12px 12px'}}/>
+                                style={{backgroundColor:cfg.baseHex,backgroundImage:bid==='transparent'?'repeating-conic-gradient(#fff 0% 25%, #cbd5e1 0% 50%)':assetThumbnail(bid)?`url("${assetThumbnail(bid)}")`:undefined,backgroundSize:bid==='transparent'?'12px 12px':'cover'}}/>
                               <span className="flex h-8 items-center justify-center px-0.5 text-[10px] font-bold leading-3 text-slate-700">
                                 {cfg.shortLabel}
                               </span>
@@ -942,7 +946,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                               className={`min-w-0 overflow-hidden rounded border-2 bg-white
                                 ${active?'border-indigo-600 ring-1 ring-indigo-200':'border-slate-200'}`}>
                               <span className="block aspect-square w-full"
-                                style={{backgroundColor:cfg.hex}}/>
+                                style={{backgroundColor:cfg.hex,backgroundImage:assetThumbnail(cid)?`url("${assetThumbnail(cid)}")`:undefined,backgroundSize:'cover'}}/>
                               <span className="flex h-8 items-center justify-center px-0.5 text-[10px] font-bold leading-3 text-slate-700">
                                 {cfg.shortLabel}
                               </span>
@@ -1973,7 +1977,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                       >
                         <span
                           className="w-3 h-3 rounded border border-slate-400 shrink-0"
-                          style={{ backgroundColor: cfg.baseHex,backgroundImage:bid==='transparent'?'repeating-conic-gradient(#fff 0% 25%, #cbd5e1 0% 50%)':undefined,backgroundSize:'8px 8px' }}
+                          style={{ backgroundColor: cfg.baseHex,backgroundImage:bid==='transparent'?'repeating-conic-gradient(#fff 0% 25%, #cbd5e1 0% 50%)':assetThumbnail(bid)?`url("${assetThumbnail(bid)}")`:undefined,backgroundSize:bid==='transparent'?'8px 8px':'cover' }}
                         />
                         <span className="truncate">{cfg.shortLabel}</span>
                       </button>
