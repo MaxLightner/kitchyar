@@ -1,3 +1,4 @@
+import {assetHandle,libraryHandleFinishes} from '../cad/assetLibrary';
 import { frontPanelHandles } from '../cad/frontLeafModel';
 import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
@@ -4595,8 +4596,10 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                     }
 
                     if (h.style === 'handleless') return null;
-                    const cx = dx + dw * h.xRatio;
-                    const cy = rowY + rowH * h.yRatio;
+                    const library=assetHandle(h.style),profile=library?.mount==='profile';
+                    const cx = dx + dw * (profile?(h.orient==='vertical'?(h.xRatio>=.5?1:0):.5):h.xRatio);
+                    const cy = rowY + rowH * (profile?(h.orient==='horizontal'?(h.yRatio<=.5?0:1):.5):h.yRatio);
+                    const handleColor=libraryHandleFinishes.find(f=>f.id===h.finish)?.hex??'#0f172a';
                     const ratios = [0, ...door.drawerRatios, 1];
                     const ri = h.rowIndex ?? 0;
                     const handleHeightCm = (dh / s) * ((ratios[ri + 1] ?? 1) - (ratios[ri] ?? 0));
@@ -4629,12 +4632,12 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                             fill="transparent"
                           />
                         )}
-                        {h.style === 'knob' ? (
+                        {h.style === 'knob' || /^hdl_(mush|rknob|sknob)_/.test(h.style) ? (
                           <circle
                             cx={cx}
                             cy={cy}
                             r={4.5}
-                            fill={isHSel ? '#4f46e5' : '#0f172a'}
+                            fill={isHSel ? '#4f46e5' : handleColor}
                             stroke="#ffffff"
                             strokeWidth={1.2}
                           />
@@ -4674,7 +4677,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                             width={4}
                             height={lenPx}
                             rx={2}
-                            fill={isHSel ? '#4f46e5' : '#0f172a'}
+                            fill={isHSel ? '#4f46e5' : handleColor}
                           />
                         ) : (
                           <rect
@@ -4683,7 +4686,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                             width={lenPx}
                             height={4}
                             rx={2}
-                            fill={isHSel ? '#4f46e5' : '#0f172a'}
+                            fill={isHSel ? '#4f46e5' : handleColor}
                           />
                         )}
                       </g>

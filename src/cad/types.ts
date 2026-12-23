@@ -1,3 +1,4 @@
+import type { LibraryMdfId, LibraryBacksplashId, LibraryCountertopId, LibraryHandleId, LibraryHandleFinishId } from './assetLibrary';
 import type { CooktopModelId, FridgeModelId, HoodModelId, SinkModelId } from '../hoods/catalog';
 
 export type BoxKind = 'base' | 'wall' | 'wall-deep' | 'tall' | 'fridge' | 'closet';
@@ -31,7 +32,7 @@ export type CabinetFinishId =
   | 'navy-matte'
   | 'charcoal'
   | 'natural-oak'
-  | 'walnut';
+  | 'walnut' | LibraryMdfId;
 
 export type BacksplashFinishId =
   | 'transparent'
@@ -40,17 +41,17 @@ export type BacksplashFinishId =
   | 'warm-travertine'
   | 'hex-sage'
   | 'terrazzo-grey'
-  | 'herringbone-charcoal';
+  | 'herringbone-charcoal' | LibraryBacksplashId;
 
 export type CountertopFinishId =
   | 'dark-quartz'
   | 'calacatta-top'
   | 'concrete-grey'
-  | 'oak-butcher';
+  | 'oak-butcher' | LibraryCountertopId;
 
 export type SelectionMode = 'single' | 'add' | 'subtract';
 
-export type HandleStyle = 'simple' | 'long-bar' | 'knob' | 'hidden' | 'f-profile' | 'handleless' | 'arch' | 'tab';
+export type HandleStyle = 'simple' | 'long-bar' | 'knob' | 'hidden' | 'f-profile' | 'handleless' | 'arch' | 'tab' | LibraryHandleId;
 export type Orientation = 'vertical' | 'horizontal';
 
 export type ApplianceKind = 'sink' | 'gas' | 'dishwasher' | 'washing' | 'builtin-oven' | 'microwave';
@@ -174,6 +175,7 @@ export interface HandleItem {
   orient: Orientation;
   style: HandleStyle;
   lengthCm: number;
+  finish?: LibraryHandleFinishId;
 }
 
 export type CabinetLightMode = 'off' | 'linear' | 'halogen';

@@ -1,3 +1,4 @@
+import {assetMaterial,assetThumbnail,assetUrl,type AssetMaterial} from './assetLibrary';
 import type { CabinetBox, CabinetTextureId } from './types';
 import * as THREE from 'three';
 import { readSurfaceFinish } from './surfaceFinish';
@@ -413,12 +414,21 @@ function createSatinMap(): THREE.CanvasTexture {
 }
 
 const finishSwatches = new Map<string, string>();
-const backsplashTextures = new Map<BacksplashFinishId, ReturnType<typeof createBacksplashTextures>>();
-const countertopTextures = new Map<CountertopFinishId, THREE.CanvasTexture>();
+const backsplashTextures = new Map<BacksplashFinishId, {map:THREE.Texture;normalMap:THREE.Texture;roughnessMap?:THREE.Texture}>();
+const countertopTextures = new Map<CountertopFinishId, THREE.Texture>();
+const libraryTextures=new Map<string,THREE.Texture>();
 let doorBevelTexture: THREE.CanvasTexture | undefined;
 let cabinetOcclusionTexture: THREE.CanvasTexture | undefined;
 let equipmentEdgeNormalTexture: THREE.CanvasTexture | undefined;
 
+function libraryTexture(path:string,srgb:boolean,onReady?:()=>void){
+  let t=libraryTextures.get(path);
+  if(!t){t=new THREE.TextureLoader().load(assetUrl(path),()=>onReady?.());t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;shareKitchenTexture(t);libraryTextures.set(path,t);}
+  return t;
+}
+function libraryMaps(a:AssetMaterial,onReady?:()=>void){
+  return {map:libraryTexture(a.files.albedo,true,onReady),normalMap:libraryTexture(a.files.normal,false,onReady),roughnessMap:libraryTexture(a.files.roughness,false,onReady)};
+}
 export function isSharedKitchenTexture(texture: THREE.Texture) {
   return texture.userData.sharedKitchenTexture === true;
 }
@@ -457,6 +467,7 @@ function getCabinetOcclusionTexture() {
 }
 
 export function getFinishSwatch(kind: 'cabinet' | 'countertop' | 'backsplash', id: string) {
+  const thumb=assetThumbnail(id);if(thumb)return thumb;
   if (kind === 'cabinet') {
     const filename = id === 'natural-oak' ? WOOD_MAP.oak : id === 'walnut' ? WOOD_MAP.walnut : null;
     return filename ? import.meta.env.BASE_URL + 'assets/materials/' + filename : undefined;
@@ -482,8 +493,8 @@ export interface KitchenMaterialPack {
   matCountertop: THREE.MeshStandardMaterial;
   matDoorRevealDark: THREE.MeshStandardMaterial;
   matBacksplashBase: THREE.MeshStandardMaterial;
-  backsplashColorMap: THREE.CanvasTexture;
-  backsplashNormalMap: THREE.CanvasTexture;
+  backsplashColorMap: THREE.Texture;
+  backsplashNormalMap: THREE.Texture;
   createBacksplashSpanMaterial: (wCm: number, hCm: number) => THREE.MeshStandardMaterial;
   getCabinetBodyMaterial: (finishId: CabinetFinishId, appearance?: CabinetAppearance) => THREE.MeshStandardMaterial;
   getDoorMaterial: (
@@ -505,9 +516,11 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
   const settings = project.settings;
   const textures = new Map<CabinetTextureId, THREE.Texture>();
   const getSurface = (finish: CabinetFinishId, appearance?: CabinetAppearance) => {
+    const library=assetMaterial(finish);
+    if(library)return {id:finish,color:'#ffffff',...libraryMaps(library,onTextureReady),library};
     const id = appearance?.texture ?? (finish === 'natural-oak' ? 'oak' : finish === 'walnut' ? 'walnut' : project.cabinetTexture ?? 'smooth');
     const cfg = CABINET_FINISHES[finish] ?? CABINET_FINISHES['warm-white'];
-    if (id === 'smooth') return { color: appearance?.color ?? cfg.hex, map: null, id };
+    if (id === 'smooth') return { color: appearance?.color ?? cfg.hex, map: null, id,normalMap:null,roughnessMap:null,library:undefined };
     let map = textures.get(id);
     if (!map) {
       const url = WOOD_MAP[id];
@@ -524,7 +537,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
       map.anisotropy = 4;
       textures.set(id, map);
     }
-    return { color: appearance?.color ?? (WOOD_MAP[id] ? '#ffffff' : cfg.hex), map, id };
+    return { color: appearance?.color ?? (WOOD_MAP[id] ? '#ffffff' : cfg.hex), map, id,normalMap:null,roughnessMap:null,library:undefined };
   };
   const defaultCabFinish: CabinetFinishId = project.cabinetFinish || 'warm-white';
   const defaultCabCfg = CABINET_FINISHES[defaultCabFinish] || CABINET_FINISHES['warm-white'];
@@ -545,7 +558,9 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     metalness: 0.15,
   });
 
-  let ctTex = countertopTextures.get(ctFinish);
+  const ctAsset=assetMaterial(ctFinish);
+  const ctMaps=ctAsset?libraryMaps(ctAsset,onTextureReady):undefined;
+  let ctTex = ctMaps?.map??countertopTextures.get(ctFinish);
   if (!ctTex) {
     ctTex = shareKitchenTexture(createCountertopTexture(ctFinish));
     ctTex.repeat.set(3, 1);
@@ -553,9 +568,11 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
   }
   const matCountertop = new THREE.MeshPhysicalMaterial({
     map: ctTex,
+    normalMap:ctMaps?.normalMap,roughnessMap:ctMaps?.roughnessMap,
     ...readSurfaceFinish(settings, 1, ctFinish === 'concrete-grey' ? 0.54 : ctFinish === 'oak-butcher' ? 0.44 : 0.21),
   });
   matCountertop.userData.sceneReflection = true;
+  if(ctAsset){if(settings?.countertopRoughness===undefined)matCountertop.roughness=1;matCountertop.userData.assetCoverage={width:ctAsset.width,height:ctAsset.height,top:true};}
 
   // Dark recessed reveal shadow liner visible in the 4mm seams between closed doors
   const matDoorRevealDark = new THREE.MeshStandardMaterial({
@@ -564,7 +581,8 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     metalness: 0.02,
   });
 
-  let bsTex = backsplashTextures.get(bsFinish);
+  const bsAsset=assetMaterial(bsFinish);
+  let bsTex = bsAsset?libraryMaps(bsAsset,onTextureReady):backsplashTextures.get(bsFinish);
   if (!bsTex) {
     bsTex = createBacksplashTextures(bsFinish);
     shareKitchenTexture(bsTex.map);
@@ -575,10 +593,12 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
   const matBacksplashBase = new THREE.MeshPhysicalMaterial({
     map: bsTex.map,
     normalMap: bsTex.normalMap,
+    roughnessMap:bsTex.roughnessMap,
     normalScale: new THREE.Vector2(0.82, 0.82),
     ...readSurfaceFinish(settings, 2, bsFinish === 'subway-white' || bsFinish === 'calacatta-marble' ? 0.22 : 0.32),
   });
   matBacksplashBase.userData.sceneReflection = true;
+  if(bsAsset&&settings?.backsplashRoughness===undefined)matBacksplashBase.roughness=1;
 
   const bodyCache = new Map<string, THREE.MeshStandardMaterial>();
   const doorCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -593,9 +613,11 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     const mat = new THREE.MeshPhysicalMaterial({
       color: surface.color,
       map: surface.map,
+      normalMap:surface.normalMap,roughnessMap:surface.roughnessMap,
       ...readSurfaceFinish(settings, 0, Math.max(0.25, cfg.roughness * 0.78), appearance),
     });
     mat.userData.sceneReflection = true;
+    if(surface.library){if(appearance?.roughness===undefined&&settings?.cabinetRoughness===undefined)mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
     bodyCache.set(key, mat);
     return mat;
   };
@@ -623,6 +645,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     );
     const mat = new THREE.MeshPhysicalMaterial({
       map: tex,
+      normalMap:surface.normalMap,roughnessMap:surface.roughnessMap,
       color: surface.map ? surface.color : '#ffffff',
       // No cabinet-door normal texture; the flat 18mm panel geometry is unchanged.
       ...readSurfaceFinish(settings, 0, Math.max(0.20, cfg.roughness * 0.68 + (doorStyle === 'cnc' ? 0.06 : 0)), appearance),
@@ -666,6 +689,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     };
     mat.customProgramCacheKey = () => 'door-fragment-normal-5mm-clearcoat-v2';
     mat.userData.sceneReflection = true;
+    if(surface.library){if(appearance?.roughness===undefined&&settings?.cabinetRoughness===undefined)mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
     doorCache.set(key, mat);
     return mat;
   };
@@ -688,18 +712,21 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     const mapClone = backsplashMap.clone();
     delete mapClone.userData.sharedKitchenTexture;
     mapClone.needsUpdate = true;
-    mapClone.repeat.set(Math.max(0.5, wCm / 60), Math.max(0.4, hCm / 60));
+    mapClone.repeat.set(bsAsset?wCm/(bsAsset.width*100):Math.max(0.5,wCm/60),bsAsset?hCm/(bsAsset.height*100):Math.max(.4,hCm/60));
     const nrmClone = backsplashNormal.clone();
     delete nrmClone.userData.sharedKitchenTexture;
     nrmClone.needsUpdate = true;
-    nrmClone.repeat.set(Math.max(0.5, wCm / 60), Math.max(0.4, hCm / 60));
+    nrmClone.repeat.copy(mapClone.repeat);
+    const roughClone=bsTex.roughnessMap?.clone();if(roughClone){delete roughClone.userData.sharedKitchenTexture;roughClone.repeat.copy(mapClone.repeat);roughClone.needsUpdate=true;}
     const tile = new THREE.MeshPhysicalMaterial({
       map: mapClone,
       normalMap: nrmClone,
+      roughnessMap:roughClone,
       normalScale: new THREE.Vector2(0.84, 0.84),
       ...readSurfaceFinish(settings, 2, bsFinish === 'subway-white' || bsFinish === 'calacatta-marble' ? 0.22 : 0.32),
     });
     tile.userData.sceneReflection = true;
+    if(bsAsset&&settings?.backsplashRoughness===undefined)tile.roughness=1;
     return tile;
   };
 

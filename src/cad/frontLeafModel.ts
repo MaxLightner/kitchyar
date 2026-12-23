@@ -1,8 +1,9 @@
+import {assetHandle,type LibraryHandleFinishId} from './assetLibrary';
 import type { CabinetBox, CabinetFinishId, DoorStyle, DoorUnit, FrontLeafSettings, HandleItem, HandleStyle, HardwareKind, Orientation } from './types';
 import { MIN_PANTRY_CM, MAX_LIFT_DOOR_CM, MAX_LIFT_LEAF_HEIGHT_CM } from './constants';
 import { defaultHandleLengthCm } from './handleGeometry';
 
-export type DoorSettingsPatch = { hardware?:HardwareKind; style?:HandleStyle; orientation?:Orientation; x?:number; y?:number; length?:number; finish?:CabinetFinishId; doorStyle?:DoorStyle };
+export type DoorSettingsPatch = { hardware?:HardwareKind; style?:HandleStyle; orientation?:Orientation; x?:number; y?:number; length?:number; finish?:CabinetFinishId; doorStyle?:DoorStyle; handleFinish?:LibraryHandleFinishId };
 const upper=(b:CabinetBox)=>b.type==='wall'||b.type==='wall-deep';
 export const frontHeight=(box:CabinetBox,door:DoorUnit)=>door.frontLeafHeightCm??box.height-box.plinth-box.countertopCm;
 export function hardwareAllowed(box:CabinetBox,door:DoorUnit,hardware:HardwareKind):boolean{
@@ -38,11 +39,17 @@ export function updateFrontSettings(box:CabinetBox,parent:DoorUnit,front:DoorUni
   const next:FrontLeafSettings={hardwareKind:front.hardwareKind,kind:front.kind==='lift'?'lift':'door',hingeSide:front.hingeSide,finish:front.finish,doorStyle:front.doorStyle};
   if(patch.finish!==undefined)next.finish=patch.finish;
   if(patch.doorStyle!==undefined)next.doorStyle=patch.doorStyle;
-  const handleEdited=patch.style!==undefined||patch.orientation!==undefined||patch.x!==undefined||patch.y!==undefined||patch.length!==undefined;
-  const style=patch.style??old?.style??'simple',orient=patch.orientation??old?.orient??'vertical';
-  const x=Math.max(.05,Math.min(.95,patch.x??old?.xRatio??.86)),y=Math.max(.05,Math.min(.95,patch.y??old?.yRatio??.18));
+  const handleEdited=patch.style!==undefined||patch.orientation!==undefined||patch.x!==undefined||patch.y!==undefined||patch.length!==undefined||patch.handleFinish!==undefined;
+  const style=patch.style??old?.style??'simple';const asset=assetHandle(style);let orient=patch.orientation??old?.orient??'vertical';if(asset&&!asset.vertical)orient='horizontal';
+  let x=Math.max(.05,Math.min(.95,patch.x??old?.xRatio??.86)),y=Math.max(.05,Math.min(.95,patch.y??old?.yRatio??.18));
   const maxLength=Math.max(0,Math.min(120,(orient==='horizontal'?front.widthCm:frontHeight(box,front))-2));
-  const length=style==='handleless'?0:Math.max(0,Math.min(patch.length??(patch.style?defaultHandleLengthCm(style):old?.lengthCm??defaultHandleLengthCm(style)),maxLength));
+  let length=style==='handleless'?0:Math.max(0,Math.min(patch.length??(patch.style?defaultHandleLengthCm(style):old?.lengthCm??defaultHandleLengthCm(style)),maxLength));
+  if(asset){
+    const span=orient==='horizontal'?front.widthCm:frontHeight(box,front);
+    if(asset.mount==='profile')length=Math.max(.5,span-.5);
+    else if(!asset.scalable){if(asset.lengthCm>span-1)return false;length=asset.lengthCm;}
+    if(asset.mount!=='profile'){const margin=Math.min(.5,(length/2+.5)/Math.max(1,span));if(orient==='horizontal')x=Math.max(margin,Math.min(1-margin,x));else y=Math.max(margin,Math.min(1-margin,y));}
+  }
   if(patch.hardware)next.hardwareKind=patch.hardware;
   if(front.kind!=='drawer'){
     const special=next.hardwareKind==='pantry-pullout'||next.hardwareKind==='lift-bifold'||next.hardwareKind==='corner';
@@ -59,7 +66,7 @@ export function updateFrontSettings(box:CabinetBox,parent:DoorUnit,front:DoorUni
     if(next.hardwareKind==='pantry-pullout'||next.hardwareKind==='corner'){next.kind='door';if(next.hardwareKind==='pantry-pullout')next.hingeSide=undefined;}
     if(next.hardwareKind==='lift-bifold'){next.kind='lift';next.hingeSide=undefined;}
   }
-  if(old||handleEdited)next.handle={id:old?.id??front.id+':handle',doorId:front.id,rowIndex:0,style,orient,xRatio:x,yRatio:y,lengthCm:length};
+  if(old||handleEdited)next.handle={id:old?.id??front.id+':handle',doorId:front.id,rowIndex:0,style,orient,xRatio:x,yRatio:y,lengthCm:length,finish:patch.handleFinish??old?.finish};
   if(leaf){
     parent.frontLeafSettings={...parent.frontLeafSettings,[front.id]:next};
   }else{
