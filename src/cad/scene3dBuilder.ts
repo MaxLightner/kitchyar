@@ -1,3 +1,4 @@
+import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
 import { buildDrawerParts } from './carcassParts';
@@ -1701,7 +1702,7 @@ function buildBox3D(ctx: {
   const board = CABINET_BOARD_CM * CM;
 
   // 1. Plinth (recessed 4cm, cut around floor appliances!)
-  if (plinthM > 0.005) {
+  if (plinthM > 0.005 && !['base','closet','tall'].includes(box.type)) {
     let spans: Array<{ s: number; e: number }> = [{ s: box.offsetX, e: box.offsetX + box.width }];
     if (box.type === 'base') {
       const floorApps = wall.appliances.filter(
@@ -1989,7 +1990,7 @@ function buildBox3D(ctx: {
       const seam=part.kind==='side-left'&&structuralSeams.some(s=>Math.abs(s-u0)<.1)?u0:
         part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
       const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
-      const mat=part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
+      const mat=part.kind==='plinth'?mats.matPlinth:part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
         ((part.kind==='side-left'||part.kind==='side-right')&&seam===undefined||part.kind==='trim-front'||part.kind==='trim-return')?boxBodyMat:mats.matCarcass;
       for(const [x,y,z,X,Y,Z] of part.solids){
         const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
@@ -2171,14 +2172,16 @@ function buildBox3D(ctx: {
       continue;
     }
 
-    const sx = bx + (rawIn.left + sh.startCm * scaleX) * CM;
-    const sw = Math.max(0.06, (sh.endCm - sh.startCm) * scaleX * CM - 0.032);
+    const bounds=wardrobeOpeningBounds(box,sh.startCm,sh.endCm,rawIn,scaleX);
+    const shared=isSharedWardrobe(box);
+    const sx = bx + (shared?bounds.left:rawIn.left+sh.startCm*scaleX+CABINET_BOARD_CM)*CM;
+    const sw = Math.max(0.06,shared?(bounds.right-bounds.left)*CM:(sh.endCm-sh.startCm)*scaleX*CM-0.032);
     const sy = innerBottomY + innerH * (1 - sh.yRatio);
     const shMesh = new THREE.Mesh(
       new THREE.BoxGeometry(sw, board, carcD - 0.04),
       isShSel ? mats.matHandleGizmo : mats.matShelf
     );
-    shMesh.position.set(sx + sw / 2 + 0.016, sy, normalSign * ((carcD - 0.04) / 2 + 0.01));
+    shMesh.position.set(sx + sw / 2, sy, normalSign * ((carcD - 0.04) / 2 + 0.01));
     joints.push([sw, jointWidth, shMesh.position.x, sy + 0.009, backFaceZ]);
     shMesh.userData = { kind: 'shelf', wallId: wall.id, boxId: box.id, shelfId: sh.id } as Scene3DHitData;
     grp.add(shMesh);
@@ -2187,8 +2190,9 @@ function buildBox3D(ctx: {
 
   // Hanging rails remain independent interior fittings even with overlaid hinged doors.
   for(const rod of box.wardrobeRods??[]){
-    const l=bx+(rawIn.left+rod.startCm*scaleX)*CM+board;
-    const r=bx+(rawIn.left+rod.endCm*scaleX)*CM-board;
+    const bounds=wardrobeOpeningBounds(box,rod.startCm,rod.endCm,rawIn,scaleX);
+    const l=bx+bounds.left*CM;
+    const r=bx+bounds.right*CM;
     if(r<=l+.04)continue;
     const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,r-l,12),mats.matSteel);
     mesh.rotation.z=Math.PI/2;
@@ -3412,18 +3416,7 @@ function buildAppliance3D(
     grp.add(chassis);
 
     // Full-depth support shelves above and below built-in ovens and microwaves.
-    const applianceFrameRailH = 0.018;
-    const supportShelfD = Math.max(machD, boxDepthCm * CM - 0.02);
-    for (const railY of [baseElevM - applianceFrameRailH / 2, baseElevM + machH + applianceFrameRailH / 2]) {
-      const shelf = new THREE.Mesh(
-        new THREE.BoxGeometry(Math.max(0.08, machW + 0.015), applianceFrameRailH, supportShelfD),
-        underBox ? mats.matCarcass : mats.matDoorModern
-      );
-      shelf.position.set(ax, railY, frontZ - normalSign * (supportShelfD / 2 - 0.006));
-      shelf.castShadow = true;
-      shelf.receiveShadow = true;
-      grp.add(shelf);
-    }
+
 
     // Top control bezel strip with rotary dials / digital LED display
     const ctrlH = isMicro ? 0.065 : 0.085;

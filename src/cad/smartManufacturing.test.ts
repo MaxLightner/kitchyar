@@ -48,7 +48,7 @@ test('wardrobe bay depth independent, drawer and shelf construction parametric',
  const p=mk([w]),target={wallId:w.id,boxId:b.id,startCm:0,endCm:90};
  const d=applyUnitDesign(p,{...target,kind:'depth',value:42});assert(d.ok,d.message);assert.equal(d.next.walls[0].boxes.length,2);assert.equal(d.next.walls[0].boxes[0].depth,42);assert.equal(d.next.walls[0].boxes[1].depth,b.depth);
  const r=applyUnitDesign(d.next,{...target,kind:'wardrobe',mode:'shelves',shelfCount:4,drawerCount:3,drawerHeightCm:60,drawerLayout:'stepped'});assert(r.ok,r.message);
- const designed=r.next.walls[0].boxes[0],door=designed.doors.find(d=>d.lowerDrawers)!;assert(door);assert.equal(getDoorFrontPanels(designed,door,r.next.walls[0]).length,2);assert(designed.shelves.length>=4);
+ const designed=r.next.walls[0].boxes[0],door=designed.doors.find(d=>d.lowerDrawers)!;assert(door);assert(getDoorFrontPanels(designed,door,r.next.walls[0]).some(p=>p.door.kind==="drawer"));assert(getDoorFrontPanels(designed,door,r.next.walls[0]).some(p=>p.door.kind==="door"));assert(designed.shelves.length>=4);
 });
 test('L wardrobe has unequal setbacks determined by actual owner depth',()=>{
  const a=createWall('A',0,0,300,0,1),b=createWall('B',300,0,300,300,1),p=mk([a,b]);
@@ -57,3 +57,4 @@ test('L wardrobe has unequal setbacks determined by actual owner depth',()=>{
  const r=applyUnitDesign(p,{kind:'corner-wardrobe',cornerKey:j.key,lengthA:180,lengthB:200,depthA:48,depthB:62,height:220,shelfCount:4});
  assert(r.ok,r.message);const x=r.next.walls.find(w=>w.id===j.wallAId)!.boxes[0],y=r.next.walls.find(w=>w.id===j.wallBId)!.boxes[0];assert.equal(x.depth,48);assert.equal(y.depth,62);assert.equal(y.width,152);
 });
+

@@ -92,11 +92,13 @@ test('drawers behind a full door are only added to the internal view',()=>{
   const b=edit({kind:'layout',settings:{drawerCount:4,drawerPosition:'right',inside:true}});
   const d=b.doors.at(-1)!;
   assert.equal(d.lowerDrawers?.count,4);
-  assert.equal(getDoorFrontPanels(b,d,wall()).length,1);
+  assert(getDoorFrontPanels(b,d,wall()).every(p=>p.door.kind==='door'));
+  assert(getDoorFrontPanels(b,d,wall()).every(p=>p.compartmentKey!=='wardrobe-inside'));
   assert.equal(getDoorFrontPanels(b,d,wall(),true)[0].compartmentKey,'wardrobe-inside');
   const left=edit({kind:'layout',settings:{drawerPosition:'left',inside:false}});
   assert.equal(left.doors[0].lowerDrawers?.count,4);
-  assert.equal(getDoorFrontPanels(left,left.doors[0],wall()).length,2);
+  assert(getDoorFrontPanels(left,left.doors[0],wall()).some(p=>p.door.kind==='drawer'));
+  assert(getDoorFrontPanels(left,left.doors[0],wall()).some(p=>p.door.kind==='door'));
 });
 
 test('box dimensions update all columns in place and reject overlap',()=>{

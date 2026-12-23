@@ -1,3 +1,4 @@
+import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { buildUnitCarcasses } from './unitManufacturing';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
 import { APRON_SINK_DEPTH_CM, CABINET_BACK_CM, CABINET_BOARD_CM, CORNER_FILLER_CM, CABINET_FINISHES } from './constants';
@@ -88,7 +89,7 @@ function machining(p:CarcassPart,axisW:number,axisH:number,axisT:number,band?:Cu
     const horizontal=span(axisW)>=span(axisH),axis=horizontal?axisH:axisW;
     const near=g[axis]-p.stock[axis],far=p.stock[axis+3]-g[axis+3];
     const edge:CutEdge=horizontal?(near<=far?'top':'bottom'):(near<=far?'left':'right');
-    return {edge,offsetMm:mm(Math.min(near,far)),widthMm:mm(span(axis)),depthMm:mm(span(axisT)),lengthMm:mm(span(horizontal?axisW:axisH))};
+    return {edge,offsetMm:mm(Math.min(near,far)),widthMm:mm(span(axis)),depthMm:mm(span(axisT)),lengthMm:mm(span(horizontal?axisW:axisH)),face:(g[axisT]-p.stock[axisT])<=(p.stock[axisT+3]-g[axisT+3])?'near':'far'};
   });
   return {grooves,operations:{band:band?{[band]:true}:{},miter:p.miterEdge?{[p.miterEdge]:true}:{},groove:Object.fromEntries(grooves.map(g=>[g.edge,true]))},miterAngle:p.miterEdge?45:undefined};
 }
@@ -131,23 +132,24 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       for(const {unit,parts:blanks} of buildUnitCarcasses(box,wall,zones)){
         for(const p of blanks){
           const [x,y,z,X,Y,Z]=p.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
-          const isSide=p.kind==='side-left'||p.kind==='side-right'||p.kind==='trim-return',isBack=p.kind==='fiber',trimFace=p.kind==='trim-front';
-          const category:CutPartCategory=trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
+          const isSide=p.kind==='side-left'||p.kind==='side-right'||p.kind==='trim-return',isBack=p.kind==='fiber',trimFace=p.kind==='trim-front',plinth=p.kind==='plinth',verticalFace=trimFace||plinth;
+          const category:CutPartCategory=plinth?'PLINTH':p.kind==='shelf'?'SHELF':p.kind==='oven-shelf'?'OVEN_SHELF':trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
           const dims=[dx,dy,dz].sort((a,b)=>a-b);
           const decorative=trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
-          const materialSig=isBack?backMat:decorative?boxMat:neutral;
+          const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':decorative?boxMat:neutral;
           const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
-          const heightMm=isSide||isBack||trimFace?dy:p.kind==='brace'?dims[1]:dz;
+          const heightMm=isSide||isBack||verticalFace?dy:p.kind==='brace'?dims[1]:dz;
           parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
-            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||trimFace?dz:p.kind==='brace'?dims[0]:dy,
-            grain:decorative&&grainFor(project,box)?isSide||trimFace?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||trimFace||isBack?1:2,isSide?0:trimFace||isBack?2:1,isBack||p.miterEdge?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'?'bottom':undefined),label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
+            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||verticalFace?dz:p.kind==='brace'?dims[0]:dy,
+            grain:decorative&&grainFor(project,box)?isSide||trimFace?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack?1:2,isSide?0:verticalFace||isBack?2:1,isBack||p.miterEdge?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
         }
       }
       const frame = getBoxFrameInsets(box);
       const widthScale = Math.max(0.2,(box.width-frame.left-frame.right)/Math.max(1,box.width));
       // 5. Interior Shelves
       box.shelves.forEach((sh) => {
-        const spanMm = Math.max(60, Math.round((sh.endCm - sh.startCm) * widthScale * 10) - 2*boardMm);
+        const bounds=wardrobeOpeningBounds(box,sh.startCm,sh.endCm,frame,widthScale);
+        const spanMm = Math.max(60,Math.round(isSharedWardrobe(box)?(bounds.right-bounds.left)*10:(sh.endCm-sh.startCm)*widthScale*10-2*boardMm));
         const isVert = sh.orient === 'vertical';
         parts.push({
           id: makeCutPartId({ category: 'SHELF', wallId: wall.id, boxId: box.id, subId: sh.id, materialSig: neutral }),
@@ -163,38 +165,6 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           label: `${box.name} - Shelf ${sh.id}`,
         });
       });
-
-      // 6. Full-Depth Load-Bearing Shelves below & above Built-in Oven / Microwave
-      const boxBuiltIns = wall.appliances.filter(
-        (a) =>
-          (a.kind === 'builtin-oven' || a.kind === 'microwave') &&
-          findParentBoxForAppliance(wall, a)?.id === box.id,
-      );
-      for (const app of boxBuiltIns) {
-        const shelfW = Math.max(100, Math.round(app.width * 10) - boardMm);
-        const shelfD = Math.max(200, bodyD - 40);
-        for (const pos of ['bottom', 'top'] as const) {
-          parts.push({
-            id: makeCutPartId({
-              category: 'OVEN_SHELF',
-              wallId: wall.id,
-              boxId: box.id,
-              subId: `${app.id}_${pos}`,
-              materialSig: neutral,
-            }),
-            category: 'OVEN_SHELF',
-            wallId: wall.id,
-            boxId: box.id,
-            sourceItemId: app.id,
-            materialSig: neutral,
-            widthMm: shelfW,
-            heightMm: shelfD,
-            thicknessMm: 18,
-            grain: 'none', operations:{band:{bottom:true}},
-            label: `${box.name} - ${app.kind} ${pos} support shelf`,
-          });
-        }
-      }
 
       // 7. Facade blanks and the actual drawer bodies. Use the same mounting
       // faces, gaps, corner trims, and stock generator as the 3D builder.

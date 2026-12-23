@@ -10,6 +10,7 @@ export type UnitDesignAction={kind:'corner-wardrobe';cornerKey:string;lengthA:nu
   {kind:'facade';mount:FacadeMount;frameWidthCm?:number} |
   {kind:'depth';value:number} |
   {kind:'rail';value:number} |
+  {kind:'construction';mode?:'shared'|'independent';maxHingedDoorCm?:number} |
   {kind:'wardrobe';mode:'mixed'|'shelves'|'long'|'short';shelfCount:number;drawerCount:number;drawerHeightCm:number;drawerLayout:'equal'|'stepped';alternative?:boolean} |
   LayoutEdit
 ));
@@ -37,23 +38,27 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
       if(sp.w.boxes.some(b=>overlap(b.offsetX,b.width,b.elevY,b.height))||sp.w.openings?.some(o=>overlap(o.offsetX,o.width,o.elevY,o.height))||getWallColumnSpans(sp.w,next.columns??[]).some(c=>overlap(c.startCm,c.endCm-c.startCm,c.elevY,c.height)))return fail('کمد کنج با یونیت یا بازشوی موجود تداخل دارد');
       const box=createEmptyBox('closet',offset,width,{settings:next.settings});
       box.height=height;box.depth=sp.d;box.elevY=0;
-      // Leave the corner behind the return as an accessible blind bay.
-      const start=sp.setback===0&&sp.end==='start'?depthB:0;
-      const end=width-(sp.setback===0&&sp.end==='end'?depthB:0);
-      const plan=planFrontModules(start,end);
-      if(!plan.length)return fail('عرض مفید کمد پس از کنج کافی نیست');
-      box.doors=plan.flatMap(p=>plannedFronts(p));
-      box.unitDividers=plan.slice(0,-1).map(p=>p.endCm);
-      box.shelves=plan.flatMap((p,i)=>Array.from({length:Math.round(clamp(action.shelfCount,0,15))},(_,k)=>({id:uid('sh'),startCm:i===0&&start>0?0:p.startCm,endCm:i===plan.length-1?width:p.endCm,yRatio:(k+1)/(Math.round(clamp(action.shelfCount,0,15))+1)})));
-      applyHandlesToBoxDoors(box,box.doors.map(d=>d.id),'simple','vertical',undefined,[]);
+      if(sp.setback===0)box.wardrobeCorner={blindCm:depthB,blindSide:sp.end==='start'?'left':'right',key:j.key};
       sp.w.boxes.push(box);added.push(box);
     }
-    next.cornerOwners[j.key]=a.id;next.activeWallId=a.id;next.activeBoxId=added[0].id;
-    return {next,ok:true,message:'کمد L با دو عمق مستقل و طبقات ایجاد شد'};
+    next.cornerOwners[j.key]=a.id;
+    for(const [i,box] of added.entries()){
+      const error=editWardrobe(next,specs[i].w,box,{kind:'layout',settings:{modes:['shelves'],drawerCount:0,shelfCount:Math.round(clamp(action.shelfCount,0,15)),split:'auto'}});
+      if(error)return fail(error);
+    }
+    next.activeWallId=a.id;next.activeBoxId=added[0].id;
+    return {next,ok:true,message:'کمد کنج کور با دو ضلع و طبقات ایجاد شد'};
   }
   const wall=next.walls.find(w=>w.id===action.wallId);
   let box=wall?.boxes.find(b=>b.id===action.boxId);
   if(!wall||!box||box.type==='fridge')return fail('این یونیت قابل ویرایش نیست');
+  if(action.kind==='construction'){
+    if(!wardrobe(box))return fail('این تنظیم برای کمد و کابینت قدی است');
+    if(action.mode)box.constructionMode=action.mode;
+    if(action.maxHingedDoorCm!==undefined){if(!Number.isFinite(action.maxHingedDoorCm)||action.maxHingedDoorCm<120||action.maxHingedDoorCm>220)return fail('ارتفاع مجاز ۱۲۰ تا ۲۲۰ سانت');box.maxHingedDoorCm=action.maxHingedDoorCm;}
+    if(box.wardrobePlan){const error=editWardrobe(next,wall,box,{kind:'layout',settings:{}});if(error)return fail(error);}
+    return {next,ok:true,message:'روش ساخت به‌روز شد'};
+  }
   if(action.kind==='rail'){
     if(!Number.isFinite(action.value)||action.value<1||action.value>2)return fail('فاصله ریل هر طرف باید بین ۱۰ و ۲۰ میلی‌متر باشد');
     box.drawerRailClearanceCm=action.value;
@@ -64,7 +69,7 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
       kind:'layout',alternative:action.alternative,
       settings:{modes:action.mode==='mixed'?['long','shelves','short']:[action.mode],
         shelfCount:action.shelfCount,drawerCount:action.drawerCount,
-        drawerHeightCm:action.drawerHeightCm,drawerLayout:action.drawerLayout}
+        drawerHeightCm:action.drawerHeightCm,drawerHeightMode:'stack',drawerLayout:action.drawerLayout}
     }:action;
     const error=editWardrobe(next,wall,box,edit);
     if(error)return fail(error);

@@ -117,6 +117,7 @@ function PiecePreview({piece,onResize,operation,onOperation,onGrain,offset,blade
        onPointerUp={e=>{const d=drag.current;if(d?.id===e.pointerId){onResize(Math.max(1,round(d.w+(e.clientX-d.x)/d.scale)),Math.max(1,round(d.h+(e.clientY-d.y)/d.scale)));drag.current=null;setDraft(null);}}}
        onPointerCancel={()=>{drag.current=null;setDraft(null);}}/>}
    </svg>
+   {!!piece.grooves?.length&&<div className="px-2 pb-1 text-xs text-violet-800" dir="rtl">{piece.grooves.map((g,i)=><div key={i}>{edgeLabels[g.edge]} {g.face?(g.face==='near'?'روی قطعه':'پشت قطعه'):''} · {g.offsetMm}/{g.widthMm}/{g.depthMm} mm · طول {g.lengthMm}</div>)}</div>}
  </div>;
 }
 type Material={id:string;name:string};

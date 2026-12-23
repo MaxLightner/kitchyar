@@ -11,7 +11,7 @@ import {getUnitsInBox,getBoxCarpentryElements} from '../cad/doorRules';
 import {analyzeCornerJunction, detectCornerJunctions,getCornerBlockedZonesForWall} from '../cad/cornerLogic';
 import {CABINET_BOARD_CM,CABINET_BACK_CM} from '../cad/constants';
 import type {UnitDesignAction} from '../cad/wardrobeDesign';
-import {buildCarcassParts} from '../cad/carcassParts';
+import {buildUnitCarcasses} from '../cad/unitManufacturing';
 import type {ProjectState,CabinetBox,Wall,FacadeMount} from '../cad/types';
 export type Entry={key:string;wall:Wall;box:CabinetBox;start:number;end:number;label:string;gap:boolean;index:number};
 type Props={project:ProjectState;onClose:()=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
@@ -69,8 +69,9 @@ const isTall=(b:CabinetBox)=>b.type==='tall'||b.type==='closet';
 type Target={wallId:string;boxId:string;startCm:number;endCm:number};
 const full=(wall:Wall,box:CabinetBox):Target=>({wallId:wall.id,boxId:box.id,startCm:0,endCm:box.width});
 
+type WardrobeEdit=LayoutEdit|{kind:'construction';mode?:'shared'|'independent';maxHingedDoorCm?:number};
 function Wardrobe({entry,change,pick,draft}:{
-  entry:Entry;change:(edit:LayoutEdit)=>void;pick:(x:number)=>void;draft:boolean
+  entry:Entry;change:(edit:WardrobeEdit)=>void;pick:(x:number)=>void;draft:boolean
 }){
   const {wall,box}=entry;
   const s=wardrobeDefaults(box),apps=installed(wall,box);
@@ -118,7 +119,9 @@ function Wardrobe({entry,change,pick,draft}:{
           <option value="auto">خودکار</option><option value="single">تک‌در</option><option value="pair">ترجیحاً دو‌در</option>
         </select>
       </label>
-      <Field label="عرض پیشنهادی هر در" value={s.preferredDoorCm} min={300} max={600} onChange={preferredDoorCm=>layout({preferredDoorCm})}/>
+      <label className="ub-field">روش ساخت<select value={box.constructionMode??(box.type==='closet'?'shared':'independent')} onChange={e=>change({kind:'construction',mode:e.target.value as 'shared'|'independent'})}><option value="shared">بدنه مشترک</option><option value="independent">بدنه مستقل</option></select></label>
+      <Field label="حداکثر ارتفاع در" value={box.maxHingedDoorCm??220} min={1200} max={2200} onChange={maxHingedDoorCm=>change({kind:'construction',maxHingedDoorCm})}/>
+      <Field label="عرض پیشنهادی هر در" value={s.preferredDoorCm} min={400} max={600} onChange={preferredDoorCm=>layout({preferredDoorCm})}/>
       <Field label="تعداد طبقات" value={s.shelfCount} count max={15} onChange={shelfCount=>layout({shelfCount,
         ...(!s.modes.includes('shelves')?{modes:['shelves'] as BayMode[]}:{})})}/>
       <Field label={apps.length?"کشوهای ستون‌های آزاد":"تعداد کل کشوها"} value={s.drawerCount} count max={60} onChange={drawerCount=>layout({drawerCount})}/>
@@ -131,7 +134,7 @@ function Wardrobe({entry,change,pick,draft}:{
       <label className="ub-field">ارتفاع کشوها<select value={s.drawerLayout} onChange={e=>layout({drawerLayout:e.target.value as WardrobeSettings['drawerLayout']})}>
         <option value="stepped">پلکانی</option><option value="equal">هم‌اندازه</option>
       </select></label>
-      <Field label="ارتفاع مجموع کشوها" value={s.drawerHeightCm} min={120} max={mm(box.height)} onChange={drawerHeightCm=>layout({drawerHeightCm})}/>
+      <Field label={s.drawerHeightMode==='stack'?'ارتفاع مجموع کشوهای قدیمی':'ارتفاع هر کشو'} value={s.drawerHeightCm} min={120} max={s.drawerHeightMode==='stack'?mm(box.height):400} onChange={drawerHeightCm=>layout({drawerHeightCm,drawerHeightMode:s.drawerHeightMode??'each'})}/>
     </div>
     <div className="ub-group">
       <h3>ویرایش ستون‌ها</h3>
@@ -139,7 +142,7 @@ function Wardrobe({entry,change,pick,draft}:{
         const selected=Math.abs(entry.start-b.start)<.1;
         const side='ستون '+(i+1);
         return <div className="ub-bay" key={i} data-active={selected}>
-          <button type="button" onClick={()=>pick((b.start+b.end)/2)}>{side} · {mm(b.end-b.start)} mm · {b.leaves===2?'دو در':'یک در'}</button>
+          <button type="button" onClick={()=>pick((b.start+b.end)/2)}>{side} · {mm(b.end-b.start)} mm · {b.corner?'کنج کور':b.pullout?'سوپری':b.leaves===2?'دو در':'یک در'}</button>
           {b.equipment?<p>{apps.filter(a=>a.offsetX-box.offsetX>=b.start-.1&&a.offsetX-box.offsetX<b.end-.1)
             .map(a=>a.kind==='microwave'?'مایکروفر':'فر توکار').join(' و ')}</p>:<>
             <label className="ub-field">کاربری
@@ -212,7 +215,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
    setNotice(!result.ok||action.kind==='appliance'||action.kind==='corner-wardrobe'?result:null);
    return result.ok;
  };
- const change=(edit:LayoutEdit)=>{
+ const change=(edit:WardrobeEdit)=>{
    if(!entry||!apply({...full(entry.wall,entry.box),...edit}))return;
    if(edit.kind==='bay'){
      const bay=entry.box.wardrobePlan?.bays[edit.index];
@@ -268,7 +271,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
        <details><summary>قطعات و اندازه‌های ساخت</summary>
          <p>بدنه {mm(CABINET_BOARD_CM)} و پشت {mm(CABINET_BACK_CM)} میلی‌متر</p>
          <p>{b.doors.filter(d=>d.startCm<e.end&&d.startCm+d.widthCm>e.start).length} در · {b.shelves.filter(s=>s.startCm<e.end&&s.endCm>e.start).length} طبقه</p>
-         {!fixed&&buildCarcassParts(b.type,e.end-e.start,b.height-b.plinth-b.countertopCm,b.depth).map(p=>
+         {!fixed&&buildUnitCarcasses(b,e.wall,blocked).filter(c=>c.unit.startCm<e.end-.05&&c.unit.endCm>e.start+.05).flatMap(c=>c.parts.map(p=>({...p,id:c.unit.id+'_'+p.id}))).map(p=>
            <div key={p.id} dir="ltr">{p.id} · {p.stock.slice(3).map((v,i)=>mm(v-p.stock[i])).join(' × ')} mm{p.grooves.length?' · شیار':''}</div>)}
          {carpentry.map((p,i)=><div key={i} dir="ltr">{p.kind} · {mm(p.widthCm)} × {mm(p.heightCm)} mm</div>)}
        </details>
@@ -288,7 +291,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
        <button className={btn} aria-pressed={open} onClick={()=>{setDoors(true);setOpen(v=>!v);}}>{open?<DoorClosed size={17}/>:<DoorOpen size={17}/>}{open?'بستن همه':'باز کردن همه'}</button>
        {([-1,1] as const).map(dir=><button key={dir} className={btn} aria-label={dir<0?'واگرد':'انجام مجدد'}
          disabled={dir<0?!canUndo:!canRedo} onClick={()=>{setNotice(null);historyStep(dir);}}>{dir<0?<Undo2 size={18}/>:<Redo2 size={18}/>}</button>)}
-       <button className={btn} onClick={()=>setCornerForm(v=>!v)}>ساخت کمد L</button>
+       <button className={btn} onClick={()=>setCornerForm(v=>!v)}>ساخت کمد کنج کور</button>
        <button className={btn} onClick={()=>setPreview('wardrobe')}>کمدساز کامل و کنج ۴۵°</button>
        <button className={btn} onClick={()=>setPreview('corner')}>کنج قدی</button>
      </>}

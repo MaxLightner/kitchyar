@@ -1,5 +1,6 @@
-import { APPLIANCE_CONFIGS, DRAWER_MIN_CM, MAX_DOOR_CM, MIN_DOOR_CM } from './constants';
-import { applyHandlesToBoxDoors, findParentBoxForAppliance, getBoxFrameInsets, getUnitsInBox, uid } from './doorRules';
+import { wardrobeHeightSeams } from './wardrobeGeometry';
+import { APPLIANCE_CONFIGS, DRAWER_MIN_CM, MAX_DOOR_CM, MIN_DOOR_CM, MIN_PANTRY_CM, CORNER_FILLER_CM } from './constants';
+import { applyHandlesToBoxDoors, findParentBoxForAppliance, getBoxFrameInsets, getBoxUsableFrontSpan, getUnitsInBox, uid } from './doorRules';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules } from './unitPlanner';
@@ -19,10 +20,12 @@ const equipment=(a:ApplianceItem)=>a.kind==='microwave'||a.kind==='builtin-oven'
 export const installed=(wall:Wall,box:CabinetBox)=>wall.appliances.filter(a=>
   equipment(a)&&findParentBoxForAppliance(wall,a)?.id===box.id);
 export function wardrobeDefaults(box:CabinetBox):WardrobeSettings {
-  return box.wardrobePlan?.settings??{
+  const saved=box.wardrobePlan?.settings;
+  if(saved)return {...saved,drawerHeightCm:saved.drawerHeightMode?saved.drawerHeightCm:20,drawerHeightMode:saved.drawerHeightMode??'each'};
+  return {
     modes:box.type==='tall'?['shelves']:['long','shelves','short'],
     shelfCount:5, drawerCount:box.type==='tall'||box.width<40?0:3,
-    drawerHeightCm:65,drawerLayout:'stepped',drawerPosition:'spread',
+    drawerHeightCm:20,drawerHeightMode:'each',drawerLayout:'equal',drawerPosition:'spread',
     inside:false,preferredDoorCm:50,split:'auto'
   };
 }
@@ -31,10 +34,8 @@ export function wardrobeDefaults(box:CabinetBox):WardrobeSettings {
 // identity, including when a 60 cm appliance occupies part of a wider run.
 function limits(project:ProjectState,wall:Wall,box:CabinetBox){
   const blocked=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners);
-  const spans=getUnitsInBox({...box,doors:[],unitDividers:[]},blocked);
-  if(!spans.length || spans.some((s,i)=>i && !near(s.startCm,spans[i-1].endCm)))return null;
-  const start=spans[0].startCm;
-  const end=near(spans.at(-1)!.endCm,box.width)?box.width:spans.at(-1)!.endCm;
+  const {startCm:start,endCm:end}=box.wardrobeCorner?{startCm:0,endCm:box.width}:getBoxUsableFrontSpan(box,blocked);
+  if(end-start<15)return null;
   return {start,end};
 }
 
@@ -65,7 +66,17 @@ function generateBays(box:CabinetBox,apps:ApplianceItem[],s:WardrobeSettings,var
     if(near(a,b))return true;
     const preferredDoorCm=Math.min(60,Math.max(35,s.preferredDoorCm+[0,8,-8][variant%3]));
     const plan=planFrontModules(a,b,{preferredDoorCm,variant:variant%2});
-    if(!plan.length)return false;
+    if(!plan.length){
+      const width=b-a;
+      if(width>=MIN_PANTRY_CM-.05&&width<MIN_DOOR_CM){
+        add(a,b,1);Object.assign(bays.at(-1)!,{pullout:true,mode:'shelves'});return true;
+      }
+      if(width>MAX_DOOR_CM&&width<2*MIN_DOOR_CM){
+        const hinged=Math.min(MAX_DOOR_CM,width-MIN_PANTRY_CM),mid=round(a+hinged);
+        add(a,mid,1);add(mid,b,1);Object.assign(bays.at(-1)!,{pullout:true,mode:'shelves'});return true;
+      }
+      return false;
+    }
     if(variant%2===1)plan.reverse();
     let x=a;
     for(const [i,unit] of plan.entries()){
@@ -86,12 +97,28 @@ function generateBays(box:CabinetBox,apps:ApplianceItem[],s:WardrobeSettings,var
     add(x,x+60,1,true);
     at=x+60;
   }
+  if(box.wardrobeCorner){
+    if(apps.length)return null;
+    const c=box.wardrobeCorner,blind=c.blindCm+(c.key?CORNER_FILLER_CM:0);
+    const left=c.blindSide==='left',a=left?start+blind:start,b=left?end:end-blind;
+    if(!fill(a,b)||!bays.length)return null;
+    const i=left?0:bays.length-1,corner=bays[i];
+    if(corner.pullout)return null;
+    if(corner.leaves===2){
+      const mid=round((corner.start+corner.end)/2);
+      bays.splice(i,1,{...corner,end:mid,leaves:1},{...corner,start:mid,leaves:1});
+    }
+    const bay=bays[left?0:bays.length-1];
+    if(left)bay.start=start;else bay.end=end;
+    Object.assign(bay,{corner:c,mode:'shelves',drawers:0});
+    return bays;
+  }
   return fill(at,end)?bays:null;
 }
 
 function distribute(bays:WardrobeBay[],s:WardrobeSettings,variant:number){
   for(const b of bays)b.drawers=0;
-  let eligible=bays.filter(b=>!b.equipment&&(b.end-b.start)/b.leaves>=DRAWER_MIN_CM-.01);
+  let eligible=bays.filter(b=>!b.equipment&&!b.pullout&&!b.corner&&(b.end-b.start)/b.leaves>=DRAWER_MIN_CM-.01);
   if(s.drawerPosition==='right')eligible.reverse();
   if(s.drawerPosition==='spread'&&eligible.length){
     const n=variant%eligible.length;
@@ -120,7 +147,8 @@ function distribute(bays:WardrobeBay[],s:WardrobeSettings,variant:number){
 
 function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s:WardrobeSettings,variant:number,only?:number){
   const inset=getBoxFrameInsets(box);
-  const height=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
+  const fullHeight=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
+  const height=Math.min(fullHeight,(wardrobeHeightSeams(box)[0]??(fullHeight+inset.bottom))-inset.bottom);
   if(height<35)return 'ارتفاع داخلی کافی نیست';
   const oldDoors=box.doors;
   const edited=only===undefined?null:bays[only];
@@ -136,19 +164,21 @@ function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s
       box.doors.push(...oldDoors.filter(d=>d.startCm>=start-.08&&d.startCm+d.widthCm<=end+.08));
       continue;
     }
-    const w=(end-start)/b.leaves;
-    if(!b.equipment&&(w<MIN_DOOR_CM-.05||w>MAX_DOOR_CM+.05))return 'عرض در ستون باید بین ۳۰۰ و ۶۰۰ میلی‌متر باشد';
+    const blind=b.corner?b.corner.blindCm+(b.corner.key?CORNER_FILLER_CM:0):0;
+    const frontStart=start+(b.corner?.blindSide==='left'?blind:0),frontEnd=end-(b.corner?.blindSide==='right'?blind:0);
+    const w=(frontEnd-frontStart)/b.leaves;
+    if(!b.equipment&&(w<(b.pullout?MIN_PANTRY_CM:MIN_DOOR_CM)-.05||w>MAX_DOOR_CM+.05))return 'عرض در ستون باید بین ۳۰۰ و ۶۰۰ میلی‌متر باشد';
     if(b.drawers&&(w<DRAWER_MIN_CM-.05||b.leaves!==1))return 'برای کشو یک ستون تک‌در با عرض حداقل ۴۰۰ میلی‌متر لازم است';
-    const stack=b.drawers?Math.max(18,b.drawers*12,s.drawerHeightCm):0;
+    const stack=b.drawers?Math.max(18,b.drawers*12,s.drawerHeightMode==='stack'?s.drawerHeightCm:b.drawers*s.drawerHeightCm):0;
     if(stack>height-30)return 'ارتفاع کشوها برای این ستون زیاد است';
     for(let j=0;j<b.leaves;j++){
-      const startCm=round(start+j*w);
+      const startCm=round(frontStart+j*w);
       const prev=oldDoors.find(d=>near(d.startCm,startCm)&&near(d.widthCm,w)&&d.kind==='door');
       const id=prev?.id??uid('door');
-      const hingeSide=b.leaves===2?(j?'right':'left'):((i+variant)%2?'right':'left');
+      const hingeSide=b.corner?(b.corner.blindSide==='left'?'right':'left'):b.leaves===2?(j?'right':'left'):((i+variant)%2?'right':'left');
       if(!prev||prev.hingeSide!==hingeSide)newDoors.push(id);
-      box.doors.push({id,startCm,widthCm:round(start+(j+1)*w-startCm),kind:'door',drawerRatios:[],
-        hingeSide,
+      box.doors.push({id,startCm,widthCm:round(frontStart+(j+1)*w-startCm),kind:'door',drawerRatios:[],
+        hingeSide,hardwareKind:b.pullout?'pantry-pullout':undefined,
         finish:prev?.finish,doorStyle:prev?.doorStyle??'flat',compartmentFronts:b.equipment?prev?.compartmentFronts:undefined,
         lowerDrawers:stack?{count:b.drawers,heightCm:stack,layout:s.drawerLayout,inside:s.inside}:undefined});
     }
@@ -171,10 +201,10 @@ function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s
       continue;
     }
     const item=()=>({startCm:start,endCm:end});
-    const shelf=(y:number)=>box.shelves.push({...item(),id:uid('sh'),yRatio:1-y/height});
-    const rod=(y:number)=>box.wardrobeRods!.push({...item(),id:uid('rod'),yRatio:y/height});
+    const shelf=(y:number)=>box.shelves.push({...item(),id:uid('sh'),yRatio:1-y/fullHeight});
+    const rod=(y:number)=>box.wardrobeRods!.push({...item(),id:uid('rod'),yRatio:y/fullHeight});
     if(stack)shelf(stack);
-    if(b.mode==='shelves'){
+    if(b.mode==='shelves'||b.pullout||b.corner){
       if((height-stack)/(b.shelves+1)<5)return 'فاصله طبقات برای این تعداد کافی نیست';
       for(let n=1;n<=b.shelves;n++)shelf(stack+(height-stack)*n/(b.shelves+1));
     }else{
@@ -185,7 +215,7 @@ function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s
         shelf(mid);rod(mid-10);rod(height-10);
       }else{
         const top=height-stack>190?height-35:height;
-        if(top<height)shelf(top);
+        if(top<height-.1)shelf(top);
         rod(top-10);
       }
     }
@@ -207,7 +237,7 @@ export function editWardrobe(project:ProjectState,wall:Wall,box:CabinetBox,actio
     s.modes=[...s.modes].sort((a,b)=>Number(wardrobeDefaults(box).modes.includes(a))-Number(wardrobeDefaults(box).modes.includes(b)));
   }
   if(!s.modes.length||!natural(s.shelfCount,15)||!natural(s.drawerCount,60)||
-    !Number.isFinite(s.drawerHeightCm)||s.drawerHeightCm<12||
+    !Number.isFinite(s.drawerHeightCm)||s.drawerHeightCm<12||(s.drawerHeightMode!=='stack'&&s.drawerHeightCm>40)||
     !(s.preferredDoorCm>=30&&s.preferredDoorCm<=60))return 'مقادیر چیدمان را بررسی کنید';
   const alternative=action.kind==='layout'&&action.alternative;
   const variant=(box.wardrobeVariant??0)+(alternative?1:0);
@@ -292,10 +322,10 @@ export function editWardrobe(project:ProjectState,wall:Wall,box:CabinetBox,actio
       bays[0].start=start;bays.at(-1)!.end=end;
     }
   }else bays=prior!.map(b=>({...b}));
-  if(!bays?.length)return 'فضای باقی‌مانده برای ستون استاندارد کافی نیست. حداقل ۳۰۰ میلی‌متر کنار تجهیز لازم است';
+  if(!bays?.length)return 'فضای کافی برای یونیت استاندارد یا سوپری وجود ندارد';
   if(action.kind==='bay'){
     const bay=bays[action.index];
-    if(!bay||bay.equipment)return 'ستون عادی را انتخاب کنید';
+    if(!bay||bay.equipment||((bay.corner||bay.pullout)&&((action.patch.drawers??0)>0||action.patch.mode&&action.patch.mode!=='shelves')))return 'ستون عادی را انتخاب کنید';
     Object.assign(bay,action.patch);
     if(!natural(bay.shelves,15)||!natural(bay.drawers,6))return 'تعداد طبقه یا کشو معتبر نیست';
     if(action.patch.shelves!==undefined)bay.mode='shelves';

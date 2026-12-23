@@ -173,6 +173,8 @@ export interface WardrobeBay {
   shelves: number;
   drawers: number;
   equipment?: boolean;
+  pullout?: boolean;
+  corner?: CabinetUnit['corner'];
 }
 
 export interface WardrobeSettings {
@@ -181,6 +183,7 @@ export interface WardrobeSettings {
   drawerCount: number;
   drawerLayout: 'equal' | 'stepped';
   drawerHeightCm: number;
+  drawerHeightMode?: 'each' | 'stack';
   drawerPosition: 'spread' | 'left' | 'right';
   inside: boolean;
   preferredDoorCm: number;
@@ -259,8 +262,11 @@ export interface CabinetBox {
   facadeMount?: FacadeMount;
   drawerRailClearanceCm?: number;
   smartGenerated?: boolean;
-  wardrobeRods?: Array<{ id: string; startCm: number; endCm: number; yRatio: number }>;
+  wardrobeRods?: Array<{ id: string; unitId?: string; startCm: number; endCm: number; yRatio: number }>;
   wardrobeVariant?: number;
+  wardrobeCorner?: NonNullable<CabinetUnit['corner']>;
+  constructionMode?: 'shared' | 'independent';
+  maxHingedDoorCm?: number;
   wardrobePlan?: { settings: WardrobeSettings; bays: WardrobeBay[] };
 }
 

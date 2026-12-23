@@ -22,3 +22,15 @@
 - If incoming unit equipment cores disagree with physical anchors, this is a structural reflow, not a manual door or divider edit. Old equipment layouts migrate once, rebuilding derived dividers without fixing obsolete automatic pantry seams.
 - Cooktop carcass width is centered on the fixed cooktop footprint. Both boundaries resize together within the legal available span; the appliance itself does not move or resize. Snap non-exact gas moves away from useless slivers, accounting for symmetric carcass margins.
 - Auto pantry count is determined by actual remaining useful space, not accumulated seams from previous previews. Preserve fronts and shelves by unit identity during the structural transaction.
+
+
+## Wardrobe manufacturing (2026-12-23)
+
+- Tall kitchen cabinets remain modular independent by default; closet runs use a single shared 16 mm partition between adjacent solid bays by default. Explicit construction mode overrides the default. Cut stock, side mounting faces, interior shelves, rails and front geometry share those boundaries. A shared partition carries back grooves on both faces; machine openings and blind-corner joints do not share a partition.
+- Authored wardrobe plans own their structural bays. The general kitchen reflow must not discard valid bays, fronts, drawers, shelves, or rails. Structural and dimensional edits reconcile the plan, with invalid dimension changes rejected rather than silently losing contents.
+- Nominal hinged leaf width remains 40–60 cm. A narrow functional pull-out is a separate hardware class; a 61–79 cm span can use a valid hinged leaf plus a pull-out instead of two undersized hinged fronts.
+- Tall hinge front height cannot exceed 220 cm by default; per-run cap 120–220 cm. A horizontal partition at the upper compartment boundary is actual stock for tall/closet units, except where equipment occupies the partition. Equipment aperture masks only that vertical part of the front.
+- New wardrobe drawers default to 20 cm per drawer; legacy aggregate stacks retain compatibility. A physical recessed plinth is cut only under solid units, never through washing or dishwasher voids.
+- Built-in appliance support shelves are emitted by the same physical blank generator as other carcass panels, fit between the actual side faces, and appear in the scene and CutMaster.
+- Explicit blind corner wardrobe retains a canonical corner bay and its own shelves and front. This is not a two-access L-shaped carcass or a diagonal 45-degree carcass; those require their own installation geometry and cut profiles.
+- CutMaster remains a panel cut list, not a certified manufacturing drawing: hardware drilling, installed clearances prescribed by the actual hardware and appliance suppliers, and joined/non-rectangular corner stock require further validation.

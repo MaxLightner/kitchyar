@@ -1,3 +1,4 @@
+import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
@@ -510,7 +511,7 @@ export function getUnitsInBox(
     } else if (hasDrawer) {
       canHaveShelves = false;
       blockedReason = 'کشو تقسیم‌بندی داخلی (طبقه) نمی‌گیرد';
-    } else if (hingedCount >= 3 || (hingedCount >= 1 && uWidth > 125)) {
+    } else if ((!isTallRun(box) && hingedCount >= 3) || uWidth > 125) {
       canHaveShelves = false;
       blockedReason = 'ابتدا با ابزار یونیت روی درز بین درب‌ها کلیک کنید تا مرز یونیت مشخص شود (حداکثر ۲ درب در هر یونیت)';
     }
@@ -1416,20 +1417,13 @@ export function applyDoorBrushPreview(
     return { ok: true, selectedDoorId: door.id };
   }
 
-  // Empty tall / pantry wardrobes: create two manageable hinged leaves automatically.
-  // A full-height door must never exceed the refrigerator height (185 cm).
-  const autoSplitTall = (box.type === 'tall' || box.type === 'closet')
-    && box.doors.length === 0 && box.height > 185;
-  const tallSplitRatio = Math.min(0.52, Math.max(0.18, (box.height - 185) / box.height, 86 / box.height));
   const mapItemToDoor = (it: DoorPreviewResult['items'][number]): DoorUnit => ({
     id: uid('door'),
     startCm: it.startCm,
     widthCm: it.widthCm,
     kind: it.kind,
     drawerRatios: [...it.drawerRatios],
-    ...(it.drawerBand ? { drawerBand: { ...it.drawerBand } } :
-      autoSplitTall && it.kind === 'door'
-        ? { drawerBand: { position: 'bottom', ratio: tallSplitRatio }, tallDoorSplit: true } : {}),
+    ...(it.drawerBand ? { drawerBand: { ...it.drawerBand } } : {}),
   });
 
   if (preview.replaceSpan) {
@@ -3717,7 +3711,7 @@ export function findParentBoxForAppliance(wall: Wall, app: ApplianceItem): Cabin
 }
 
 /** Door geometry within the usable front. Trims are measured from the inner frame. */
-export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall, includeInside = false): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
+function getDoorFrontPanelsRaw(box: CabinetBox, door: DoorUnit, wall: Wall, includeInside = false): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
   const full = { door, trimTop: 0, trimBottom: 0 };
   if (box.type !== 'tall' && box.type !== 'base' && box.type !== 'closet') return [full];
   const insets = getBoxFrameInsets(box);
@@ -3746,7 +3740,7 @@ export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall, 
       const height=Math.max(18,Math.min(top-bottom-30,stack.heightCm));
       if(height>=18&&top-bottom-height>=29){
         const ratios=Array.from({length:count-1},(_,i)=>
-          stack.layout==='stepped'?((i+1)*(i+2))/(count*(count+1)):(i+1)/count);
+          stack.layout==='stepped'?((i+1)/count)*(1-.2*(count-i-1)/Math.max(1,count-1)):(i+1)/count);
         const stackPanel={door:{...door,kind:'drawer' as const,drawerRatios:ratios,drawerBand:undefined,tallDoorSplit:false,lowerDrawers:undefined},
           trimBottom:0,trimTop:top-bottom-height,compartmentKey:stack.inside?'wardrobe-inside':'wardrobe-bottom'};
         if(stack.inside)return [stackPanel,full];
@@ -3781,6 +3775,24 @@ export function getDoorFrontPanels(box: CabinetBox, door: DoorUnit, wall: Wall, 
       trimTop: top - high, trimBottom: low - bottom, compartmentKey,
       };
     });
+  });
+}
+
+/** Split physical hinged leaves at the same height as the manufactured partition.
+ * Equipment apertures remain independent; older synthetic drawer-band splits are ignored. */
+export function getDoorFrontPanels(box:CabinetBox,door:DoorUnit,wall:Wall,includeInside=false):ReturnType<typeof getDoorFrontPanelsRaw>{
+  const raw=getDoorFrontPanelsRaw(box,isTallRun(box)&&door.tallDoorSplit?{...door,tallDoorSplit:false,drawerBand:undefined}:door,wall,includeInside);
+  if(!isTallRun(box))return raw;
+  const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
+  return raw.flatMap(panel=>{
+    if(panel.door.kind!=='door')return [panel];
+    const low=panel.trimBottom,high=h-panel.trimTop,cap=maxHingedDoorCm(box);
+    const seams=wardrobeHeightSeams(box).filter(y=>wardrobeSeamClear(box,wall,door.startCm,door.startCm+door.widthCm,y)).map(y=>y-inset.bottom).filter(y=>y>low+.05&&y<high-.05);
+    const pts=[low,...seams,high];
+    // A large equipment-free compartment can still require a shorter leaf.
+    for(let i=1;i<pts.length;i++)if(pts[i]-pts[i-1]>cap+.05)pts.splice(i,0,pts[i-1]+Math.min(cap,pts[i]-pts[i-1]-35));
+    if(pts.length===2)return [panel];
+    return pts.slice(1).map((y,i)=>({...panel,trimBottom:pts[i],trimTop:h-y,compartmentKey:(panel.compartmentKey??'wardrobe-height')+':'+i}));
   });
 }
 
@@ -5915,7 +5927,7 @@ function resizeCanonicalSeam(box:CabinetBox,old:number,target:number){
         ? MAX_LIFT_DOOR_CM
         : d.kind === 'drawer'
         ? 110
-        : MAX_DOOR_CM;
+        : d.hardwareKind==='pantry-pullout'?MIN_DOOR_CM-.1:MAX_DOOR_CM;
     return { min, max };
   };
 
@@ -5999,7 +6011,7 @@ function resizeCanonicalSeam(box:CabinetBox,old:number,target:number){
     }
   }
 
-  for (const shelf of box.shelves) {
+  for (const shelf of [...box.shelves,...(box.wardrobeRods??[])]) {
     if (shelf.startCm >= leftBound - 1 && shelf.endCm <= actualSeam + 1) {
       const scale = (targetSeam - leftBound) / (actualSeam - leftBound);
       shelf.startCm = +(leftBound + (shelf.startCm - leftBound) * scale).toFixed(1);

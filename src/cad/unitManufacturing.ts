@@ -1,4 +1,6 @@
-import { buildCarcassParts, type CarcassPart, type StockCuboid } from './carcassParts';
+import { sharedWardrobeSeam, wardrobeHeightSeams, wardrobeSeamClear } from './wardrobeGeometry';
+import { APPLIANCE_CONFIGS } from './constants';
+import { buildCarcassParts, subtractStock, type CarcassPart, type StockCuboid } from './carcassParts';
 import { CABINET_BOARD_CM, FRIDGE_FRAME_CM, CORNER_FILLER_CM } from './constants';
 import { getBoxFrameInsets } from './doorRules';
 import { isVoidUnit, resolveCabinetUnits } from './liveUnitLayout';
@@ -52,12 +54,48 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
   // Appliance boundaries are real dimensions, not coordinates to rescale when
   // a decorative outer frame changes. Apply frame allowance only to free ends.
   return units.filter(u=>!isVoidUnit(u)).map(unit=>{
-    const x0=unit.startCm<=.05?0:units.some(u=>u.kind==='machine'||u.kind==='hood')?unit.startCm:frame.left+unit.startCm*scale;
-    const x1=unit.endCm>=box.width-.05?box.width:units.some(u=>u.kind==='machine'||u.kind==='hood')?unit.endCm:frame.left+unit.endCm*scale;
+    let x0=unit.startCm<=.05?0:units.some(u=>u.kind==='machine'||u.kind==='hood')?unit.startCm:frame.left+unit.startCm*scale;
+    let x1=unit.endCm>=box.width-.05?box.width:units.some(u=>u.kind==='machine'||u.kind==='hood')?unit.endCm:frame.left+unit.endCm*scale;
+    const layout={...box,units};
+    const sharedLeft=sharedWardrobeSeam(layout,unit.startCm),sharedRight=sharedWardrobeSeam(layout,unit.endCm);
+    const t=CABINET_BOARD_CM, h=Math.max(14,box.height-box.plinth-box.countertopCm), d=Math.max(12,box.depth-2);
+    const plinthStart=x0,plinthEnd=x1;
+    if(sharedLeft)x0-=t/2;if(sharedRight)x1+=t/2;
     const parts=buildCarcassParts(box.type,x1-x0,Math.max(14,box.height-box.plinth-box.countertopCm),Math.max(12,box.depth-2))
       // Keep the sink's plumbing opening local. Concealed hood has its
       // aperture at the bottom, with independent sides and roof.
       .filter(p=>!(unit.kind==='sink'&&p.kind==='fiber')&&!(unit.kind==='hood-hidden'&&p.kind==='floor'));
+    const w=x1-x0;
+    if(sharedLeft){const i=parts.findIndex(p=>p.kind==='side-left');if(i>=0)parts.splice(i,1);}
+    if(sharedRight){
+      const side=parts.find(p=>p.kind==='side-right');
+      if(side&&side.grooves.length){
+        const g=side.grooves[0],gd=g[3]-g[0];
+        side.grooves.push([w-gd,g[1],g[2],w,g[4],g[5]]);
+        side.solids=side.grooves.reduce((all,g)=>all.flatMap(s=>subtractStock(s,g)),[side.stock]);
+      }
+    }
+    const add=(id:string,kind:CarcassPart['kind'],stock:StockCuboid)=>{
+      if(stock[3]>stock[0]&&stock[4]>stock[1]&&stock[5]>stock[2])parts.push({id,kind,stock,solids:[stock],grooves:[]});
+    };
+    for(const [i,y] of wardrobeHeightSeams(box).entries()){
+      if(wardrobeSeamClear(box,wall,unit.startCm,unit.endCm,y))add('wardrobe-upper-divider-'+i,'shelf',[t,y-t/2,1.9,w-t,y+t/2,d-2]);
+    }
+    if(unit.kind==='oven'){
+      for(const a of wall.appliances.filter(a=>unit.applianceIds.includes(a.id)&&['builtin-oven','microwave'].includes(a.kind))){
+        const rawH=APPLIANCE_CONFIGS[a.kind].heightCm??60;
+        const appH=box.type==='base'?Math.min(rawH,Math.max(36,h-4)):rawH;
+        const low=box.type==='base'?Math.max(2,(h-appH)*.72):(a.elevY??(a.kind==='microwave'?146:82))-box.elevY-box.plinth;
+        const high=low+appH;
+        // A support rests on the actual internal mounting faces, and does not
+        // pass through side panels or duplicate the cabinet bottom/roof.
+        if(low>t+1.8)add('oven-'+a.id+'-bottom','oven-shelf',[t,low-1.8,0,w-t,low,d-4]);
+        if(high+1.8<h-t)add('oven-'+a.id+'-top','oven-shelf',[t,high,0,w-t,high+1.8,d-4]);
+      }
+    }
+    if(box.plinth>.05&&['base','tall','closet'].includes(box.type)){
+      add('plinth','plinth',[plinthStart-x0,-box.plinth,Math.max(0,d-2-t),plinthEnd-x0,0,Math.max(t,d-2)]);
+    }
     if(unit.kind==='corner'&&unit.corner){
       const c=unit.corner,t=CABINET_BOARD_CM,h=Math.max(14,box.height-box.plinth-box.countertopCm),d=Math.max(12,box.depth-2);
       const w=x1-x0,blind=Math.min(w,Math.max(0,c.blindCm+(c.key?CORNER_FILLER_CM:0)));

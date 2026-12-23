@@ -4785,8 +4785,9 @@ export default function App() {
       {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
         historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
-          const r=applyUnitDesign(base??getProject(),action);
-          if(r.ok)commitState(r.next,true);
+          const source=base??getProject();
+          const r=applyUnitDesign(source,action);
+          if(r.ok)commitState(r.next,true,source);
           return {ok:r.ok,message:r.message};
         }} onEdit={(wallId,boxId,field,cm,oldSeam) => {
         if (!Number.isFinite(cm)) return;
