@@ -1413,8 +1413,11 @@ export function buildKitchen3DScene(
     const orig=node.material as THREE.MeshStandardMaterial,coverage=orig.userData.assetCoverage;
     if(!coverage||!orig.map)return;
     node.geometry.computeBoundingBox();const size=node.geometry.boundingBox?.getSize(new THREE.Vector3());if(!size)return;
-    const u=Math.max(.001,size.x)/coverage.width;
-    const v=Math.max(.001,coverage.top?size.z:size.y)/coverage.height;
+    // CountertopGeometry already projects UVs in meters using its legacy 1.8m/0.62m factors.
+    // Box faces use normalized UVs; for thin side/shelf panels use their visible dimensions.
+    const metricTop=coverage.top&&node.userData.kind==='countertop';
+    const u=(metricTop?1.8:coverage.top?1:Math.max(.001,size.x<.05?size.z:size.x))/coverage.width;
+    const v=(metricTop ? 0.62 :coverage.top?1:Math.max(.001,size.y<.05?size.z:size.y))/coverage.height;
     const key=orig.uuid+':'+u.toFixed(4)+':'+v.toFixed(4);
     let scaled=scaledMaterials.get(key);
     if(!scaled){const mat=orig.clone();mat.onBeforeCompile=orig.onBeforeCompile;mat.customProgramCacheKey=orig.customProgramCacheKey;
