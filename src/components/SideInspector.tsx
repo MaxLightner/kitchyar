@@ -162,6 +162,7 @@ interface SideInspectorProps {
   ) => void;
   // Tool states
   drawBoxKind: BoxKind;
+  onOpenCornerBuilder?:()=>void;
   drawCornerSide?: "left" | "right";
   onSelectDrawCornerSide?: (side: "left" | "right" | undefined) => void;
   onSelectDrawBoxKind: (k: BoxKind) => void;
@@ -554,6 +555,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                 {activeTool === 'cab-draw' && (
                   <section className="space-y-1.5">
                     <h3 className="text-[13px] font-extrabold text-slate-500">نوع یونیت</h3>
+                    <button type="button" className="w-full h-9 rounded-lg border border-indigo-500 text-indigo-700 font-bold" onClick={props.onOpenCornerBuilder}>یونیت کنج (L / ۴۵° / کور)</button>
                     {BOX_KINDS.map((item) => (
                       <button
                         key={item.id}
@@ -995,8 +997,8 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
 
                 {activeTool === 'appliance' && (
                   <section className="space-y-1.5">
-                    <h3 className="text-[13px] font-extrabold text-slate-500">تجهیزات زیر صفحه</h3>
-                    {(['dishwasher', 'washing'] as ApplianceKind[]).map((k) => (
+                    <h3 className="text-[13px] font-extrabold text-slate-500">تجهیزات توکار و زیر صفحه</h3>
+                    {(['dishwasher', 'washing', 'builtin-oven', 'microwave'] as ApplianceKind[]).map((k) => (
                       <button
                         key={k}
                         type="button"

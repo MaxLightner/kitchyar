@@ -14,7 +14,7 @@ import type {UnitDesignAction} from '../cad/wardrobeDesign';
 import {buildUnitCarcasses} from '../cad/unitManufacturing';
 import type {ProjectState,CabinetBox,Wall,FacadeMount} from '../cad/types';
 export type Entry={key:string;wall:Wall;box:CabinetBox;start:number;end:number;label:string;gap:boolean;index:number};
-type Props={project:ProjectState;onClose:()=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
+type Props={initialCorner?:boolean;project:ProjectState;onClose:()=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
 const workshopThree={Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3, WebGLRenderer:createUnitRenderer};
 const btn="ub-button";
 const mm=(v:number)=>Math.round(v*10);
@@ -32,7 +32,8 @@ function entries(project:ProjectState):Entry[]{
     const label=devices.some(a=>a.kind==='microwave')?'مایکروفر':devices.some(a=>a.kind==='builtin-oven')?'فر توکار':gap?'بازه شناسایی‌نشده / مسدود':box.type==='fridge'?'یخچال':devices.some(a=>a.kind==='sink')?'سینک':devices.some(a=>a.kind==='gas')?(box.type==='base'?'گاز':'هود'):u?.hasDrawer?'کشودار':u?.hasLift?'جکی':box.name||'یونیت';
     result.push({key:wall.id+'/'+box.id+'/'+(gap?'gap'+index:index),wall,box,start,end,label,gap,index});
    };
-   if(box.type==='fridge'){add(0,box.width,false,0);continue;}
+   if(box.cornerAssemblyOwnerId)continue;
+   if(box.type==='fridge'||box.cornerAssembly){add(0,box.width,false,0);continue;}
    let cursor=0;
    units.forEach((u,i)=>{if(u.startCm>cursor+.05)add(cursor,u.startCm,true,i);add(u.startCm,u.endCm,false,i);cursor=u.endCm;});
    if(cursor<box.width-.05)add(cursor,box.width,true,units.length);
@@ -104,7 +105,7 @@ function Wardrobe({entry,change,pick,draft}:{
             </select></label>}
         </div>
         {apps.map(app=><Field key={app.id} label={app.kind==='microwave'?'ارتفاع مایکروفر از کف':'ارتفاع فر از کف'}
-          value={app.elevY??(app.kind==='microwave'?146:82)} min={100} max={mm(box.height+box.elevY)}
+          value={app.elevY??(app.kind==='microwave'?110:82)} min={100} max={mm(box.height+box.elevY)}
           onChange={elevY=>change({kind:'appliance',appliance:app.kind as 'microwave'|'builtin-oven',elevY,id:app.id})}/>)}
       </div>}
       <div className="ub-row">
@@ -120,7 +121,7 @@ function Wardrobe({entry,change,pick,draft}:{
         </select>
       </label>
       <label className="ub-field">روش ساخت<select value={box.constructionMode??(box.type==='closet'?'shared':'independent')} onChange={e=>change({kind:'construction',mode:e.target.value as 'shared'|'independent'})}><option value="shared">بدنه مشترک</option><option value="independent">بدنه مستقل</option></select></label>
-      <Field label="حداکثر ارتفاع در" value={box.maxHingedDoorCm??220} min={1200} max={2200} onChange={maxHingedDoorCm=>change({kind:'construction',maxHingedDoorCm})}/>
+      <Field label="حداکثر ارتفاع در" value={box.maxHingedDoorCm??210} min={1200} max={2200} onChange={maxHingedDoorCm=>change({kind:'construction',maxHingedDoorCm})}/>
       <Field label="عرض پیشنهادی هر در" value={s.preferredDoorCm} min={400} max={600} onChange={preferredDoorCm=>layout({preferredDoorCm})}/>
       <Field label="تعداد طبقات" value={s.shelfCount} count max={15} onChange={shelfCount=>layout({shelfCount,
         ...(!s.modes.includes('shelves')?{modes:['shelves'] as BayMode[]}:{})})}/>
@@ -177,8 +178,9 @@ function Split({value,set}:{value:number;set:(pct:number)=>void}){
     }}><GripHorizontal size={21}/></div>;
 }
 
-export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,historyStep}:Props){
- const [cornerForm,setCornerForm]=useState(false),[cornerKey,setCornerKey]=useState(''),[la,setLa]=useState(180),[lb,setLb]=useState(180),[da,setDa]=useState(60),[db,setDb]=useState(55),[ch,setCh]=useState(240);
+export function UnitBuilder({initialCorner=false,project,onClose,onEdit,onCustomize,canUndo,canRedo,historyStep}:Props){
+ const [cornerForm,setCornerForm]=useState(initialCorner),[cornerKey,setCornerKey]=useState(''),[la,setLa]=useState(100),[lb,setLb]=useState(100),[da,setDa]=useState(60),[db,setDb]=useState(60),[ch,setCh]=useState(86);
+ const [cornerShape,setCornerShape]=useState<'blind'|'L'|'45'>('L'),[cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'|'closet'>('base');
  const corners=detectCornerJunctions(project.walls,project.cornerOwners).filter(j=>{const a=project.walls.find(w=>w.id===j.wallAId),b=project.walls.find(w=>w.id===j.wallBId);return a&&b&&analyzeCornerJunction(a,j.wallAEnd,b,j.wallBEnd).kind==='inside-90';});
  const [preview,setPreview]=useState<'wardrobe'|'corner'|null>(null);
  const [shelves,setShelves]=useState(5);
@@ -190,7 +192,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
  const box=wall?.boxes.find(b=>b.id===selection.box)??wall?.boxes[0];
  // Previews for newly drawn, empty blocks never write to project history.
  const draft=useMemo(()=>{
-   if(!wall||!box||!isTall(box)||box.wardrobePlan||box.doors.length||box.shelves.length||
+   if(!wall||!box||!isTall(box)||box.cornerAssembly||box.cornerAssemblyOwnerId||box.wardrobePlan||box.doors.length||box.shelves.length||
       box.unitDividers.length||box.wardrobeRods?.length||installed(wall,box).length)return null;
    const r=applyUnitDesign(project,{...full(wall,box),kind:'layout',settings:{}});
    return r.ok?r.next:null;
@@ -237,6 +239,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
  const detail=(e:Entry)=>{
    const b=e.box,tall=isTall(b),fixed=b.type==='fridge';
    const target=full(e.wall,b);
+   if(b.cornerAssembly)return <div className="ub-settings"><div className="ub-group"><h3>تنظیم یونیت کنج</h3><label className="ub-field">نوع کنج<select value={b.cornerAssembly.shape} onChange={ev=>apply({...target,kind:'corner-shape',shape:ev.target.value as 'L'|'45'})}><option value="L">L دو در</option><option value="45">۴۵ درجه</option></select></label><p>قطعات مشترک · {mm(b.width)} × {mm(b.cornerAssembly.returnLengthCm)} mm</p><details><summary>قطعات واقعی کنج</summary>{buildUnitCarcasses(b,e.wall).flatMap(c=>c.parts).map(p=><div key={p.id} dir="ltr">{p.id} · {p.stock.slice(3).map((v,i)=>mm(v-p.stock[i])).join(' × ')} mm</div>)}</details></div></div>;
    const edit=(field:Parameters<Props['onEdit']>[2],v:number,seam?:number)=>{
      setNotice(null);
      if(tall&&b.wardrobePlan&&field!=='seam'&&field!=='plinth')change({kind:'size',field,value:v});
@@ -291,7 +294,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
        <button className={btn} aria-pressed={open} onClick={()=>{setDoors(true);setOpen(v=>!v);}}>{open?<DoorClosed size={17}/>:<DoorOpen size={17}/>}{open?'بستن همه':'باز کردن همه'}</button>
        {([-1,1] as const).map(dir=><button key={dir} className={btn} aria-label={dir<0?'واگرد':'انجام مجدد'}
          disabled={dir<0?!canUndo:!canRedo} onClick={()=>{setNotice(null);historyStep(dir);}}>{dir<0?<Undo2 size={18}/>:<Redo2 size={18}/>}</button>)}
-       <button className={btn} onClick={()=>setCornerForm(v=>!v)}>ساخت کمد کنج کور</button>
+       <button className={btn} onClick={()=>setCornerForm(v=>!v)}>یونیت کنج</button>
        <button className={btn} onClick={()=>setPreview('wardrobe')}>کمدساز کامل و کنج ۴۵°</button>
        <button className={btn} onClick={()=>setPreview('corner')}>کنج قدی</button>
      </>}
@@ -301,7 +304,7 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
       data-type={box?.type} data-width={box&&mm(box.width)} data-height={box&&mm(box.height)} data-depth={box&&mm(box.depth)}
       className="flex-1 min-h-0 w-full border-0" title="طراح پارامتریک کنج"
       src={import.meta.env.BASE_URL+'workshops/'+(preview==='wardrobe'?'wardrobe-designer.html':'corner-designer.html')}/>:
-   <div className="ub-content" style={{gridTemplateRows:split+'fr 24px '+(100-split)+'fr'}}>
+   <div className="ub-content" style={{gridTemplateRows:split+'fr 32px '+(100-split)+'fr'}}>
      <div className="ub-top">
        <div className="ub-bar">
          <strong>{only?'یونیت انتخاب‌شده':'نمای دیوار'}</strong>
@@ -316,12 +319,12 @@ export function UnitBuilder({project,onClose,onEdit,onCustomize,canUndo,canRedo,
          <div className="grid h-full place-items-center">ابتدا یک باکس روی دیوار رسم کنید.</div>}
        </div>
      </div>
-     <Split value={split} set={setSplit}/>
+     <div className="flex items-center justify-center gap-1 bg-white border-y overflow-auto" style={{gridRow:2}}>{entry&&isTall(entry.box)&&!entry.box.cornerAssembly&&<><button className="px-2 text-xs" onClick={()=>change({kind:'bay',index:entry.index,patch:{mode:'shelves',shelves:1}})}>طبقه</button><button className="px-2 text-xs" onClick={()=>change({kind:'bay',index:entry.index,patch:{mode:'long',drawers:0}})}>آویز</button><button className="px-2 text-xs" onClick={()=>change({kind:'bay',index:entry.index,patch:{drawers:3}})}>کشو</button><button className="px-2 text-xs" onClick={()=>change({kind:'layout',settings:{inside:!wardrobeDefaults(entry.box).inside}})}>توکار / روکار</button><button className="px-2 text-xs" onClick={()=>change({kind:'layout',settings:{split:'single'}})}>تقسیم در</button></>}<Split value={split} set={setSplit}/></div>
      <div className="ub-bottom">
        {notice&&<div className="ub-status" role={notice.ok?'status':'alert'} data-error={!notice.ok}>
          {notice.message}<button aria-label="بستن پیام" onClick={()=>setNotice(null)}>×</button>
        </div>}
- {cornerForm&&!preview&&<div className="shrink-0 bg-white border-b p-3 flex flex-wrap gap-3 items-center text-sm"><label>کنج <select className="border rounded p-1" value={cornerKey||corners[0]?.key||''} onChange={e=>setCornerKey(e.target.value)}>{corners.map(j=><option key={j.key} value={j.key}>{project.walls.find(w=>w.id===j.wallAId)?.name} / {project.walls.find(w=>w.id===j.wallBId)?.name}</option>)}</select></label>{corners.length? <><Field label="طول ضلع اول" value={la} onChange={setLa}/><Field label="طول ضلع دوم" value={lb} onChange={setLb}/><Field label="عمق اول" value={da} onChange={setDa}/><Field label="عمق دوم" value={db} onChange={setDb}/><Field label="ارتفاع" value={ch} onChange={setCh}/><Field label="طبقات کنج" count value={shelves} max={15} onChange={setShelves}/><button className={btn+' !bg-indigo-600 !text-white'} onClick={()=>{if(apply({kind:'corner-wardrobe',cornerKey:cornerKey||corners[0].key,lengthA:la,lengthB:lb,depthA:da,depthB:db,height:ch,shelfCount:shelves})){setCornerForm(false);switchWall(corners.find(c=>c.key===(cornerKey||corners[0].key))!.wallAId);}}}>ساخت در پروژه</button></>:<span>ابتدا دو دیوار متصل با کنج داخلی رسم کنید.</span>}<button className={btn} onClick={()=>setCornerForm(false)}>بستن</button></div>}
+ {cornerForm&&!preview&&<div className="shrink-0 bg-white border-b p-3 flex flex-wrap gap-3 items-center text-sm"><label>نوع <select className="border rounded p-1" value={cornerShape} onChange={e=>{const v=e.target.value as typeof cornerShape;setCornerShape(v);if(v==='45'){setLa(db+40);setLb(da+40);}if(v==='blind'){setCornerTier('closet');setCh(240);setLa(180);setLb(180);}}}><option value="L">L دو دسترسی</option><option value="45">۴۵ درجه</option><option value="blind">کنج کور قدی</option></select></label><label>رده <select className="border rounded p-1" value={cornerTier} onChange={e=>{const t=e.target.value as typeof cornerTier;setCornerTier(t);setCh(t==='base'?86:t==='wall'?75:240);if(t==='wall'){setDa(45);setDb(45);setLa(85);setLb(85);}}}><option value="base">زمینی</option><option value="wall">هوایی</option><option value="tall">قدی</option><option value="closet">کمد</option></select></label><label>کنج <select className="border rounded p-1" value={cornerKey||corners[0]?.key||''} onChange={e=>setCornerKey(e.target.value)}>{corners.map(j=><option key={j.key} value={j.key}>{project.walls.find(w=>w.id===j.wallAId)?.name} / {project.walls.find(w=>w.id===j.wallBId)?.name}</option>)}</select></label>{corners.length? <><Field label="طول ضلع اول" value={la} onChange={setLa}/><Field label="طول ضلع دوم" value={lb} onChange={setLb}/><Field label="عمق اول" value={da} onChange={setDa}/><Field label="عمق دوم" value={db} onChange={setDb}/><Field label="ارتفاع" value={ch} onChange={setCh}/><Field label="طبقات کنج" count value={shelves} max={15} onChange={setShelves}/><button className={btn+' !bg-indigo-600 !text-white'} onClick={()=>{if(apply({kind:'corner-wardrobe',cornerKey:cornerKey||corners[0].key,lengthA:la,lengthB:lb,depthA:da,depthB:db,height:ch,shelfCount:shelves,shape:cornerShape,tier:cornerTier})){setCornerForm(false);switchWall(corners.find(c=>c.key===(cornerKey||corners[0].key))!.wallAId);}}}>ساخت در پروژه</button></>:<span>ابتدا دو دیوار متصل با کنج داخلی رسم کنید.</span>}<button className={btn} onClick={()=>setCornerForm(false)}>بستن</button></div>}
        {entry&&!entry.gap&&detail(entry)}
      </div>
    </div>}

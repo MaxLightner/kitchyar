@@ -46,6 +46,7 @@ export interface CutMasterPart {
   operations?: EdgeOperations;
   grooves?: CutGroove[];
   miterAngle?:number;
+  profileMm?:[number,number][];
 }
 
 function sanitizeToken(raw?: string | null): string {
@@ -133,15 +134,17 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
         for(const p of blanks){
           const [x,y,z,X,Y,Z]=p.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
           const isSide=p.kind==='side-left'||p.kind==='side-right'||p.kind==='trim-return',isBack=p.kind==='fiber',trimFace=p.kind==='trim-front',plinth=p.kind==='plinth',verticalFace=trimFace||plinth;
-          const category:CutPartCategory=plinth?'PLINTH':p.kind==='shelf'?'SHELF':p.kind==='oven-shelf'?'OVEN_SHELF':trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
+          const category:CutPartCategory=p.kind==='corner-door'?'DOOR':plinth?'PLINTH':p.kind==='shelf'?'SHELF':p.kind==='oven-shelf'?'OVEN_SHELF':trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
           const dims=[dx,dy,dz].sort((a,b)=>a-b);
-          const decorative=trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
-          const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':decorative?boxMat:neutral;
+          const decorative=p.kind==='corner-door'||trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
+          const frameColor=p.frameId?box.frames?.find(f=>f.id===p.frameId)?.color:undefined;
+          const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':frameColor?boxMat+'_'+sanitizeToken(frameColor):decorative||p.frameId?boxMat:neutral;
           const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
-          const heightMm=isSide||isBack||verticalFace?dy:p.kind==='brace'?dims[1]:dz;
+          const heightMm=isSide||isBack||verticalFace||p.kind==='corner-door'?dy:p.kind==='brace'?dims[1]:dz;
           parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
-            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||verticalFace?dz:p.kind==='brace'?dims[0]:dy,
-            grain:decorative&&grainFor(project,box)?isSide||trimFace?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack?1:2,isSide?0:verticalFace||isBack?2:1,isBack||p.miterEdge?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
+            sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||verticalFace||p.kind==='corner-door'?dz:p.kind==='brace'?dims[0]:dy,
+            profileMm:p.planPolygonXZ?.map(([px,pz])=>[Math.round((px-x)*10),Math.round((pz-z)*10)]),
+            grain:decorative&&grainFor(project,box)?isSide||trimFace||p.kind==='corner-door'?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack||p.kind==='corner-door'?1:2,isSide?0:verticalFace||isBack||p.kind==='corner-door'?2:1,isBack||p.miterEdge||p.planPolygonXZ?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),...(p.kind==='corner-door'?{operations:{band:{left:true,right:true,top:true,bottom:true}}}:{}),label:box.name+' / '+unit.kind+' '+unit.startCm+'-'+unit.endCm+' / '+p.id});
         }
       }
       const frame = getBoxFrameInsets(box);
@@ -185,7 +188,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           }
           const apron=box.type==='base'&&wall.appliances.some(a=>a.kind==='sink'&&a.sinkModel==='ceramic-apron'&&door.startCm+door.widthCm/2>=a.offsetX-box.offsetX-1&&door.startCm+door.widthCm/2<=a.offsetX+a.width-box.offsetX+1)?APRON_SINK_DEPTH_CM:0;
           const height=Math.max(.1,bodyH-(frame.top+frame.bottom+trimTop+trimBottom+apron)*10-6);
-          const widthMm=Math.round((door.widthCm-cornerTrim)*widthScale*10-6-(inside?42:0));
+          const widthMm=Math.round((door.widthCm-cornerTrim)*widthScale*10-6-(inside?60:0));
           const band=door.drawerBand;
           const cuts=door.kind==='drawer'||door.kind==='lift'?door.drawerRatios:[];
           const edges=[0,...cuts,1];
@@ -203,10 +206,17 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
               category,wallId:wall.id,boxId:box.id,sourceItemId:source.id,unitId:source.unitId,materialSig,
               widthMm,heightMm,thicknessMm:CABINET_BOARD_CM*10,grain:grainFor(project,box,door)?category==='DRAWER_FRONT'?'horizontal':'vertical':'none',operations:{band:{top:true,right:true,bottom:true,left:true}},label:box.name+' - '+subId});
             if(door.kind!=='drawer')return;
-            const mount=drawerMountingBounds(box,door,frame,widthScale);
+            const mount=drawerMountingBounds(box,door,frame,widthScale,inside);
             const bodyW=Math.max(2,mount.right-mount.left-2*mount.clearance);
             const bodyD=Math.max(8,(inside?Math.max(10,box.depth-2-5.5):Math.max(12,box.depth-2))-CABINET_BACK_CM-4);
             const sideH=Math.max(3,Math.min(16,rowSize/10*.58));
+            if(inside){
+              for(const side of ['left','right'])for(const end of ['front','back']){
+                parts.push({id:makeCutPartId({category:'DRAWER_BODY',wallId:wall.id,boxId:box.id,subId:subId+'_spacer_'+side+'_'+end,materialSig:neutral}),
+                  category:'DRAWER_BODY',wallId:wall.id,boxId:box.id,unitId:source.unitId,sourceItemId:source.id,materialSig:neutral,
+                  widthMm:100,heightMm:Math.round(sideH*10),thicknessMm:mount.spacer*10,grain:'none',label:box.name+' / '+subId+' / inner drawer rail spacer '+side+' '+end});
+              }
+            }
             for(const part of buildDrawerParts(bodyW,sideH,bodyD)){
               const [x,y,z,X,Y,Z]=part.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
               const bottom=part.kind==='floor',side=part.kind==='side-left'||part.kind==='side-right';

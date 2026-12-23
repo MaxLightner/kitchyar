@@ -8,6 +8,7 @@ import { isFrontPlacement, placementAt, type CanvasAction, type PlacementPoint }
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   APPLIANCE_CONFIGS,
+  CABINET_BOARD_CM,
   APPLIANCE_PLACEABLE_ORDER,
   APRON_SINK_DEPTH_CM,
   BACKSPLASH_FINISHES,
@@ -1250,12 +1251,12 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     const supportsTall = kind === 'builtin-oven' || kind === 'microwave';
     const hit = hitTestBox(pt);
     let targetBase: CabinetBox | undefined =
-      hit && (hit.box.type === 'base' || (supportsTall && hit.box.type === 'tall'))
+      hit && (hit.box.type === 'base' || (supportsTall && hit.box.type === 'tall') || kind==='microwave'&&['wall','wall-deep'].includes(hit.box.type))
         ? hit.box
         : undefined;
     if (!targetBase) {
       targetBase = wall.boxes.find((b) => {
-        if (!(b.type === 'base' || (supportsTall && b.type === 'tall'))) return false;
+        if (!(b.type === 'base' || (supportsTall && b.type === 'tall')||kind==='microwave'&&['wall','wall-deep'].includes(b.type))) return false;
         const bx = originX + b.offsetX * s;
         const bw = b.width * s;
         const bh = b.height * s;
@@ -1289,7 +1290,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
           Math.min(targetBase.elevY + targetBase.height - hCm - 8, Math.round(rawElev / 5) * 5)
         );
       } else {
-        hoverElevY = targetBase.elevY + targetBase.plinth + 4;
+        hoverElevY = targetBase.elevY + targetBase.plinth + CABINET_BOARD_CM;
       }
     }
 
@@ -2339,7 +2340,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       const supportsTall = targetKind === 'builtin-oven' || targetKind === 'microwave';
 
       let targetBase: CabinetBox | undefined =
-        hit && (hit.box.type === 'base' || (supportsTall && hit.box.type === 'tall'))
+        hit && (hit.box.type === 'base' || (supportsTall && hit.box.type === 'tall')||targetKind==='microwave'&&['wall','wall-deep'].includes(hit.box.type))
           ? hit.box
           : undefined;
 
@@ -2352,7 +2353,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         if (clickedApp) {
           targetBase = wall.boxes.find(
             (b) =>
-              (b.type === 'base' || (supportsTall && b.type === 'tall')) &&
+              (b.type === 'base' || (supportsTall && b.type === 'tall')||targetKind==='microwave'&&['wall','wall-deep'].includes(b.type)) &&
               clickedApp.offsetX >= b.offsetX - 5 &&
               clickedApp.offsetX + clickedApp.width <= b.offsetX + b.width + 5
           );
@@ -2361,7 +2362,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
 
       if (!targetBase) {
         targetBase = wall.boxes.find((b) => {
-          if (!(b.type === 'base' || (supportsTall && b.type === 'tall'))) return false;
+          if (!(b.type === 'base' || (supportsTall && b.type === 'tall')||targetKind==='microwave'&&['wall','wall-deep'].includes(b.type))) return false;
           const bx = originX + b.offsetX * s;
           const bw = b.width * s;
           const bh = b.height * s;
@@ -2440,12 +2441,13 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     if (touchTargetPointer.current === e.pointerId) {
       const p=emptyTap.current;
       if(p&&Math.hypot(e.clientX-p.clientX,e.clientY-p.clientY)>8)emptyTap.current=null;
-      setTouchTarget({ clientX: e.clientX, clientY: e.clientY });
+      setTouchTarget({ clientX: e.clientX, clientY: e.clientY-(tool==='front-cut'?48:0) });
     }
     if (dragPointerId.current !== null && e.pointerId !== dragPointerId.current) return;
-    setHoverClientPt({ x: e.clientX, y: e.clientY });
+    const placementY=e.clientY-(e.pointerType==='touch'&&tool==='front-cut'?48:0);
+    setHoverClientPt({ x: e.clientX, y: placementY });
     if (!wall) return;
-    const pt = clientToSvg(e.clientX, e.clientY);
+    const pt = clientToSvg(e.clientX, placementY);
     setCursorPt(pt);
 
     if (!dragOp.current) {

@@ -1,4 +1,5 @@
 import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
+import { builtinInstallation, isUpper as isUpperInstallation } from './builtinInstallation';
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
@@ -2439,7 +2440,8 @@ export function placeApplianceWithCabinetRules(
   const blocked = getCornerBlockedZonesForWall(wall, allWalls, cornerOwners);
 
   const isBuiltIn = kind === 'builtin-oven' || kind === 'microwave';
-  if (isBuiltIn && targetBox.type !== 'base' && targetBox.type !== 'tall') {
+  if(targetBox.cornerAssembly||targetBox.cornerAssemblyOwnerId)return {ok:false,message:'این یونیت کنج جای نصب تجهیزات نیست'};
+  if (isBuiltIn && targetBox.type !== 'base' && targetBox.type !== 'tall' && !(kind==='microwave'&&isUpperInstallation(targetBox))) {
     return {
       ok: false,
       message: 'فر توکار و ماکروفر فقط روی کابینت زمینی یا کمد قدی قابل نصب هستند',
@@ -2457,10 +2459,12 @@ export function placeApplianceWithCabinetRules(
     const appH = cfg.heightCm ?? (kind === 'microwave' ? 38 : 60);
     const minElev = targetBox.elevY + targetBox.plinth + 15;
     const maxElev = Math.max(minElev, targetBox.elevY + targetBox.height - appH - 12);
-    const defaultElev = kind === 'microwave' ? Math.min(maxElev, 146) : Math.min(maxElev, 82);
+    const defaultElev = kind === 'microwave' ? Math.min(maxElev, 110) : Math.min(maxElev, 82);
     const requested = opts?.desiredElevY ?? defaultElev;
     elevY = Math.round(Math.max(minElev, Math.min(maxElev, requested)) / 5) * 5;
   }
+  if(kind==='microwave'&&isUpperInstallation(targetBox))elevY=targetBox.elevY+CABINET_BOARD_CM;
+  if(isBuiltIn&&!builtinInstallation(targetBox,{kind,width,elevY}).fits)return {ok:false,message:'ابعاد یونیت برای نصب و تهویه تجهیز کافی نیست'};
 
   let minX = targetBox.offsetX;
   let maxX = targetBox.offsetX + targetBox.width - width;
@@ -2552,7 +2556,7 @@ export function placeApplianceWithCabinetRules(
     if(isMachine&&other.kind==='sink')return false;
     const otherIsBuiltIn = other.kind === 'builtin-oven' || other.kind === 'microwave';
     if (isBuiltIn) {
-      if (targetBox.type === 'tall') {
+      if (targetBox.type === 'tall'||isUpperInstallation(targetBox)) {
         if (findParentBoxForAppliance(wall, other)?.id !== targetBox.id) return false;
         const oElev = other.elevY ?? (other.kind === 'microwave' ? 146 : 82);
         return verticalOverlap(candElevY ?? 82, appHeightCm(kind), oElev, appHeightCm(other.kind));
@@ -2621,6 +2625,9 @@ export function placeApplianceWithCabinetRules(
   const overlapsAny=(x:number)=>{if(support.hasTray&&!trayDeckSupported(wall,targetBox,x-support.start,deckWidth))return true;return wall.appliances.some(other=>{if(other===directHit || !conflictsWithOther(other,elevY))return false;const full=support.hasTray&&other.kind!=='washing'&&other.kind!=='dishwasher';const left=full?x-support.start:x,right=full?left+deckWidth:x+width;return left<other.offsetX+other.width-1&&right>other.offsetX+1;});};
 
   let offsetX = safeMachineX ?? desiredClamped;
+  const hob=kind==='builtin-oven'&&targetBox.type==='base'?
+    wall.appliances.find(a=>a.kind==='gas'&&findParentBoxForAppliance(wall,a)?.id===targetBox.id&&a.width>=width&&clickCenter>=a.offsetX&&clickCenter<=a.offsetX+a.width):undefined;
+  if(hob)offsetX=hob.offsetX+(hob.width-width)/2;
 
   // Smart snap for gas / sink when placed AFTER doors: align to adjacent seam/divider (<20cm) to prevent <30cm dead slivers
   if (!replaced && (kind === 'gas' || kind === 'sink') && targetBox.doors.length > 0) {
@@ -2715,7 +2722,7 @@ export function placeApplianceWithCabinetRules(
     const aligned=Math.max(minX,Math.min(maxX,directHit.offsetX));
     if(!overlapsAny(aligned))offsetX=aligned;
   }
-  if (targetBox.liveUnitLayout && targetBox.type === 'base' && !cornerSide) {
+  if (targetBox.liveUnitLayout && targetBox.type === 'base' && !cornerSide && !hob) {
     const sinkClearance = isMachine ? protectedSinkSpans(wall, blocked) : [];
     const snapped = chooseLiveOffset(targetBox, wall, kind, width, desiredClamped, minX, maxX,
       x => !overlapsAny(x) && sinkClearance.every(([a,b]) => x+width<=a+.005 || x>=b-.005),
@@ -2723,7 +2730,7 @@ export function placeApplianceWithCabinetRules(
     if (snapped === undefined) return { ok:false, message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد' };
     offsetX=snapped;
   }
-  if(targetBox.units?.length && targetBox.type==='base' && !cornerSide){
+  if(targetBox.units?.length && (targetBox.type==='base'||isBuiltIn&&isUpperInstallation(targetBox)) && !cornerSide){
     if(overlapsAny(offsetX))return {ok:false,message:'فضای کافی برای دستگاه وجود ندارد'};
     if(directHit)wall.appliances=wall.appliances.filter(a=>a.id!==directHit.id);
     const app:ApplianceItem={id:uid('app'),kind,boxId:targetBox.id,offsetX:offsetX-support.start,width:deckWidth,sinkModel,cornerSide,
@@ -3703,7 +3710,7 @@ export function findParentBoxForAppliance(wall: Wall, app: ApplianceItem): Cabin
   return (
     wall.boxes.find(
       (b) =>
-        (b.type === 'base' || (b.type === 'tall' && (app.kind === 'builtin-oven' || app.kind === 'microwave'))) &&
+        (b.type === 'base' || (b.type === 'tall' && (app.kind === 'builtin-oven' || app.kind === 'microwave')) || app.kind==='microwave'&&app.elevY!==undefined&&isUpperInstallation(b)&&app.elevY>=b.elevY&&app.elevY<b.elevY+b.height) &&
         app.offsetX >= b.offsetX - 5 &&
         app.offsetX + app.width <= b.offsetX + b.width + 5
     ) || null
@@ -3713,7 +3720,7 @@ export function findParentBoxForAppliance(wall: Wall, app: ApplianceItem): Cabin
 /** Door geometry within the usable front. Trims are measured from the inner frame. */
 function getDoorFrontPanelsRaw(box: CabinetBox, door: DoorUnit, wall: Wall, includeInside = false): Array<{ door: DoorUnit; trimTop: number; trimBottom: number; compartmentKey?: string }> {
   const full = { door, trimTop: 0, trimBottom: 0 };
-  if (box.type !== 'tall' && box.type !== 'base' && box.type !== 'closet') return [full];
+  if (box.type !== 'tall' && box.type !== 'base' && box.type !== 'closet' && !isUpperInstallation(box)) return [full];
   const insets = getBoxFrameInsets(box);
   const xScale = Math.max(0.2, (box.width - insets.left - insets.right) / Math.max(1, box.width));
   const xOrigin = box.offsetX + insets.left;
@@ -3727,7 +3734,7 @@ function getDoorFrontPanelsRaw(box: CabinetBox, door: DoorUnit, wall: Wall, incl
     const left = Math.max(start, (app.offsetX - xOrigin) / xScale);
     const right = Math.min(end, (app.offsetX + app.width - xOrigin) / xScale);
     if (right <= left) return [];
-    const y = app.elevY ?? (app.kind === 'microwave' ? 146 : 82);
+    const y = app.kind==='washing'?bottom:builtinInstallation(box,app).elevation;
     const low = box.type === 'base' ? bottom : Math.max(bottom, y);
     const high = box.type === 'base' ? top : Math.min(top, y + (APPLIANCE_CONFIGS[app.kind].heightCm ?? 60));
     return high > low ? [{ id: app.id, left, right, low, high }] : [];
@@ -3763,7 +3770,7 @@ function getDoorFrontPanelsRaw(box: CabinetBox, door: DoorUnit, wall: Wall, incl
       cursor = Math.max(cursor, o.high);
     }
     if (cursor < top) ranges.push({ low: cursor, high: top });
-    return ranges.map(({ low, high }) => {
+    return ranges.filter(({low,high})=>!isUpperInstallation(box)||high-low>=10).map(({ low, high }) => {
       const below = column.find(o => o.high === low)?.id ?? 'bottom';
       const above = column.find(o => o.low === high)?.id ?? 'top';
       const compartmentKey = column.length ? JSON.stringify([below, above]) : undefined;
@@ -3787,7 +3794,7 @@ export function getDoorFrontPanels(box:CabinetBox,door:DoorUnit,wall:Wall,includ
   return raw.flatMap(panel=>{
     if(panel.door.kind!=='door')return [panel];
     const low=panel.trimBottom,high=h-panel.trimTop,cap=maxHingedDoorCm(box);
-    const seams=wardrobeHeightSeams(box).filter(y=>wardrobeSeamClear(box,wall,door.startCm,door.startCm+door.widthCm,y)).map(y=>y-inset.bottom).filter(y=>y>low+.05&&y<high-.05);
+    const seams=wardrobeHeightSeams(box,wall).filter(y=>wardrobeSeamClear(box,wall,door.startCm,door.startCm+door.widthCm,y)).map(y=>y-inset.bottom).filter(y=>y>low+.05&&y<high-.05);
     const pts=[low,...seams,high];
     // A large equipment-free compartment can still require a shorter leaf.
     for(let i=1;i<pts.length;i++)if(pts[i]-pts[i-1]>cap+.05)pts.splice(i,0,pts[i-1]+Math.min(cap,pts[i]-pts[i-1]-35));
@@ -3820,8 +3827,8 @@ export function getFreeMoveRangeForBox(
   box: CabinetBox,
   cornerOwners: Record<string, string>
 ): { minX: number; maxX: number; snapTargets: number[] } {
-  let minX = -Infinity;
-  let maxX = Infinity;
+  let minX = box.type==='fridge'?0:-Infinity;
+  let maxX = box.type==='fridge'?wall.length-box.width:Infinity;
   const snapTargets: number[] = [0, wall.length - box.width];
   const linked = wall.boxes.filter(item => item.linkedToBoxId === box.id);
 
@@ -3852,6 +3859,18 @@ export function getFreeMoveRangeForBox(
     snapTargets.push(other.offsetX, other.offsetX + other.width);
     snapTargets.push(other.offsetX - box.width, other.offsetX + other.width - box.width);
     if (other.linkedToBoxId === box.id || box.linkedToBoxId === other.id) continue;
+    if(box.type==='fridge'&&isLiveRun(other)&&other.type!=='tall'){
+      const s=other.offsetX,e=s+other.width;
+      const apps=wall.appliances.filter(a=>findParentBoxForAppliance(wall,a)?.id===other.id).map(a=>applianceSupport(a,wall));
+      if(Math.abs(e-box.offsetX)<.1){
+        minX=Math.max(minX,s+MIN_DOOR_CM,...apps.map(a=>a.end));
+        continue;
+      }
+      if(Math.abs(s-box.offsetX-box.width)<.1){
+        maxX=Math.min(maxX,e-box.width-MIN_DOOR_CM,...apps.map(a=>a.start-box.width));
+        continue;
+      }
+    }
     if (!tiersCollideForBoxMove(box, other) && !linked.some(item => tiersCollideForBoxMove(item, other))) continue;
     const otherCenter = other.offsetX + other.width / 2;
     if (otherCenter <= boxCenter) {
@@ -3979,7 +3998,7 @@ export function moveBoxHierarchically(
   opts?: { exact?: boolean }
 ): { offsetX: number; minX: number; maxX: number; leftGap: number; rightGap: number } | null {
   const picked = wall.boxes.find((b) => b.id === boxId);
-  if (!picked || !Number.isFinite(desiredOffsetX)) return null;
+  if (!picked || picked.cornerAssembly||picked.cornerAssemblyOwnerId||!Number.isFinite(desiredOffsetX)) return null;
   const pairedSink = wall.appliances.find(app => app.kind === 'sink' && isDedicatedSinkUpper(picked, app) &&
     getSinkUpperCabinet(wall, app.offsetX, app.width)?.id === picked.id);
   const box = (pairedSink && findParentBoxForAppliance(wall, pairedSink)) ??
@@ -4030,6 +4049,26 @@ export function moveBoxHierarchically(
   const oldX = box.offsetX;
   const delta = target - oldX;
   if (delta !== 0) {
+    // A fridge moves the neighbouring run endpoints atomically; do not carve
+    // repeatedly or run the old appliance-deleting tall-box pass.
+    if(box.type==='fridge'){
+      for(const b of wall.boxes){
+        if(b.linkedToBoxId===box.id||!isLiveRun(b)||b.type==='tall')continue;
+        if(Math.abs(b.offsetX+b.width-oldX)<.1){
+          b.width=+(b.width+delta).toFixed(2);
+          b.liveUnitLayout=true;
+        }else if(Math.abs(b.offsetX-oldX-box.width)<.1){
+          b.offsetX=+(b.offsetX+delta).toFixed(2);
+          b.width=+(b.width-delta).toFixed(2);
+          b.liveUnitLayout=true;
+          for(const d of b.doors)d.startCm-=delta;
+          for(const sh of b.shelves){sh.startCm-=delta;sh.endCm-=delta;}
+          for(const u of b.units??[]){u.startCm-=delta;u.endCm-=delta;if(u.coreStartCm!==undefined)u.coreStartCm-=delta;if(u.coreEndCm!==undefined)u.coreEndCm-=delta;}
+          b.unitDividers=b.unitDividers.map(n=>n-delta).filter(n=>n>0&&n<b.width);
+          for(const f of b.frames??[])if(f.seamCm!==undefined)f.seamCm-=delta;
+        }
+      }
+    }
     for (const sink of sinksBelow) clearDishRackUnitAboveSink(wall, sink.offsetX, sink.offsetX + sink.width, sink.id);
     box.offsetX = target;
     if (stacked) {
@@ -4333,6 +4372,10 @@ export function moveApplianceHierarchically(
         return Math.abs(x-target)+100*(Number(tiny(a))+Number(tiny(b)));
       };
       target=candidates.filter(valid).sort((a,b)=>score(a)-score(b))[0]??target;
+    }
+    if(app.kind==='gas'){
+      const oven=wall.appliances.find(a=>a.kind==='builtin-oven'&&a.boxId===parentBox.id&&Math.abs(a.offsetX+a.width/2-app.offsetX-app.width/2)<.1);
+      if(oven)oven.offsetX=target+(app.width-oven.width)/2;
     }
     app.offsetX=target;app.boxId=parentBox.id;
     return {offsetX:target,minX,maxX,leftGap:Math.max(0,Math.round(target-minX)),rightGap:Math.max(0,Math.round(maxX-target))};
@@ -5003,6 +5046,9 @@ export function getBoxSideExposure(
       box.elevY < other.elevY + other.height - 1 &&
       box.elevY + box.height > other.elevY + 1;
     if (!vOverlap) continue;
+    // At a tall/normal transition the face trim is taken from the owning
+    // facade, not a duplicate side board or a gap between the two bodies.
+    if(isTallRun(box)!==isTallRun(other)&&other.type!=='fridge'&&box.type!=='fridge')continue;
     if (leftExposed && Math.abs(other.offsetX + other.width - box.offsetX) <= 2) {
       leftExposed = false;
       leftReason = 'سمت چپ چسبیده به باکس مجاور است';

@@ -3,6 +3,8 @@ import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeo
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
 import { buildDrawerParts } from './carcassParts';
 import { buildUnitCarcasses } from './unitManufacturing';
+import { builtinInstallation } from './builtinInstallation';
+import { cornerAssemblyPlan } from './cornerAssembly';
 import { drawerMountingBounds, drawerSupportSeams } from './drawerMounting';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
@@ -1700,6 +1702,35 @@ function buildBox3D(ctx: {
   const bodyH = Math.max(0.14, bh - plinthM - topPadM);
   const bodyBottomY = by + plinthM;
   const board = CABINET_BOARD_CM * CM;
+  if(box.cornerAssemblyOwnerId)return grp;
+  if(box.cornerAssembly){
+    const addPoly=(poly:[number,number][],y:number,thickness:number,mat:THREE.Material,id:string)=>{
+      const shape=new THREE.Shape();
+      poly.forEach(([x,z],i)=>i?shape.lineTo(x*CM,-normalSign*z*CM):shape.moveTo(x*CM,-normalSign*z*CM));
+      shape.closePath();
+      const geo=new THREE.ExtrudeGeometry(shape,{depth:thickness*CM,bevelEnabled:false});
+      geo.rotateX(-Math.PI/2);
+      const mesh=new THREE.Mesh(geo,mat);mesh.position.set(bx,bodyBottomY+y*CM,0);
+      mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:id};mesh.castShadow=true;mesh.receiveShadow=true;
+      grp.add(mesh);interactables.push(mesh);
+    };
+    for(const c of buildUnitCarcasses(box,wall,blockedZones))for(const p of c.parts){
+      const [x,y,z,X,Y,Z]=p.stock;
+      if(p.kind==='corner-door'&&doorsHidden)continue;
+      if(p.planPolygonXZ)addPoly(p.planPolygonXZ,y,Y-y,mats.matCarcass,p.id);
+      if(p.panelSegmentXZ){
+        const [[sx,sz],[ex,ez]]=p.panelSegmentXZ;
+        const mat=p.kind==='plinth'?mats.matPlinth:p.kind==='corner-door'||p.kind==='trim-front'?boxBodyMat:mats.matCarcass;
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
+        mesh.position.set(bx+(sx+ex)/2*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(sz+ez)/2*CM);
+        mesh.rotation.y=-Math.atan2(normalSign*(ez-sz),ex-sx);
+        mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;
+        grp.add(mesh);interactables.push(mesh);
+      }
+    }
+    if(box.countertopCm>0)addPoly(cornerAssemblyPlan(box).polygon,bodyH/CM,box.countertopCm,mats.matCountertop,'corner-countertop');
+    return grp;
+  }
 
   // 1. Plinth (recessed 4cm, cut around floor appliances!)
   if (plinthM > 0.005 && !['base','closet','tall'].includes(box.type)) {
@@ -1987,15 +2018,28 @@ function buildBox3D(ctx: {
   for(const {unit,x0,parts} of unitCarcasses){
     const u0=unit.startCm,u1=unit.endCm;
     for(const part of parts){
+      const fr=part.frameId?box.frames?.find(f=>f.id===part.frameId):undefined;
+      const trimMat=fr?.color?new THREE.MeshStandardMaterial({color:fr.color,roughness:.4}):fr?.id===project.selectedFrameId?mats.matHandleGizmo:boxBodyMat;
+      if(part.miterPolygonXZ){
+        const shape=new THREE.Shape();
+        part.miterPolygonXZ.forEach(([x,z],i)=>i?shape.lineTo(x*CM,-normalSign*z*CM):shape.moveTo(x*CM,-normalSign*z*CM));
+        shape.closePath();
+        const geo=new THREE.ExtrudeGeometry(shape,{depth:(part.stock[4]-part.stock[1])*CM,bevelEnabled:false});
+        geo.rotateX(-Math.PI/2);
+        const mesh=new THREE.Mesh(geo,trimMat);
+        mesh.position.set(bx+x0*CM,bodyBottomY+part.stock[1]*CM,0);
+        mesh.userData={kind:fr?'frame':'box',wallId:wall.id,boxId:box.id,frameId:fr?.id,stockPartId:unit.id+'_'+part.id};
+        carcassMeshes.push(mesh);continue;
+      }
       const seam=part.kind==='side-left'&&structuralSeams.some(s=>Math.abs(s-u0)<.1)?u0:
         part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
       const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
-      const mat=part.kind==='plinth'?mats.matPlinth:part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
+      const mat=fr?trimMat:part.kind==='plinth'?mats.matPlinth:part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
         ((part.kind==='side-left'||part.kind==='side-right')&&seam===undefined||part.kind==='trim-front'||part.kind==='trim-return')?boxBodyMat:mats.matCarcass;
       for(const [x,y,z,X,Y,Z] of part.solids){
         const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
         mesh.position.set(bx+(x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
-        mesh.userData={kind:seam===undefined?'box':'unit-div',wallId:wall.id,boxId:box.id,seamCm:seam,
+        mesh.userData={kind:fr?'frame':seam===undefined?'box':'unit-div',wallId:wall.id,boxId:box.id,seamCm:seam,frameId:fr?.id,
           stockPartId:unit.id+'_'+part.id,stockSizeMm:[(part.stock[3]-part.stock[0])*10,(part.stock[4]-part.stock[1])*10,(part.stock[5]-part.stock[2])*10]} as Scene3DHitData;
         carcassMeshes.push(mesh);
       }
@@ -2094,7 +2138,7 @@ function buildBox3D(ctx: {
   const frontFaceZ = box.facadeMount && box.facadeMount!=='overlay' ? normalSign*(carcD+0.007) : trimFaceZ;
 
   // 5. Perimeter / Seam Frames (excluding seam frames colliding with columns)
-  for (const fr of box.frames || []) {
+  for (const fr of unitCarcasses.length?[]:box.frames || []) {
     if (fr.side === 'seam' && fr.seamCm !== undefined) {
       const inCol = colSpans.some(
         (cs) =>
@@ -2501,6 +2545,7 @@ function buildDoor3D(ctx: {
     matPack,
     mats,
   } = ctx;
+  const inside=!!ctx.inside;
 
   // Compute apron sink extra top inset if door sits right beneath ceramic apron sink
   let apronExtraM = 0;
@@ -2536,7 +2581,7 @@ function buildDoor3D(ctx: {
   const effectiveStartCm = door.startCm + cornerLeftTrimCm;
   const effectiveWidthCm = Math.max(0, door.widthCm - cornerLeftTrimCm - cornerRightTrimCm);
 
-  const insetDrawer=ctx.inside ? .021:0;
+  const insetDrawer=ctx.inside ? .03:0;
   const dw = Math.max(0.001, effectiveWidthCm * scaleX * CM - 0.006 - 2*insetDrawer);
   const dh = Math.max(0.001, innerH - apronExtraM - 0.006);
   const dxLeft = bx + (rawIn.left + effectiveStartCm * scaleX) * CM + 0.003 + insetDrawer;
@@ -2735,7 +2780,7 @@ function buildDoor3D(ctx: {
         makePanelMesh(dw, rowH, 0, 0, rowGrp, r);
         // Use the actual inner mounting faces (16 mm board or half of a
         // double divider), not an arbitrary 110 mm deduction from the front.
-        const mount = drawerMountingBounds(box,door,rawIn,scaleX);
+        const mount = drawerMountingBounds(box,door,rawIn,scaleX,inside);
         const leftFace=bx+mount.left*CM,rightFace=bx+mount.right*CM;
         const clearance=mount.clearance*CM;
         const bodyCenter=(leftFace+rightFace)/2-baseX;
@@ -2743,6 +2788,14 @@ function buildDoor3D(ctx: {
         const sideH = Math.max(0.03, Math.min(0.16, rowH * 0.58));
         const bodyW = Math.max(0.02, rightFace-leftFace-clearance*2);
         const bodyY = -rowH / 2 + sideH / 2 + 0.01;
+        if(inside){
+          for(const face of [leftFace,rightFace])for(const rear of [false,true]){
+            const spacer=new THREE.Mesh(new THREE.BoxGeometry(mount.spacer*CM,sideH,.1),mats.matCarcass);
+            spacer.position.set(face+(face===leftFace?-1:1)*mount.spacer*CM/2,baseY+bodyY,frontFaceZ-normalSign*(rear?Math.max(.05,drawerDepth-.05):.05));
+            spacer.userData={kind:'box',wallId:wall.id,boxId:box.id} as Scene3DHitData;
+            grp.add(spacer);interactables.push(spacer);
+          }
+        }
         const drawerParts: THREE.Mesh[]=[];
         for(const part of buildDrawerParts(bodyW/CM,sideH/CM,drawerDepth/CM)){
           for(const [x,y,z,X,Y,Z] of part.solids){
@@ -3395,14 +3448,12 @@ function buildAppliance3D(
   // Built-in Oven & Built-in Microwave (mounted in Base or Tall cabinet)
   if (app.kind === 'builtin-oven' || app.kind === 'microwave') {
     const isMicro = app.kind === 'microwave';
-    const isTall = underBox?.type === 'tall';
+    const installation=underBox?builtinInstallation(underBox,app):undefined;
     const machW = aw - 0.012;
     const rawH = (isMicro ? 0.38 : 0.60);
-    const machH = isTall ? rawH : Math.min(rawH, Math.max(0.36, (topElevCm - counterCm - plinthCm - 4) * CM));
+    const machH = rawH;
     const machD = Math.min(boxDepthCm * CM, isMicro ? 0.44 : 0.56);
-    const baseElevM = isTall
-      ? (app.elevY ?? (isMicro ? 146 : 82)) * CM
-      : (plinthCm + Math.max(2, ((topElevCm - counterCm - plinthCm) - machH / CM) * 0.72)) * CM;
+    const baseElevM = (installation?.elevation??(app.elevY??82))*CM;
     const midY = baseElevM + machH / 2;
     const frontZ = normalSign * (boxDepthCm * CM);
 

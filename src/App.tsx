@@ -335,7 +335,7 @@ export default function App() {
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
-  const [workshop, setWorkshop] = useState<'units' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
+  const [workshop, setWorkshop] = useState<'units' | 'corner' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
   useEffect(()=>{sessionStorage.removeItem('kitchyar-resume-cut');},[]);
   const [rulers, setRulers] = useState<MeasureRuler[]>([]);
   const rulersRef = useRef<MeasureRuler[]>([]);
@@ -851,7 +851,7 @@ export default function App() {
     const base = dragCheckpointRef.current || current;
     const wall = base.walls.find(w => w.id === wallId);
     const box = wall?.boxes.find(b => b.id === boxId);
-    if (!wall || !box || box.type === 'fridge') return;
+    if (!wall || !box || box.type === 'fridge'||box.cornerAssembly||box.cornerAssemblyOwnerId) return;
     const upper = box.type === 'wall' || box.type === 'wall-deep';
     const pair=steppedPair(wall,box);
     const min = field === 'elevY' ? Math.min(95, box.elevY) : field === 'width' ? Math.min(40, box.width) : pair && box.type==='wall' ? 20 : 25;
@@ -3622,6 +3622,7 @@ export default function App() {
               drawBoxKind={drawBoxKind}
               onSelectDrawBoxKind={setDrawBoxKind}
               drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
+              onOpenCornerBuilder={()=>setWorkshop('corner')}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -4782,7 +4783,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {workshop === 'units' && <UnitBuilder project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
+      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
         historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
           const source=base??getProject();
@@ -4802,7 +4803,7 @@ export default function App() {
           return next;
         },true);
       }}/>}
-      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={project} onClose={()=>setWorkshop(null)}/>}
+      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={project} onClose={()=>setWorkshop(null)} onProductionAdjustment={next=>commitState(next,true,getProject())}/>}
       {storageFailure && (
         <div role="alert" className="fixed bottom-24 left-3 right-3 z-[100] mx-auto max-w-xl rounded-xl border border-red-400 bg-red-950 p-3 text-sm text-white shadow-lg" dir="rtl">
           <p>{storageFailure}</p>

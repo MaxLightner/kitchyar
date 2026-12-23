@@ -1286,7 +1286,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       } else if (cur.tool === 'sink' || cur.tool === 'gas' || cur.tool === 'appliance') {
         const kind = cur.tool === 'sink' ? 'sink' : cur.tool === 'gas' ? 'gas' : cur.applianceKind;
         const allowTall = kind === 'builtin-oven' || kind === 'microwave';
-        const matchBoxType = (b: CabinetBox) => b.type === 'base' || (allowTall && b.type === 'tall');
+        const matchBoxType = (b: CabinetBox) => b.type === 'base' || (allowTall && b.type === 'tall')||kind==='microwave'&&['wall','wall-deep'].includes(b.type);
         const targetBox =
           (data.boxId ? wall.boxes.find((b) => b.id === data.boxId && matchBoxType(b)) : undefined) ||
           wall.boxes.find((b) => matchBoxType(b) && hitXCm >= b.offsetX - 5 && hitXCm <= b.offsetX + b.width + 5);
@@ -1604,7 +1604,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         e.stopImmediatePropagation();
         controls.enabled = false;
         if (!surfaceCursorRef.current.begin(e.pointerId, e.clientX, e.clientY)) return;
-        if (!surfaceCursorRef.current.point) pinSurfaceCursor(e.clientX, e.clientY);
+        if (!surfaceCursorRef.current.point||propsRef.current.tool==='front-cut') pinSurfaceCursor(e.clientX, e.clientY-(propsRef.current.tool==='front-cut'?48:0));
         try {
           renderer.domElement.setPointerCapture(e.pointerId);
         } catch {}
@@ -1913,7 +1913,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
       if(e.pointerType === 'touch' && surfaceCursorRef.current.dragging) {
-        if(surfaceCursorRef.current.moving(e.pointerId,e.clientX,e.clientY))pinSurfaceCursor(e.clientX,e.clientY);
+        if(surfaceCursorRef.current.moving(e.pointerId,e.clientX,e.clientY))pinSurfaceCursor(e.clientX,e.clientY-(propsRef.current.tool==='front-cut'?48:0));
         return;
       }
       const dr = drag3DRef.current;
@@ -2202,11 +2202,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const tool=propsRef.current.tool;
         const rotate=surfaceCursorRef.current.isTap(e.pointerId,e.clientX,e.clientY)&&
           (tool==='handle'||tool==='doors'||tool==='pencil'||tool==='skeleton'||tool==='front-cut')&&
-          !raycastWithHandleSpots(e.clientX,e.clientY).topData?.boxId;
+          !raycastWithHandleSpots(e.clientX,e.clientY-(tool==='front-cut'?48:0)).topData?.boxId;
         const commit=surfaceCursorRef.current.end(e.pointerId);
         controls.enabled=propsRef.current.tool!=='wall'&&propsRef.current.tool!=='cab-draw';
         if ((!commit&&!rotate) || propsRef.current.tool === 'select') return;
-        const pinned = rotate?{x:e.clientX,y:e.clientY}:surfaceCursorRef.current.screen(camera, dom);
+        const pinned = rotate?{x:e.clientX,y:e.clientY-(tool==='front-cut'?48:0)}:surfaceCursorRef.current.screen(camera, dom);
         if (!pinned) return;
         actionX=pinned.x;actionY=pinned.y;
         downClientRef.current={x:actionX,y:actionY};
@@ -2443,7 +2443,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const k: ApplianceKind =
           cur.tool === 'sink' ? 'sink' : cur.tool === 'gas' ? 'gas' : cur.applianceKind;
         const allowTall = k === 'builtin-oven' || k === 'microwave';
-        const matchBoxType = (b: CabinetBox) => b.type === 'base' || (allowTall && b.type === 'tall');
+        const matchBoxType = (b: CabinetBox) => b.type === 'base' || (allowTall && b.type === 'tall')||k==='microwave'&&['wall','wall-deep'].includes(b.type);
         let targetBox = data.boxId ? wall.boxes.find((b) => b.id === data.boxId && matchBoxType(b)) : undefined;
         if (!targetBox) {
           targetBox = wall.boxes.find(

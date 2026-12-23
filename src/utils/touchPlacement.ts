@@ -30,7 +30,7 @@ export function isPlanPlacement(tool: ToolId) {
 }
 
 export function isFrontPlacement(tool: ToolId) {
-  return tool === 'handle' || tool === 'doors' || tool === 'door-style' || tool === 'hardware' ||
+  return tool === 'front-cut' || tool === 'handle' || tool === 'doors' || tool === 'door-style' || tool === 'hardware' ||
     tool === 'pencil' || tool === 'skeleton' || tool === 'fridge' ||
     tool === 'sink' || tool === 'gas' || tool === 'appliance' || tool === 'opening';
 }

@@ -12,7 +12,7 @@ const round = (n: number) => +n.toFixed(2);
 const EPS = .05;
 const UNIT_LAYOUT_VERSION=2;
 const machine = (a: ApplianceItem) => ['washing', 'dishwasher', 'builtin-oven', 'microwave'].includes(a.kind);
-export const isLiveRun = (b: CabinetBox) => !b.linkedToBoxId && ['base', 'wall', 'wall-deep', 'tall'].includes(b.type);
+export const isLiveRun = (b: CabinetBox) => !b.linkedToBoxId && !b.cornerAssembly&&!b.cornerAssemblyOwnerId&& ['base', 'wall', 'wall-deep', 'tall'].includes(b.type);
 
 /** A run owns its two endpoints; carcasses are derived from the available span,
  * not separate boxes that can drift apart. 40–60cm hinged leaves, paired first.
@@ -46,7 +46,9 @@ function equipmentBays(box: CabinetBox, wall: Wall, from: number, to: number): L
   for(const a of wall.appliances){
     let span=applianceSupport(a,wall);
     let kind:Kind;
-    if(upper){
+    if(upper&&a.kind==='microwave'&&a.boxId===box.id){
+      kind='oven';
+    }else if(upper){
       if(a.kind!=='sink'&&a.kind!=='gas')continue;
       if(a.kind==='gas')span={start:a.offsetX,end:a.offsetX+a.width,hasTray:false};
       kind=a.kind==='sink'?'dish-rack':effectiveHoodKind(wall,a)==='hidden'?'hood-hidden':'hood';
@@ -247,6 +249,8 @@ function wardrobePlanBays(box:CabinetBox,wall:Wall,zones:BlockedZone[]):LiveBay[
   return bays;
 }
 export function resolveCabinetUnits(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):CabinetUnit[]{
+  if(box.cornerAssemblyOwnerId)return [];
+  if(box.cornerAssembly)return [{id:box.id+'_surround',kind:'corner',startCm:0,endCm:box.width,widthCm:box.width,heightCm:box.height-box.plinth-box.countertopCm,depthCm:box.depth,applianceIds:[],frontIds:[],shelfIds:[]}];
   if(box.type==='fridge')return [];
   const authored=wardrobePlanBays(box,wall,zones);
   if(authored){
@@ -313,7 +317,7 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
     }
     // An accessible corner must have a real front, even on migration of the
     // former blind rectangular corner. Auto pantries appear during equipment edits.
-    if(!fronts.length&&(b.corner||b.kind==='pantry'&&(equipmentChanged||edited)))fronts=liveBayFronts(b,baseStyle,box);
+    if(!fronts.length&&(b.corner||b.kind==='pantry'&&(equipmentChanged||edited)||b.kind==='oven'&&isUpper(box)&&equipmentChanged))fronts=liveBayFronts(b,baseStyle,box);
     for(const d of fronts){
       if(!valid(d)||usedDoors.has(d.id))continue;
       d.unitId=u.id;next.push(d);usedDoors.add(d.id);
@@ -381,6 +385,14 @@ export function chooseLiveOffset(box:CabinetBox,wall:Wall,kind:ApplianceItem['ki
 export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectState,source:ProjectState=previous) {
   previous=source;
   if(previous===next)return;
+  // Deletion of either footprint removes the whole shared corner assembly.
+  const all=next.walls.flatMap(w=>w.boxes);
+  const remove=new Set<string>();
+  for(const b of all){
+    if(b.cornerAssembly&&!all.some(q=>q.id===b.cornerAssembly!.returnBoxId&&q.cornerAssemblyOwnerId===b.id))remove.add(b.id);
+    if(b.cornerAssemblyOwnerId&&!all.some(q=>q.id===b.cornerAssemblyOwnerId&&q.cornerAssembly?.returnBoxId===b.id))remove.add(b.id);
+  }
+  for(const w of next.walls)w.boxes=w.boxes.filter(b=>!remove.has(b.id));
   for(const wall of next.walls) {
     const prior=previous.walls.find(w=>w.id===wall.id);
     for(const fridge of wall.boxes.filter(b=>b.type==='fridge'))alignAboveFridge(wall,fridge);
@@ -398,10 +410,11 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
       }
     }
     const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,b.fridgeSurroundInsetCm,b.manualCornerSide,getBoxUsableFrontSpan(b,z),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
-    const equipment=(b:CabinetBox,w:Wall)=>JSON.stringify(w.appliances.filter(a=>isUpper(b)?a.kind==='gas'||a.kind==='sink':a.boxId===b.id).map(a=>[a.id,a.kind,a.offsetX,a.width,a.sinkModel,a.hoodKind,a.elevY]));
+    const equipment=(b:CabinetBox,w:Wall)=>JSON.stringify(w.appliances.filter(a=>isUpper(b)?a.kind==='gas'||a.kind==='sink'||a.boxId===b.id:a.boxId===b.id).map(a=>[a.id,a.kind,a.offsetX,a.width,a.sinkModel,a.hoodKind,a.elevY]));
     const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves,b.equipmentUnitAllowances,b.unitEditRevision,b.wardrobePlan,b.wardrobeRods,b.constructionMode,b.maxHingedDoorCm]);
     for(const box of wall.boxes){
       if(box.type==='fridge')continue;
+      if(box.cornerAssembly||box.cornerAssemblyOwnerId){box.units=resolveCabinetUnits(box,wall,zones);continue;}
       const before=prior?.boxes.find(b=>b.id===box.id);
       if(prior&&!before&&box.units?.length)box.units=undefined; // copied/split run gets independent unit IDs
       const geometryChanged=!before||geo(box,wall,zones)!==geo(before,prior!,oldZones);

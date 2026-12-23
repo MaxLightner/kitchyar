@@ -254,6 +254,9 @@ export interface CabinetBox {
   unitEditRevision?:number;
   unitLayoutVersion?:number;
   manualCornerSide?:'left'|'right';
+  /** A single physical corner owner with a nonmanufactured return footprint. */
+  cornerAssembly?:{shape:'L'|'45';side:'left'|'right';returnLengthCm:number;returnDepthCm:number;shelfCount:number;returnBoxId:string};
+  cornerAssemblyOwnerId?:string;
   /** This run derives physical unit seams from its endpoints and equipment. */
   liveUnitLayout?: boolean;
   shelves: ShelfItem[];
@@ -267,6 +270,9 @@ export interface CabinetBox {
   wardrobeCorner?: NonNullable<CabinetUnit['corner']>;
   constructionMode?: 'shared' | 'independent';
   maxHingedDoorCm?: number;
+  /** Explicit production-only adjustments. Outside dimensions never change. */
+  braceBreadthCm?:number;
+  plinthStockLimitCm?:number;
   wardrobePlan?: { settings: WardrobeSettings; bays: WardrobeBay[] };
 }
 

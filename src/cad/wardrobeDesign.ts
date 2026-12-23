@@ -3,10 +3,12 @@ import { applyHandlesToBoxDoors, createEmptyBox, uid } from './doorRules';
 import { analyzeCornerJunction, detectCornerJunctions } from './cornerLogic';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts, setFacadeMount } from './unitPlanner';
+import { validCornerAssembly } from './cornerAssembly';
 import type { CabinetBox, FacadeMount, ProjectState } from './types';
 
 type Target={wallId:string;boxId:string;startCm:number;endCm:number};
-export type UnitDesignAction={kind:'corner-wardrobe';cornerKey:string;lengthA:number;lengthB:number;depthA:number;depthB:number;height:number;shelfCount:number} | (Target & (
+export type UnitDesignAction={kind:'corner-wardrobe';cornerKey:string;lengthA:number;lengthB:number;depthA:number;depthB:number;height:number;shelfCount:number;shape?:'blind'|'L'|'45';tier?:'base'|'wall'|'tall'|'closet'} | (Target & (
+  {kind:'corner-shape';shape:'L'|'45'} |
   {kind:'facade';mount:FacadeMount;frameWidthCm?:number} |
   {kind:'depth';value:number} |
   {kind:'rail';value:number} |
@@ -28,6 +30,23 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
     if(!j||!a||!b||analyzeCornerJunction(a,j.wallAEnd,b,j.wallBEnd).kind!=='inside-90')return fail('یک کنج داخلی ۹۰ درجه انتخاب کنید');
     const {lengthA,lengthB,depthA,depthB,height}=action;
     if(![lengthA,lengthB,depthA,depthB,height].every(Number.isFinite)||lengthA>a.length||lengthB>b.length||depthA<30||depthB<30||depthA>120||depthB>120||height<80||height>Math.min(a.height,b.height)||lengthA<depthB+30||lengthB<depthA+30)return fail('ابعاد برای این کنج کافی نیست یا از دیوار بیشتر است');
+    if(action.shape==='L'||action.shape==='45'){
+      const tier=action.tier??'closet';
+      const owner=createEmptyBox(tier,j.wallAEnd==='start'?0:a.length-lengthA,lengthA,{settings:next.settings});
+      const proxy=createEmptyBox(tier,j.wallBEnd==='start'?0:b.length-lengthB,lengthB,{settings:next.settings});
+      owner.height=proxy.height=height;owner.depth=depthA;proxy.depth=depthB;
+      owner.cornerAssembly={shape:action.shape,side:j.wallAEnd==='start'?'left':'right',returnLengthCm:lengthB,returnDepthCm:depthB,shelfCount:Math.round(clamp(action.shelfCount,0,15)),returnBoxId:proxy.id};
+      proxy.cornerAssemblyOwnerId=owner.id;
+      if(!validCornerAssembly(owner))return fail('برای کنج L طول دسترسی هر ضلع ۳۵ تا ۶۰ و برای ۴۵° دو ضلع مساوی با عرض در حداکثر ۶۰ لازم است.');
+      for(const [w,part] of [[a,owner],[b,proxy]] as const){
+        const overlap=(x:number,width:number,y:number,h:number)=>x<part.offsetX+part.width-.05&&x+width>part.offsetX+.05&&y<part.elevY+part.height-.05&&y+h>part.elevY+.05;
+        if(w.boxes.some(q=>overlap(q.offsetX,q.width,q.elevY,q.height))||w.openings?.some(q=>overlap(q.offsetX,q.width,q.elevY,q.height))||getWallColumnSpans(w,next.columns??[]).some(q=>overlap(q.startCm,q.endCm-q.startCm,q.elevY,q.height)))return fail('فضای یونیت کنج باید خالی باشد.');
+        part.name=action.shape==='L'?'یونیت کنج L':'یونیت کنج ۴۵°';
+        w.boxes.push(part);
+      }
+      next.cornerOwners[j.key]=a.id;next.activeWallId=a.id;next.activeBoxId=owner.id;
+      return {next,ok:true,message:'یونیت کنج با بدنه مشترک ساخته شد'};
+    }
     // The owner fills the full corner; the return is shortened by the actual
     // owner depth. No overlapping volume or hard-coded 60cm setback.
     const specs=[{w:a,end:j.wallAEnd,len:lengthA,d:depthA,setback:0},{w:b,end:j.wallBEnd,len:lengthB,d:depthB,setback:depthA}];
@@ -52,6 +71,13 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
   const wall=next.walls.find(w=>w.id===action.wallId);
   let box=wall?.boxes.find(b=>b.id===action.boxId);
   if(!wall||!box||box.type==='fridge')return fail('این یونیت قابل ویرایش نیست');
+  if(action.kind==='corner-shape'){
+    if(!box.cornerAssembly)return fail('ابتدا یونیت کنج را انتخاب کنید');
+    box.cornerAssembly.shape=action.shape;
+    if(!validCornerAssembly(box))return fail('ابعاد فعلی برای این نوع کنج مناسب نیست');
+    return {next,ok:true,message:'نوع کنج اصلاح شد'};
+  }
+  if(box.cornerAssembly||box.cornerAssemblyOwnerId)return fail('تنظیمات یونیت کنج مستقل است');
   if(action.kind==='construction'){
     if(!wardrobe(box))return fail('این تنظیم برای کمد و کابینت قدی است');
     if(action.mode)box.constructionMode=action.mode;

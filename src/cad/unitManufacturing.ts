@@ -1,4 +1,8 @@
 import { sharedWardrobeSeam, wardrobeHeightSeams, wardrobeSeamClear } from './wardrobeGeometry';
+import { builtinInstallation, isBuiltIn } from './builtinInstallation';
+import { FRIDGE_MODELS } from './constants';
+import { buildCornerAssemblyParts } from './cornerAssembly';
+import { buildFrameParts } from './frameManufacturing';
 import { APPLIANCE_CONFIGS } from './constants';
 import { buildCarcassParts, subtractStock, type CarcassPart, type StockCuboid } from './carcassParts';
 import { CABINET_BOARD_CM, FRIDGE_FRAME_CM, CORNER_FILLER_CM } from './constants';
@@ -31,12 +35,21 @@ export function buildFridgeSurround(box:CabinetBox,wall:Wall):UnitCarcass[]{
   add('face-right','trim-front',[w-f,0,d-t,w,h,d],mirror(face),'left');
   add('return-left','trim-return',[f-t,0,d-f,f,h,d],ret,'right');
   add('return-right','trim-return',[w-f,0,d-f,w-f+t,h,d],mirror(ret),'right');
+  // The opening above the nominal appliance is a real ventilation fascia,
+  // not an undefined empty strip. Leave the rear open for ventilation.
+  if(upper){
+    const y=FRIDGE_MODELS[box.fridgeModel??'side-by-side'].height;
+    const gap=upper.elevY-box.elevY-y;
+    if(gap>0.05)add('vent-fascia','trim-front',[f,y,d-t,w-f,y+gap,d]);
+  }
   return [{unit:surroundUnit(box,h,d),x0:0,x1:w,parts}];
 }
 
 /** This is the sole physical blank generator for a rectangular unit.
  * Coordinates are cm, relative to the run. A machine opening has no blanks. */
 export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):UnitCarcass[]{
+  if(box.cornerAssemblyOwnerId)return [];
+  if(box.cornerAssembly)return [{unit:{...surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),kind:'corner'},x0:0,x1:box.width,parts:buildCornerAssemblyParts(box)}];
   if(box.type==='fridge')return buildFridgeSurround(box,wall);
   const frame=getBoxFrameInsets(box);
   const fridge=wall.boxes.find(b=>b.id===box.linkedToBoxId&&b.type==='fridge');
@@ -53,18 +66,17 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
   const units=resolveCabinetUnits(box,wall,zones);
   // Appliance boundaries are real dimensions, not coordinates to rescale when
   // a decorative outer frame changes. Apply frame allowance only to free ends.
-  return units.filter(u=>!isVoidUnit(u)).map(unit=>{
+  const result=units.filter(u=>!isVoidUnit(u)).map(unit=>{
     let x0=unit.startCm<=.05?0:units.some(u=>u.kind==='machine'||u.kind==='hood')?unit.startCm:frame.left+unit.startCm*scale;
     let x1=unit.endCm>=box.width-.05?box.width:units.some(u=>u.kind==='machine'||u.kind==='hood')?unit.endCm:frame.left+unit.endCm*scale;
     const layout={...box,units};
     const sharedLeft=sharedWardrobeSeam(layout,unit.startCm),sharedRight=sharedWardrobeSeam(layout,unit.endCm);
     const t=CABINET_BOARD_CM, h=Math.max(14,box.height-box.plinth-box.countertopCm), d=Math.max(12,box.depth-2);
-    const plinthStart=x0,plinthEnd=x1;
     if(sharedLeft)x0-=t/2;if(sharedRight)x1+=t/2;
-    const parts=buildCarcassParts(box.type,x1-x0,Math.max(14,box.height-box.plinth-box.countertopCm),Math.max(12,box.depth-2))
+    const parts=buildCarcassParts(box.type,x1-x0,Math.max(14,box.height-box.plinth-box.countertopCm),Math.max(12,box.depth-2),{braceBreadthCm:Math.max(7,Math.min(10,box.braceBreadthCm??8))})
       // Keep the sink's plumbing opening local. Concealed hood has its
       // aperture at the bottom, with independent sides and roof.
-      .filter(p=>!(unit.kind==='sink'&&p.kind==='fiber')&&!(unit.kind==='hood-hidden'&&p.kind==='floor'));
+      .filter(p=>!(unit.kind==='sink'&&p.kind==='fiber')&&!(unit.kind==='hood-hidden'&&p.kind==='floor')&&!(unit.kind==='oven'&&(p.kind==='fiber'||box.type==='base'&&p.id==='top-front')));
     const w=x1-x0;
     if(sharedLeft){const i=parts.findIndex(p=>p.kind==='side-left');if(i>=0)parts.splice(i,1);}
     if(sharedRight){
@@ -78,23 +90,31 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
     const add=(id:string,kind:CarcassPart['kind'],stock:StockCuboid)=>{
       if(stock[3]>stock[0]&&stock[4]>stock[1]&&stock[5]>stock[2])parts.push({id,kind,stock,solids:[stock],grooves:[]});
     };
-    for(const [i,y] of wardrobeHeightSeams(box).entries()){
+    for(const [i,y] of wardrobeHeightSeams(box,wall).entries()){
       if(wardrobeSeamClear(box,wall,unit.startCm,unit.endCm,y))add('wardrobe-upper-divider-'+i,'shelf',[t,y-t/2,1.9,w-t,y+t/2,d-2]);
     }
     if(unit.kind==='oven'){
-      for(const a of wall.appliances.filter(a=>unit.applianceIds.includes(a.id)&&['builtin-oven','microwave'].includes(a.kind))){
-        const rawH=APPLIANCE_CONFIGS[a.kind].heightCm??60;
-        const appH=box.type==='base'?Math.min(rawH,Math.max(36,h-4)):rawH;
-        const low=box.type==='base'?Math.max(2,(h-appH)*.72):(a.elevY??(a.kind==='microwave'?146:82))-box.elevY-box.plinth;
-        const high=low+appH;
+      for(const a of wall.appliances.filter(a=>unit.applianceIds.includes(a.id)&&isBuiltIn(a.kind))){
+        const installation=builtinInstallation(box,a);
+        const {low,high}=installation;
+        const l=Math.max(t,a.offsetX-box.offsetX-x0+t),r=Math.min(w-t,a.offsetX+a.width-box.offsetX-x0-t);
+        if(r<=l||low<0||high>h+.05)continue;
         // A support rests on the actual internal mounting faces, and does not
         // pass through side panels or duplicate the cabinet bottom/roof.
-        if(low>t+1.8)add('oven-'+a.id+'-bottom','oven-shelf',[t,low-1.8,0,w-t,low,d-4]);
-        if(high+1.8<h-t)add('oven-'+a.id+'-top','oven-shelf',[t,high,0,w-t,high+1.8,d-4]);
+        if(low>t+1.8)add('oven-'+a.id+'-bottom','oven-shelf',[l,low-t,0,r,low,d-4]);
+        if(box.type!=='base'&&high+1.8<h-t)add('oven-'+a.id+'-top','oven-shelf',[l,high,0,r,high+t,d-4]);
+        // Wider hobs require real mounting cheeks around the 60cm oven.
+        if(box.type==='base'){
+          if(l>2*t+.05)add('oven-'+a.id+'-left-jamb','side-left',[l-t,t,0,l,high,d-2]);
+          if(r<w-2*t-.05)add('oven-'+a.id+'-right-jamb','side-right',[r,t,0,r+t,high,d-2]);
+          const left=a.offsetX-box.offsetX-x0,right=left+a.width;
+          if(left>.05)add('oven-'+a.id+'-left-face','trim-front',[0,0,d,left,high,d+t]);
+          if(right<w-.05)add('oven-'+a.id+'-right-face','trim-front',[right,0,d,w,high,d+t]);
+          // Removable fascia between hob and oven; no horizontal shelf through
+          // the hob service/ventilation space.
+          if(h-high>.05)add('oven-'+a.id+'-hob-fascia','trim-front',[0,high,d,w,h,d+t]);
+        }
       }
-    }
-    if(box.plinth>.05&&['base','tall','closet'].includes(box.type)){
-      add('plinth','plinth',[plinthStart-x0,-box.plinth,Math.max(0,d-2-t),plinthEnd-x0,0,Math.max(t,d-2)]);
     }
     if(unit.kind==='corner'&&unit.corner){
       const c=unit.corner,t=CABINET_BOARD_CM,h=Math.max(14,box.height-box.plinth-box.countertopCm),d=Math.max(12,box.depth-2);
@@ -104,4 +124,31 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
     }
     return {unit,x0,x1,parts};
   });
+  // One continuous plinth per solid span, not one part per unit. A machine
+  // opening breaks the span. Nominal 360 cm is the upper stock limit.
+  if(box.plinth>.05&&['base','tall','closet'].includes(box.type)){
+    const physical=wall.boxes.filter(b=>!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&['base','tall','closet'].includes(b.type)&&Math.abs(b.plinth-box.plinth)<.05&&Math.abs(b.depth-box.depth)<.05&&Math.abs(b.elevY-box.elevY)<.05)
+      .flatMap(b=>resolveCabinetUnits(b,wall,zones).filter(u=>!isVoidUnit(u)).map(u=>({start:b.offsetX+u.startCm,end:b.offsetX+u.endCm,box:b,unit:u}))).sort((a,b)=>a.start-b.start);
+    const spans:{start:number;end:number;ownerBox:CabinetBox;ownerUnitId:string;seams:number[];limit:number}[]=[];
+    for(const c of physical){
+      const last=spans.at(-1),limit=Math.max(30,Math.min(360,c.box.plinthStockLimitCm??360));
+      if(last&&Math.abs(c.start-last.end)<.06){last.seams.push(c.start);last.end=c.end;last.limit=Math.min(last.limit,limit);}
+      else spans.push({start:c.start,end:c.end,ownerBox:c.box,ownerUnitId:c.unit.id,seams:[],limit});
+    }
+    const d=Math.max(12,box.depth-2),t=CABINET_BOARD_CM;
+    for(const span of spans.filter(s=>s.ownerBox.id===box.id)){
+      const owner=result.find(c=>c.unit.id===span.ownerUnitId);if(!owner)continue;
+      const count=Math.ceil((span.end-span.start)/span.limit);
+      let start=span.start;
+      for(let i=0;i<count;i++){
+        const remaining=count-i-1,ideal=start+(span.end-start)/(remaining+1);
+        const legal=span.seams.filter(s=>s>start+20&&s<=start+span.limit+.001&&span.end-s<=remaining*span.limit+.001&&span.end-s>=remaining*20).sort((a,b)=>Math.abs(a-ideal)-Math.abs(b-ideal));
+        const end=remaining===0?span.end:legal[0]??ideal;
+        const stock:StockCuboid=[start-box.offsetX-owner.x0,-box.plinth,d-2-t,end-box.offsetX-owner.x0,0,d-2];
+        owner.parts.push({id:'plinth-'+i,kind:'plinth',stock,solids:[stock],grooves:[]});start=end;
+      }
+    }
+  }
+  if(result.length)result[0].parts.push(...buildFrameParts(box,result[0].x0,units.filter(u=>u.kind==='hood'||u.kind==='machine').map(u=>({start:u.startCm,end:u.endCm}))));
+  return result;
 }

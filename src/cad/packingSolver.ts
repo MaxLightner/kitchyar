@@ -4,6 +4,9 @@ import {type CutLayout,type CutPiece,alignGrain,stockGrain,rotateCutPiece,legal,
 // This file is only a data adapter; no replacement optimization algorithm.
 type ItemType={width:number;height:number;copies:number;oriented:boolean};
 type CertificateNode={plate:number;copies:number;id:number;x:number;y:number;w:number;h:number;type:number;cut:number;parent:number|null};
+const certificates=new Map<string,string>();
+let cachedWorker:Worker|undefined,workerReady=false,workerBusy=false;
+const forgetWorker=()=>{cachedWorker?.terminate();cachedWorker=undefined;workerReady=false;workerBusy=false;};
 export function packingInstance(l:CutLayout){
  const trim=Math.max(0,l.trim??0),grain=stockGrain(l);
  const items:ItemType[]=[],groups:CutPiece[][]=[],indices=new Map<string,number>();
@@ -61,6 +64,11 @@ export function packingResult(l:CutLayout,csv:string):CutLayout{
 }
 export async function solveWithPackingSolver(l:CutLayout,signal:AbortSignal,onStatus:(s:string)=>void):Promise<CutLayout>{
  if(!l.pieces.length)return l;
+ if(signal.aborted)throw new Error('Optimization cancelled');
+ const {instance}=packingInstance(l);
+ const cacheKey=JSON.stringify([instance,l.sheetGrain,l.pieces.map(p=>[p.w,p.h,p.grain,p.materialSig,p.thicknessMm,p.operations,p.grooves])]);
+ const cached=certificates.get(cacheKey);
+ if(cached){try{return packingResult(l,cached);}catch{certificates.delete(cacheKey);}}
  if(!globalThis.crossOriginIsolated){
    if(!window.isSecureContext||!('serviceWorker' in navigator)||sessionStorage.getItem('kitchyar-cut-isolation-attempt'))throw Error('مرورگر محیط ایزوله مورد نیاز موتور برش را فراهم نکرده است. مرورگر دیگری را امتحان کنید.');
    onStatus('آماده‌سازی یک‌باره محیط موتور برش…');
@@ -81,27 +89,34 @@ export async function solveWithPackingSolver(l:CutLayout,signal:AbortSignal,onSt
    location.reload();
    throw Error('پس از باز شدن مجدد Cut Master، چیدمان خودکار را بزنید.');
  }
- const {instance}=packingInstance(l);
- const worker=new Worker(new URL(import.meta.env.BASE_URL+'packing/packingsolver_worker.js',location.origin));
+ if(workerBusy)throw new Error('An optimization is already running');
+ const worker=cachedWorker??(cachedWorker=new Worker(new URL(import.meta.env.BASE_URL+'packing/packingsolver_worker.js',location.origin)));
+ workerBusy=true;
  return new Promise((resolve,reject)=>{
    let finished=false;
    let best:CutLayout|null=null;
-   const end=(error?:Error,result?:CutLayout)=>{if(finished)return;finished=true;clearTimeout(timer);signal.removeEventListener('abort',abort);worker.terminate();if(error)reject(error);else resolve(result!);};
+   const end=(error?:Error,result?:CutLayout)=>{if(finished)return;finished=true;clearTimeout(timer);signal.removeEventListener('abort',abort);worker.onmessage=null;worker.onerror=null;workerBusy=false;
+     if(error){forgetWorker();reject(error);}else{
+       if(result?.packingCertificate){certificates.set(cacheKey,result.packingCertificate);if(certificates.size>24)certificates.delete(certificates.keys().next().value!);}
+       resolve(result!);
+     }};
    const abort=()=>end(new Error('چیدمان لغو شد.'));
    const timer=setTimeout(()=>end(new Error('زمان بارگذاری یا محاسبه PackingSolver پایان یافت.')),90000);
    signal.addEventListener('abort',abort,{once:true});if(signal.aborted){abort();return;}
    worker.onerror=e=>end(new Error('موتور PackingSolver اجرا نشد: '+(e.message||'خطای بارگذاری')));
+   const start=()=>worker.postMessage({type:'solve',problemType:'rectangleguillotine',instance,parameters:{optimization_mode:'anytime',time_limit:12,verbosity_level:0}});
    worker.onmessage=e=>{
      const m=e.data;
      if(m.type==='ready'){
        onStatus('PackingSolver در حال محاسبه الگوی برش…');
-       worker.postMessage({type:'solve',problemType:'rectangleguillotine',instance,parameters:{optimization_mode:'anytime',time_limit:12,verbosity_level:0}});
+       workerReady=true;start();
      }else if(m.type==='solution'){
        try{const next=packingResult(l,m.certificate);if(!best||next.sheetCount!<=best.sheetCount!){best=next;onStatus('PackingSolver · '+next.sheetCount+' ورق، در حال بهینه‌سازی…');}}catch{/* incomplete interim solution */}
      }else if(m.type==='done'){
        try{end(undefined,packingResult(l,m.certificate));}catch(err){if(best)end(undefined,best);else end(err instanceof Error?err:new Error(String(err)));}
      }else if(m.type==='error'){end(new Error(String(m.error)));}
    };
+   if(workerReady){start();return;}
    onStatus('در حال بارگذاری موتور اصلی PackingSolver…');
  });
 }

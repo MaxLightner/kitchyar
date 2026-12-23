@@ -145,10 +145,10 @@ function distribute(bays:WardrobeBay[],s:WardrobeSettings,variant:number){
   return left;
 }
 
-function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s:WardrobeSettings,variant:number,only?:number){
+function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s:WardrobeSettings,variant:number,only?:number,wall?:Wall){
   const inset=getBoxFrameInsets(box);
   const fullHeight=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
-  const height=Math.min(fullHeight,(wardrobeHeightSeams(box)[0]??(fullHeight+inset.bottom))-inset.bottom);
+  const height=Math.min(fullHeight,(wardrobeHeightSeams(box,wall)[0]??(fullHeight+inset.bottom))-inset.bottom);
   if(height<35)return 'ارتفاع داخلی کافی نیست';
   const oldDoors=box.doors;
   const edited=only===undefined?null:bays[only];
@@ -272,7 +272,7 @@ export function editWardrobe(project:ProjectState,wall:Wall,box:CabinetBox,actio
         app?.offsetX??apps[0]?.offsetX??box.offsetX+start;
       const other=apps.find(a=>a!==app&&near(a.offsetX,x));
       const y=action.elevY??(kind==='microwave'?
-        (other?(other.elevY??82)+64:Math.min(box.elevY+146,box.elevY+box.height-50)):
+        (other?(other.elevY??82)+64:Math.min(box.elevY+110,box.elevY+box.height-50)):
         (other?Math.min(box.elevY+82,(other.elevY??146)-64):box.elevY+82));
       if(app){
         if(action.position){
@@ -356,5 +356,5 @@ export function editWardrobe(project:ProjectState,wall:Wall,box:CabinetBox,actio
   if(action.kind==='appliance'&&prior&&slotsMatch&&!regenerate&&initialAppCount===apps.length)return null;
   const keepOthers=action.kind==='bay'&&box.doors.length>0&&
     bays.length===getUnitsInBox(box,[]).length;
-  return buildInteriors(box,apps,bays,s,variant,keepOthers&&action.kind==='bay'?action.index:undefined);
+  return buildInteriors(box,apps,bays,s,variant,keepOthers&&action.kind==='bay'?action.index:undefined,wall);
 }

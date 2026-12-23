@@ -83,7 +83,7 @@ export function SelectionPicker({ x, y, candidates, onChoose, onClose }: {
             <Icon className="size-5" />
             {matches.length > 1 &&
               <span aria-hidden className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-indigo-700 text-[10px] text-white">{matches.indexOf(candidate) + 1}</span>}
-            <span aria-hidden className="pointer-events-none absolute top-full mt-1 hidden whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white group-hover:block group-focus-visible:block">{label}</span>
+            <span aria-hidden className="pointer-events-none absolute top-full mt-1 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white">{label}</span>
           </button>
         );
       })}

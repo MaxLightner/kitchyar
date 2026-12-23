@@ -74,7 +74,8 @@ test('fridge surround has full-height sides, 5cm miter strips and only two upper
   fridge.hasFridgeFrame=true;fridge.fridgeModel='side-by-side';upper.linkedToBoxId=fridge.id;upper.elevY=190;upper.height=50;
   wall.boxes.push(fridge,upper);initializeProjectUnits(p);
   const surround=buildUnitCarcasses(fridge,wall)[0],cap=buildUnitCarcasses(upper,wall)[0];
-  assert.equal(surround.parts.length,6);
+  assert.equal(surround.parts.length,7);
+  assert.equal(surround.parts.find(p=>p.id==='vent-fascia')?.stock[4]! - surround.parts.find(p=>p.id==='vent-fascia')?.stock[1]!,5);
   assert.equal(surround.parts.filter(p=>p.miterPolygonXZ).length,4);
   assert.equal(surround.unit.heightCm,upper.elevY+upper.height-fridge.elevY);
   assert.equal(cap.x0,5);assert.equal(cap.x1,95);

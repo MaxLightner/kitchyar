@@ -4,7 +4,7 @@ import type { CabinetBox, Wall } from './types';
 export const isTallRun = (box: CabinetBox) => box.type === 'closet' || box.type === 'tall';
 export const isSharedWardrobe = (box: CabinetBox) => isTallRun(box) &&
   (box.constructionMode === 'shared' || (box.type === 'closet' && box.constructionMode !== 'independent'));
-export const maxHingedDoorCm = (box: CabinetBox) => Math.max(120, Math.min(220, box.maxHingedDoorCm ?? 220));
+export const maxHingedDoorCm = (box: CabinetBox) => Math.max(120, Math.min(220, box.maxHingedDoorCm ?? 210));
 const solid = (kind: string) => !['machine','hood','corner','corner-void','filler'].includes(kind);
 // A shared partition is centred on the logical seam, not two adjacent boards.
 export function sharedWardrobeSeam(box: CabinetBox, at: number): boolean {
@@ -22,10 +22,16 @@ export function wardrobeOpeningBounds(box: CabinetBox, start: number, end: numbe
   };
 }
 // Height measured from the physical bottom above the plinth, independent of door style.
-export function wardrobeHeightSeams(box:CabinetBox):number[]{
+export function wardrobeHeightSeams(box:CabinetBox,wall?:Wall):number[]{
   if(!isTallRun(box))return [];
   const h=box.height-box.plinth-box.countertopCm, cap=maxHingedDoorCm(box);
+  const origin=box.elevY+box.plinth;
+  const adjacent=wall?.boxes.filter(b=>b.id!==box.id&&['base','wall','wall-deep'].includes(b.type)&&Math.min(Math.abs(b.offsetX+b.width-box.offsetX),Math.abs(box.offsetX+box.width-b.offsetX))<=5)??[];
+  const base=adjacent.filter(b=>b.type==='base');
+  const candidates=box.type==='tall'?[...adjacent.map(b=>b.elevY+b.height),...(base.length?[]:[86])]
+    .map(v=>v-origin).filter(v=>v>=35&&v<=h-35).sort((a,b)=>a-b).filter((v,i,a)=>i===0||v-a[i-1]>=35):[];
   const cuts:number[]=[];let y=0;
+  if(h>cap+.05&&candidates.length){for(const v of candidates){if(v-y>=35&&v-y<=cap&&h-v>=35){cuts.push(v);y=v;}}}
   while(h-y>cap+.05){y+=Math.min(cap,h-y-35);cuts.push(y);}
   return cuts;
 }

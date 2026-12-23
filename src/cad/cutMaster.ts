@@ -4,7 +4,7 @@ export const CUT_OPERATIONS=['band','miter','groove'] as const;
 export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
 export type CutGroove = {edge:CutEdge;offsetMm:number;widthMm:number;depthMm:number;lengthMm:number;face?:'near'|'far'};
-export type CutPiece = {id:number; sourcePartId?:string; label?:string; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations; grooves?:CutGroove[]; materialSig?:string; thicknessMm?:number; miterAngle?:number};
+export type CutPiece = {id:number; sourcePartId?:string; label?:string; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations; grooves?:CutGroove[]; materialSig?:string; thicknessMm?:number; miterAngle?:number;profileMm?:[number,number][]};
 export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number; packingCertificate?:string};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
@@ -36,7 +36,7 @@ export function cutRows(pieces:CutPiece[]){
 export function rotateCutPiece(p:CutPiece):CutPiece{
  const operations:EdgeOperations={};
  for(const op of CUT_OPERATIONS){const edges:Partial<Record<CutEdge,boolean>>={};CUT_EDGES.forEach((edge,i)=>{if(p.operations?.[op]?.[edge])edges[CUT_EDGES[(i+1)%4]]=true;});operations[op]=edges;}
- return {...p,grooves:p.grooves?.map(g=>({...g,edge:CUT_EDGES[(CUT_EDGES.indexOf(g.edge)+1)%4]})),w:p.h,h:p.w,grain:p.grain==='horizontal'?'vertical':p.grain==='vertical'?'horizontal':undefined,operations,rowRotation:((p.rowRotation??0)+1)%4};
+ return {...p,profileMm:p.profileMm?.map(([x,y])=>[p.h-y,x]),grooves:p.grooves?.map(g=>({...g,edge:CUT_EDGES[(CUT_EDGES.indexOf(g.edge)+1)%4]})),w:p.h,h:p.w,grain:p.grain==='horizontal'?'vertical':p.grain==='vertical'?'horizontal':undefined,operations,rowRotation:((p.rowRotation??0)+1)%4};
 }
 export function canonicalCutPiece(p:CutPiece):CutPiece{
  let result=p;const rotation=((p.rowRotation??0)%4+4)%4;
@@ -99,6 +99,7 @@ export function cutPdf(l:CutLayout):Blob {
     for(const p of l.pieces.filter(p=>sheetOf(p)===sheet)){
       const x=ox+p.x*s,y=oy+(l.height-p.y-p.h)*s,w=p.w*s,h=p.h*s;
       stream+='0.92 0.94 0.97 rg '+n(x)+' '+n(y)+' '+n(w)+' '+n(h)+' re B\n0 0 0 rg\n';
+      if(p.profileMm?.length){stream+='0.25 0.35 0.8 RG 1 w\n'+p.profileMm.map(([px,py],i)=>n(x+px*s)+' '+n(y+h-py*s)+(i?' l\n':' m\n')).join('')+'h S\n0.12 0.16 0.22 RG 0.7 w\n';}
       const t=cutRowId(p)+': '+p.w+' x '+p.h,fs=Math.min(10,w/(t.length*.6),h*.5);
       if(fs>=2)stream+=label(x+2,y+h/2-fs/3,fs,t);
       if(p.grain)stream+=label(x+2,y+h*.75,Math.min(9,h*.2),p.grain==='horizontal'?'GRAIN H':'GRAIN V');
@@ -110,6 +111,15 @@ export function cutPdf(l:CutLayout):Blob {
   for(let i=0;i<l.pieces.length;i+=24){
    let page='0 0 0 rg\n'+label(36,H-30,18,'Cut Master | Parts (mm)')+label(36,H-48,10,'Groove: offset '+(l.grooveOffset??GROOVE_OFFSET_MM)+' mm | blade '+(l.grooveWidth??GROOVE_WIDTH_MM)+' mm | Grooves: edge N/F (near/far), offset/width/depth/length')+label(36,H-68,10,'Row     Sheet     Width      Height      X       Y       Band       Miter       Groove       Grain');
    l.pieces.slice(i,i+24).forEach((p,j)=>{const y=H-90-j*18;[cutRowId(p),sheetOf(p)+1,p.w,p.h,p.x,p.y,sides(p,'band'),sides(p,'miter'),p.grooves?.length?'':sides(p,'groove'),p.grain==='horizontal'?'H':p.grain==='vertical'?'V':'-'].forEach((v,k)=>{page+=label([36,86,143,212,282,340,399,488,575,677][k],y,k===8?7:10,String(v));});if(p.grooves?.length){const gs=p.grooves.map(g=>g.edge[0].toUpperCase()+(g.face==='near'?'N':g.face==='far'?'F':'')+' '+g.offsetMm+'/'+g.widthMm+'/'+g.depthMm+'/'+g.lengthMm);for(let k=0;k<gs.length;k+=2){page+=label(575,y-Math.floor(k/2)*7,5.5,gs.slice(k,k+2).join('  '));}}});streams.push(page);
+  }
+  const profiles=l.pieces.filter(p=>p.profileMm?.length);
+  for(let i=0;i<profiles.length;i+=12){
+    let page='0 0 0 rg\n'+label(36,H-30,18,'CNC contour coordinates - mm, top-left origin');
+    for(const [j,p] of profiles.slice(i,i+12).entries()){
+      page+=label(36,H-68-j*40,11,'Row '+cutRowId(p)+' / Sheet '+(sheetOf(p)+1)+' / Blank '+p.w+' x '+p.h);
+      page+=label(36,H-84-j*40,9,p.profileMm!.map(([x,y])=>'['+x+','+y+']').join('  '));
+    }
+    streams.push(page);
   }
   const objects:string[]=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids:string[]=[];

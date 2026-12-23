@@ -22,7 +22,7 @@ test('wardrobe design remains canonical; shared partitions are cut once with bot
  assert.equal(cuts.filter(c=>c.category==='UNIT_SIDE'&&c.grooves?.length===2).length,4);
  assert(cuts.filter(c=>c.category==='UNIT_SIDE'&&c.grooves?.length===2).every(c=>new Set(c.grooves?.map(g=>g.face)).size===2));
  assert.equal(cuts.filter(c=>c.category==='DOOR').length,10);
- assert(cuts.filter(c=>c.category==='DOOR').every(c=>c.heightMm<=2200));
+ assert(cuts.filter(c=>c.category==='DOOR').every(c=>c.heightMm<=2100));
  assert.equal(cuts.filter(c=>c.category==='SHELF'&&c.sourceItemId?.startsWith('wardrobe-upper-divider')).length,5);
  s.edit({kind:'construction',mode:'independent'});
  assert.equal(collectCutMasterParts(s.get()).filter(c=>c.category==='UNIT_SIDE').length,10);
@@ -41,7 +41,7 @@ test('nonstandard width uses actual pullout rather than undersized hinged leaves
  const s=sample(width),b=s.edit({kind:'layout',settings:{modes:['shelves'],drawerCount:0}});
  assert(b.doors.some(d=>d.hardwareKind==='pantry-pullout'));
  assert(b.doors.every(d=>d.hardwareKind==='pantry-pullout'||d.widthCm>=40&&d.widthCm<=60));
- assert(collectCutMasterParts(s.get()).filter(p=>p.category==='DOOR').every(p=>p.heightMm<=2200));
+ assert(collectCutMasterParts(s.get()).filter(p=>p.category==='DOOR').every(p=>p.heightMm<=2100));
  assert.equal(b.units?.at(-1)?.endCm,width);
  }
 });
