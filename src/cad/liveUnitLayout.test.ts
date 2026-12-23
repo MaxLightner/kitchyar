@@ -111,3 +111,63 @@ test('explicit corner and freestanding units produce actual independent carcasse
   assert.ok(createFreestandingRun(p,'tall',{x:200,y:200},{x:200,y:300})?.cabinetAxis);
   assert.equal(createFreestandingRun(p,'wall',{x:200,y:200},{x:200,y:300}),null);
 });
+
+test('repeated gas drag previews and release derive from the same checkpoint, never from stale seams',async()=>{
+  const {moveApplianceHierarchically,resizeUnitDividerWithDoorsSync}=await import('./doorRules');
+  const {buildUnitCarcasses}=await import('./unitManufacturing');
+  let p=make(400);activate(p);
+  let w=p.walls[0],b=w.boxes[0];const before=clone(p);
+  w.appliances.push({id:'gas',kind:'gas',offsetX:150,width:90,boxId:b.id,hoodKind:'hidden'});
+  synchronizeLiveUnitLayouts(before,p);p=applySmartKitchenDesign(p).next;
+  w=p.walls[0];b=w.boxes[0];const resizeBase=clone(p);
+  assert.ok(resizeUnitDividerWithDoorsSync(b,240,245)?.ok);
+  synchronizeLiveUnitLayouts(resizeBase,p);
+  const resized=b.units!.find(u=>u.kind==='gas')!;
+  assert.equal(resized.startCm,145);assert.equal(resized.endCm,245);
+  const verify=(q:ProjectState)=>{
+    const wall=q.walls[0],box=wall.boxes[0],units=box.units!,a=wall.appliances[0];
+    assert.equal(units[0].startCm,0);assert.equal(units.at(-1)!.endCm,box.width);
+    units.forEach((u,i)=>{if(i)assert.equal(u.startCm,units[i-1].endCm);assert.ok(u.widthCm>0);assert.ok(u.kind!=='filler');});
+    const gas=units.find(u=>u.kind==='gas')!;
+    assert.equal(gas.startCm+gas.endCm,2*a.offsetX+a.width);
+    for(const u of units)if(u.kind!=='machine'){
+      const fronts=box.doors.filter(d=>d.unitId===u.id).sort((a,b)=>a.startCm-b.startCm);
+      assert.ok(fronts.length,'missing front '+u.kind+' '+u.startCm);
+      assert.ok(fronts.every((d,i)=>d.startCm>=u.startCm-.05&&d.startCm+d.widthCm<=u.endCm+.05&&(!i||d.startCm>=fronts[i-1].startCm+fronts[i-1].widthCm-.05)));
+    }
+    assert.equal(new Set(box.doors.map(d=>d.id)).size,box.doors.length);
+    assert.equal(buildUnitCarcasses(box,wall).length,units.length);
+    assert.ok(units.filter(u=>u.kind==='pantry').length<=2);
+    return units.map(u=>[u.kind,u.startCm,u.endCm]);
+  };
+  verify(p);
+  for(const offsets of [[150,120,105,95],[170,185,200,210],[230,205,145,100],[150,135,90,150],[20,15,10,0,25],[290,285,280,275,310]]){
+    const checkpoint=clone(p);
+    for(const target of [...offsets,offsets.at(-1)!]){
+      const draft=clone(checkpoint),wall=draft.walls[0];
+      assert.ok(moveApplianceHierarchically(wall,draft.walls,'gas',target,draft.cornerOwners,{refitAdjacentDoors:true}));
+      synchronizeLiveUnitLayouts(p,draft,checkpoint);
+      verify(draft);p=draft;
+    }
+    // Even a stale checkpoint accidentally submitted to a generic state change
+    // must not reinterpret the old automatic dividers as deliberate user edits.
+    const duplicate=clone(checkpoint),dw=duplicate.walls[0];
+    moveApplianceHierarchically(dw,duplicate.walls,'gas',offsets.at(-1)!,duplicate.cornerOwners);
+    synchronizeLiveUnitLayouts(p,duplicate);
+    assert.deepEqual(verify(duplicate),verify(p));
+    p=duplicate;
+  }
+});
+
+test('migration replaces stale auto pantry seams with anchor-derived units',async()=>{
+  const {initializeProjectUnits,installLiveSeams,liveBayFronts,attachUnitContents}=await import('./liveUnitLayout');
+  const p=make(300),w=p.walls[0],b=w.boxes[0];
+  w.appliances.push({id:'gas',kind:'gas',boxId:b.id,offsetX:120,width:90});
+  const stale=planLiveUnitBays(b,w,[],[20,40,60,80,100,230,250,270]);
+  installLiveSeams(b,stale);b.doors=stale.flatMap(x=>liveBayFronts(x));attachUnitContents(b,true);
+  assert.ok(b.units!.filter(u=>u.kind==='pantry').length>2);
+  initializeProjectUnits(p);
+  assert.ok(b.units!.filter(u=>u.kind==='pantry').length<=2);
+  assert.equal(b.units!.find(u=>u.kind==='gas')?.startCm,120);
+  assert.ok(b.units!.every(u=>u.frontIds.length>0));
+});

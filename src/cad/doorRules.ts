@@ -4303,6 +4303,25 @@ export function moveApplianceHierarchically(
   // Live runs have one structural transaction, applied by synchronizeLiveUnitLayouts.
   // Never delete or refit individual legacy doors/shelves before that transaction.
   if(parentBox?.liveUnitLayout){
+    // Snap gas to useful physical gaps, not to temporary auto-generated seams.
+    if(app.kind==='gas'&&!opts?.exact){
+      const valid=(x:number)=>x>=minX-.05&&x<=maxX+.05;
+      const pref=parentBox.equipmentUnitAllowances?.['gas:'+app.id];
+      const requested=Math.max(pref?.left??0,pref?.right??0);
+      const cap=Math.max(0,(equipmentUnitMax('gas')-app.width)/2);
+      const candidates=[target,minX,maxX,minX+MIN_PANTRY_CM,maxX-MIN_PANTRY_CM];
+      for(let dx=-30;dx<=30;dx+=1)candidates.push(target+dx);
+      const tiny=(n:number)=>n>.05&&n<MIN_PANTRY_CM-.05;
+      const score=(x:number)=>{
+        const l=x-minX,r=maxX-x;
+        const m=Math.max(0,Math.min(requested,cap,l,r));
+        let a=l-m,b=r-m;
+        const grow=Math.max(tiny(a)?a:0,tiny(b)?b:0);
+        if(grow>0&&grow<=Math.min(a,b)+.05&&m+grow<=cap+.05&&!tiny(a-grow)&&!tiny(b-grow)){a-=grow;b-=grow;}
+        return Math.abs(x-target)+100*(Number(tiny(a))+Number(tiny(b)));
+      };
+      target=candidates.filter(valid).sort((a,b)=>score(a)-score(b))[0]??target;
+    }
     app.offsetX=target;app.boxId=parentBox.id;
     return {offsetX:target,minX,maxX,leftGap:Math.max(0,Math.round(target-minX)),rightGap:Math.max(0,Math.round(maxX-target))};
   }
@@ -5801,9 +5820,43 @@ export function canResizeLiveUnitSeam(box:CabinetBox,seam:number):boolean{
   if(resizeSolid(l)&&resizeSolid(r))return true;
   return adjustableEquipment(l.kind)&&l.coreEndCm!==undefined&&l.endCm-l.coreEndCm>=MIN_PANTRY_CM||adjustableEquipment(r.kind)&&r.coreStartCm!==undefined&&r.coreStartCm-r.startCm>=MIN_PANTRY_CM;
 }
+/** Cooktop and drawer stack share a fixed center. Dragging either edge
+ * adjusts both; reserve real neighboring fronts and never intrude into a device. */
+function resizeCenteredGas(box:CabinetBox,gas:NonNullable<CabinetBox['units']>[number],old:number,target:number){
+  const units=box.units!,i=units.indexOf(gas),l=units[i-1],r=units[i+1];
+  const cs=gas.coreStartCm!,ce=gas.coreEndCm!,cw=ce-cs;
+  const max=Math.max(0,(equipmentUnitMax('gas')-cw)/2);
+  const current=Math.max(0,(gas.widthCm-cw)/2);
+  const leftEdge=Math.abs(old-gas.startCm)<.1;
+  const desired=Math.max(0,Math.min(max,leftEdge?cs-target:target-ce));
+  const regular=(u:typeof l)=>!!u&&['cabinet','drawers','lift','pantry'].includes(u.kind);
+  const validSide=(u:typeof l,edge:number,left:boolean)=>{
+    if(!u){const gap=left?edge:box.width-edge;return gap>=-.05&&(gap<=.05||gap>=MIN_PANTRY_CM-.05);}
+    if(!regular(u)){const gap=left?edge-u.endCm:u.startCm-edge;return gap>=-.05&&(gap<=.05||gap>=MIN_PANTRY_CM-.05);}
+    const w=left?edge-u.startCm:u.endCm-edge;
+    return u.kind==='pantry'?Math.abs(w)<.05||w>=MIN_PANTRY_CM-.05:w>=MIN_DOOR_CM-.05;
+  };
+  const candidates=[0,current,desired,max];
+  for(let m=0;m<=max+.05;m+=.1)candidates.push(+m.toFixed(1));
+  const margins=candidates.filter(m=>m>=-.05&&m<=max+.05&&validSide(l,cs-m,true)&&validSide(r,ce+m,false));
+  if(!margins.length)return null;
+  const margin=margins.sort((a,b)=>Math.abs(a-desired)-Math.abs(b-desired))[0];
+  const start=+(cs-margin).toFixed(2),end=+(ce+margin).toFixed(2);
+  const seam=leftEdge?start:end;
+  if(Math.abs(start-gas.startCm)<.05&&Math.abs(end-gas.endCm)<.05)return {ok:true,seamCm:old,leftUnit:leftEdge?{startCm:l?.startCm??0,endCm:old}:{startCm:gas.startCm,endCm:old},rightUnit:leftEdge?{startCm:old,endCm:gas.endCm}:{startCm:old,endCm:r?.endCm??box.width}};
+  box.equipmentUnitAllowances??={};
+  box.equipmentUnitAllowances[allowanceKey(unitToBay(gas))]={left:margin,right:margin};
+  const seams=box.unitDividers.filter(n=>(Math.abs(n-gas.startCm)>.1||!regular(l))&&(Math.abs(n-gas.endCm)>.1||!regular(r)));
+  for(const n of [start,end])if(n>.05&&n<box.width-.05&&!seams.some(s=>Math.abs(s-n)<.05))seams.push(n);
+  box.unitDividers=seams.sort((a,b)=>a-b);
+  box.unitEditRevision=(box.unitEditRevision??0)+1;
+  return {ok:true,seamCm:seam,leftUnit:leftEdge?{startCm:l?.startCm??0,endCm:start}:{startCm:start,endCm:end},rightUnit:leftEdge?{startCm:start,endCm:end}:{startCm:end,endCm:r?.endCm??box.width}};
+}
 function resizeCanonicalSeam(box:CabinetBox,old:number,target:number){
   const l=box.units?.find(u=>Math.abs(u.endCm-old)<.1),r=box.units?.find(u=>Math.abs(u.startCm-old)<.1);
   if(!l||!r)return null;
+  const gas=l.kind==='gas'?l:r.kind==='gas'?r:undefined;
+  if(gas&&gas.coreStartCm!==undefined&&gas.coreEndCm!==undefined)return resizeCenteredGas(box,gas,old,target);
   const eqL=adjustableEquipment(l.kind)&&l.coreEndCm!==undefined,eqR=adjustableEquipment(r.kind)&&r.coreStartCm!==undefined;
   const cap=(u:typeof l)=>Math.max(equipmentUnitMax(u.kind),(u.coreEndCm??u.endCm)-(u.coreStartCm??u.startCm));
   let lo=l.startCm+MIN_PANTRY_CM,hi=r.endCm-MIN_PANTRY_CM;

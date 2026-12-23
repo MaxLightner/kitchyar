@@ -15,3 +15,10 @@
 - A useful newly available pantry is immediately fronted during equipment movement; it disappears with its front and stock when its neighbour absorbs its span. Machine voids retain their fixed appliance width.
 - Rectangular cabinet runs can be drawn independently of room walls for base and tall units. Their internal coordinate axes are not room geometry and are excluded from wall rendering, room floor and wall junctions.
 - Existing unit-based projects migrate to the current corner and equipment-core schema. Legacy non-live behaviour is retained only for compatibility; do not apply its independent door or corner trimming passes to a live run.
+
+## Deterministic equipment drags (layout v2)
+
+- Every preview and final commit derived from a drag checkpoint must reconcile against that same checkpoint, never the previous preview. Releasing at the already-previewed position commits that state without reintroducing old unit dividers.
+- If incoming unit equipment cores disagree with physical anchors, this is a structural reflow, not a manual door or divider edit. Old equipment layouts migrate once, rebuilding derived dividers without fixing obsolete automatic pantry seams.
+- Cooktop carcass width is centered on the fixed cooktop footprint. Both boundaries resize together within the legal available span; the appliance itself does not move or resize. Snap non-exact gas moves away from useless slivers, accounting for symmetric carcass margins.
+- Auto pantry count is determined by actual remaining useful space, not accumulated seams from previous previews. Preserve fronts and shelves by unit identity during the structural transaction.

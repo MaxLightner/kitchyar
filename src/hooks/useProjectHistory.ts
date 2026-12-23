@@ -32,10 +32,10 @@ export function useProjectHistory(initialProject: ProjectState) {
     render(next);
   }, []);
 
-  const commitState = useCallback((update: Update, pushHistory = true) => {
+  const commitState = useCallback((update: Update, pushHistory = true, layoutBase?: ProjectState) => {
     const previous = current.current;
     const project = typeof update === 'function' ? update(previous.project) : update;
-    synchronizeLiveUnitLayouts(previous.project, project);
+    synchronizeLiveUnitLayouts(previous.project, project, layoutBase ?? previous.project);
     let { history, historyIdx } = previous;
     const snap = safeStringify(project);
     if (pushHistory && snap !== null) {

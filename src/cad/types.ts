@@ -249,6 +249,7 @@ export interface CabinetBox {
   units?: CabinetUnit[];
   equipmentUnitAllowances?:Record<string,{left:number;right:number}>;
   unitEditRevision?:number;
+  unitLayoutVersion?:number;
   manualCornerSide?:'left'|'right';
   /** This run derives physical unit seams from its endpoints and equipment. */
   liveUnitLayout?: boolean;

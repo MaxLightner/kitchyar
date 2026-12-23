@@ -658,11 +658,11 @@ export default function App() {
     dragBaseRef.current = null;
   }, []);
   const handleCancelDrag = useCallback(() => {
-    if (dragCheckpointRef.current) setProject(dragCheckpointRef.current);
+    if (dragCheckpointRef.current) commitState(dragCheckpointRef.current,false,dragCheckpointRef.current);
     dragCheckpointRef.current = null;
     dragBaseRef.current = null;
     logDiagnostic('drag-cancelled');
-  }, [setProject]);
+  }, [commitState]);
 
   const activeWall = useMemo(
     () => project.walls.find((w) => w.id === project.activeWallId) || project.walls[0] || null,
@@ -923,7 +923,7 @@ export default function App() {
     const draft = Math.max(min, Math.min(max, requested));
     const next = resolve(draft, false);
     if (!commit) {
-      if (next) commitState(next, false);
+      if (next) commitState(next, false, base);
       return;
     }
     const shown = current.walls.find(w => w.id === wallId)?.boxes.find(b => b.id === boxId)?.[field] ?? box[field];
@@ -934,7 +934,7 @@ export default function App() {
       });
       return;
     }
-    if (next && Math.abs(draft - box[field]) > 0.05) commitState(next, true);
+    if (next && Math.abs(draft - box[field]) > 0.05) commitState(next, true, base);
   }, [commitState, getProject, applyAll]);
 
   const handleResizeWallCabinetsSynced = useCallback((
@@ -980,7 +980,7 @@ export default function App() {
       else sh.xRatio = n / span;
       return next;
     };
-    commitState(resolve(requested), commit);
+    commitState(resolve(requested), commit, base);
   }, [commitState, getProject]);
 
   const handleMoveUnit = useCallback(
@@ -2445,10 +2445,10 @@ export default function App() {
     };
     const next = resolvePoint(x, false);
     if (!next) {
-      if (commit) { setProject(base); showToast('این اندازه برای دیوار یا متعلقاتش جا نمی‌گذارد'); }
+      if (commit) { commitState(base,false,base); showToast('این اندازه برای دیوار یا متعلقاتش جا نمی‌گذارد'); }
       return;
     }
-    commitState(next, commit);
+    commitState(next, commit, base);
   };
 
   const handleMoveWall = useCallback((
@@ -2461,27 +2461,33 @@ export default function App() {
     };
     const next = resolveWall(dx, false);
     if (!next) {
-      if (commit) { setProject(base); showToast('جابه‌جایی برای دیوار متصل یا متعلقاتش جا نمی‌گذارد'); }
+      if (commit) { commitState(base,false,base); showToast('جابه‌جایی برای دیوار متصل یا متعلقاتش جا نمی‌گذارد'); }
       return;
     }
-    commitState(next, commit);
-  }, [commitState, getProject, setProject, showToast]);
+    commitState(next, commit, base);
+  }, [commitState, getProject, showToast]);
 
   const handleMoveBox = useCallback((
     wallId: string, boxId: string, desiredOffsetX: number, commit: boolean, _sessionId?: string
   ) => {
-    const next = cloneProject(dragCheckpointRef.current || getProject());
+    const base=dragCheckpointRef.current || getProject();
+    const next = cloneProject(base);
     const wall = next.walls.find(w => w.id === wallId);
-    if (wall && moveBoxHierarchically(wall, next.walls, boxId, desiredOffsetX, next.cornerOwners)) commitState(next, commit);
+    if (wall && moveBoxHierarchically(wall, next.walls, boxId, desiredOffsetX, next.cornerOwners)) commitState(next, commit, base);
   }, [getProject, commitState]);
 
   const handleMoveAppliance = useCallback((
     wallId: string, appId: string, desiredOffsetX: number, commit: boolean, _sessionId?: string
   ) => {
-    const next = cloneProject(dragCheckpointRef.current || getProject());
+    const base=dragCheckpointRef.current || getProject();
+    const next = cloneProject(base);
     const wall = next.walls.find(w => w.id === wallId);
     if (wall && moveApplianceHierarchically(wall, next.walls, appId, desiredOffsetX, next.cornerOwners, { refitAdjacentDoors: true })) {
-      commitState(next, commit);
+      const current=getProject();
+      const live=current.walls.find(w=>w.id===wallId)?.appliances.find(a=>a.id===appId);
+      const moved=wall.appliances.find(a=>a.id===appId);
+      if(live&&moved&&live.offsetX===moved.offsetX&&live.boxId===moved.boxId){if(commit)commitState(current,true);return;}
+      commitState(next, commit, base);
     }
   }, [getProject, commitState]);
 
@@ -4561,12 +4567,12 @@ export default function App() {
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
           max={measurement.max} allowRow={measurement.allowRow} other={measurement.other} error={measurementError}
-          onClose={() => { setProject(measurement.base); setMeasurement(null); setMeasurementError(''); }}
+          onClose={() => { commitState(measurement.base,false,measurement.base); setMeasurement(null); setMeasurementError(''); }}
           onApply={(value, row, secondary) => {
             const next = measurement.resolve(value, row, secondary);
             if (!next) { setMeasurementError('این اندازه قابل اعمال نیست؛ فضای موجود یا محدودیت هندسی را بررسی کنید.'); return; }
             setMeasurementError('');
-            commitState(next, true);
+            commitState(next, true, measurement.base);
             measurement.onApplied?.(next);
             setMeasurement(null);
           }} />

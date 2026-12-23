@@ -9,6 +9,7 @@ type Kind = CabinetUnitKind;
 export type LiveBay = { start: number; end: number; kind: Kind; applianceIds?: string[]; coreStart?:number; coreEnd?:number; corner?:CabinetUnit['corner'] };
 const round = (n: number) => +n.toFixed(2);
 const EPS = .05;
+const UNIT_LAYOUT_VERSION=2;
 const machine = (a: ApplianceItem) => ['washing', 'dishwasher', 'builtin-oven', 'microwave'].includes(a.kind);
 export const isLiveRun = (b: CabinetBox) => !b.linkedToBoxId && ['base', 'wall', 'wall-deep', 'tall'].includes(b.type);
 
@@ -85,7 +86,7 @@ export const adjustableEquipment=(kind:Kind)=>['sink','gas','dish-rack','hood-hi
 export const equipmentUnitMax=(kind:Kind)=>120;
 export const allowanceKey=(b:Pick<LiveBay,'kind'|'applianceIds'>)=>b.kind+':'+(b.applianceIds??[]).slice().sort().join('+');
 function canExtend(b: LiveBay | undefined, by: number): boolean {
-  return !!b&&adjustableEquipment(b.kind)&&b.end-b.start+by<=Math.max(equipmentUnitMax(b.kind),(b.coreEnd??b.end)-(b.coreStart??b.start))+EPS;
+  return !!b&&b.kind!=='gas'&&adjustableEquipment(b.kind)&&b.end-b.start+by<=Math.max(equipmentUnitMax(b.kind),(b.coreEnd??b.end)-(b.coreStart??b.start))+EPS;
 }
 function applyEquipmentAllowances(box:CabinetBox,fixed:LiveBay[],from:number,to:number){
   for(let i=0;i<fixed.length;i++){
@@ -94,6 +95,10 @@ function applyEquipmentAllowances(box:CabinetBox,fixed:LiveBay[],from:number,to:
     const manual=box.equipmentUnitAllowances?.[allowanceKey(b)];
     if(!manual)continue;
     const maxWidth=Math.max(equipmentUnitMax(b.kind),b.coreEnd-b.coreStart);
+    if(b.kind==='gas'){
+      const margin=Math.max(0,Math.min(Math.max(manual.left,manual.right),(maxWidth-(b.coreEnd-b.coreStart))/2,b.coreStart-(fixed[i-1]?.end??from),(fixed[i+1]?.coreStart??fixed[i+1]?.start??to)-b.coreEnd));
+      b.start=round(b.coreStart-margin);b.end=round(b.coreEnd+margin);continue;
+    }
     const left=Math.min(Math.max(0,manual.left),Math.max(0,b.coreStart-(fixed[i-1]?.end??from)),maxWidth-(b.coreEnd-b.coreStart));
     const right=Math.min(Math.max(0,manual.right),Math.max(0,(fixed[i+1]?.coreStart??fixed[i+1]?.start??to)-b.coreEnd),maxWidth-(b.coreEnd-b.coreStart)-left);
     b.start=round(b.coreStart-left);b.end=round(b.coreEnd+right);
@@ -132,6 +137,17 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
     if(right>=need-EPS)b.end=round(b.end+need);
     else if(left>=need-EPS)b.start=round(b.start-need);
     else if(left+right>=need-EPS){b.start=round(b.start-left);b.end=round(b.end+need-left);}
+  }
+  // A cooktop is centered on its body. Absorb a sliver only when the opposite
+  // side can grow by exactly the same amount without leaving another sliver.
+  for(let i=0;i<fixed.length;i++){
+    const b=fixed[i];if(b.kind!=='gas'||b.coreStart===undefined||b.coreEnd===undefined)continue;
+    const left=b.start-(fixed[i-1]?.end??from),right=(fixed[i+1]?.start??to)-b.end;
+    const grow=Math.max(left>EPS&&left<MIN_PANTRY_CM-EPS?left:0,right>EPS&&right<MIN_PANTRY_CM-EPS?right:0);
+    const useful=(n:number)=>n<=EPS||n>=MIN_PANTRY_CM-EPS;
+    if(grow>EPS&&grow<=Math.min(left,right)+EPS&&b.end-b.start+2*grow<=Math.max(equipmentUnitMax(b.kind),b.coreEnd-b.coreStart)+EPS&&useful(left-grow)&&useful(right-grow)){
+      b.start=round(b.start-grow);b.end=round(b.end+grow);
+    }
   }
   const result: LiveBay[] = [];
   const cornerKind=(s:number,e:number):Kind=>zones.some(z=>(!z.boxId||z.boxId===box.id)&&z.tier===(box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower')&&z.role==='side-profile'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm))?'corner-void':'corner';
@@ -299,6 +315,7 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
   box.shelves=nextShelves;
   box.frames=box.frames?.filter(f=>f.side!=='seam'||box.unitDividers.some(n=>Math.abs(n-(f.seamCm??-100))<EPS));
   attachUnitContents(box,true,before);
+  box.unitLayoutVersion=UNIT_LAYOUT_VERSION;
 }/** A click is a hint. Prefer a valid opening near it over a sliver that cannot
  * make a module; preserve already mounted equipment. Actual size never changes. */
 export function chooseLiveOffset(box:CabinetBox,wall:Wall,kind:ApplianceItem['kind'],width:number,
@@ -320,8 +337,8 @@ export function chooseLiveOffset(box:CabinetBox,wall:Wall,kind:ApplianceItem['ki
     const seams=[box.offsetX,...box.unitDividers.map(s=>s+box.offsetX),box.offsetX+box.width];
     let score=Math.abs(x-desired)+Math.min(15,...seams.flatMap(s=>[Math.abs(s-x),Math.abs(s-x-width)]))*1.5;
     for(const g of gaps) if(g.n>EPS&&g.n<15-EPS) {
-      const canAbsorb=kind==='sink'||kind==='gas'||g.neighbor?.kind==='sink'||g.neighbor?.kind==='gas';
-      score+=canAbsorb?6:10000;
+      const canAbsorb=kind==='sink'||g.neighbor?.kind==='sink';
+      score+=canAbsorb?6:kind==='gas'?100:10000;
     }
     if(score<bestScore-EPS){bestScore=score;best=x;}
   }
@@ -330,7 +347,8 @@ export function chooseLiveOffset(box:CabinetBox,wall:Wall,kind:ApplianceItem['ki
 
 /** Only changed runs, not unrelated wall/material/selection edits. Called for
  * live drag drafts as well as committed changes, so unit geometry never lags. */
-export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectState) {
+export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectState,source:ProjectState=previous) {
+  previous=source;
   if(previous===next)return;
   for(const wall of next.walls) {
     const prior=previous.walls.find(w=>w.id===wall.id);
@@ -356,13 +374,18 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
       const before=prior?.boxes.find(b=>b.id===box.id);
       if(prior&&!before&&box.units?.length)box.units=undefined; // copied/split run gets independent unit IDs
       const geometryChanged=!before||geo(box,wall,zones)!==geo(before,prior!,oldZones);
-      const equipmentChanged=!before||equipment(box,wall)!==equipment(before,prior!);
+      const span=getBoxUsableFrontSpan(box,zones);
+      const actualAnchors=equipmentBays(box,wall,span.startCm,span.endCm);
+      const anchors=(bays:LiveBay[])=>JSON.stringify(bays.filter(b=>b.applianceIds?.length).map(b=>[b.kind,b.applianceIds?.slice().sort(),b.coreStart,b.coreEnd]));
+      const staleAnchors=!!box.units?.length&&anchors(box.units.map(unitToBay))!==anchors(actualAnchors);
+      const repairOldLayout=!!box.units?.length&&isLiveRun(box)&&actualAnchors.length>0&&box.unitLayoutVersion!==UNIT_LAYOUT_VERSION;
+      const equipmentChanged=!before||equipment(box,wall)!==equipment(before,prior!)||staleAnchors||repairOldLayout;
       const designChanged=!!before&&design(box)!==design(before);
       const migrating=!box.units?.length||box.units.some(u=>adjustableEquipment(u.kind)&&u.coreStartCm===undefined||u.kind==='corner'&&!u.corner&&zones.some(z=>z.cornerGeometry==='right-angle'&&z.role==='blind-behind'&&(!z.boxId||z.boxId===box.id)));
       if(isLiveRun(box))box.liveUnitLayout=true;
       if(!migrating&&!geometryChanged&&!equipmentChanged&&!designChanged)continue;
-      const preserve=(!geometryChanged&&!equipmentChanged&&designChanged)||(!before&&!!box.units?.length)||migrating&&(box.doors.length>0||box.unitDividers.length>0)||box.type==='closet'||!!box.linkedToBoxId;
-      reflowBox(box,wall,zones,before,preserve,equipmentChanged&&!!before,!geometryChanged&&!equipmentChanged&&designChanged);
+      const preserve=!staleAnchors&&!repairOldLayout&&((!geometryChanged&&!equipmentChanged&&designChanged)||(!before&&!!box.units?.length)||migrating&&(box.doors.length>0||box.unitDividers.length>0)||box.type==='closet'||!!box.linkedToBoxId);
+      reflowBox(box,wall,zones,before,preserve,equipmentChanged&&(!!before||repairOldLayout),!geometryChanged&&!equipmentChanged&&designChanged);
     }
   }
 }
