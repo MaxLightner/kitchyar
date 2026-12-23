@@ -34,9 +34,11 @@ const mock=()=>{
   try{
     await page.addInitScript(mock);
     await page.goto('http://127.0.0.1:5189/kitchyar/',{timeout:60000});
-    await page.getByRole('button',{name:'اسکن کف AR',exact:true}).click();
+    await page.getByTestId('welcome-new-project').click();
+    await page.getByLabel('نام پروژه',{exact:true}).fill('XR regression test');
     await page.getByLabel('نام مالک / مشتری').fill('XR regression test');
     await page.getByRole('button',{name:'ایجاد',exact:true}).click();
+    await page.getByTestId('toggle-floor-scan-3d').click();
     await page.waitForSelector('[data-testid="scene-3d-root"][data-xr-active="1"]');
     assert.equal(await page.getByTestId('ar-scale-controls').count(),0);
     assert.equal(await page.locator('canvas').count(),1);
@@ -66,9 +68,9 @@ const mock=()=>{
     await page.locator('button').filter({hasText:/^2D$/}).click();
     assert.equal(await page.locator('canvas').count(),1);
     result.checks.push({phase:'2D',stats:await page.evaluate(()=>window.__xrStats)});
-    await page.locator('button[title*="Undo"]').click();
+    await page.getByRole('button',{name:'بازگشت',exact:true}).click();
     await page.waitForFunction(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.walls.length===0;});
-    await page.locator('button[title*="Redo"]').click();
+    await page.getByRole('button',{name:'تکرار',exact:true}).click();
     await page.waitForFunction(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.walls.length===1;});
     result.checks.push({phase:'shared 2D undo, redo and save'});
     await page.locator('button').filter({hasText:/^3D$/}).click();
