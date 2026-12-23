@@ -171,3 +171,19 @@ test('migration replaces stale auto pantry seams with anchor-derived units',asyn
   assert.equal(b.units!.find(u=>u.kind==='gas')?.startCm,120);
   assert.ok(b.units!.every(u=>u.frontIds.length>0));
 });
+
+test('a moving cooktop does not decorate neighboring bare carcasses from its old drawer coordinates',async()=>{
+  const {moveApplianceHierarchically}=await import('./doorRules');
+  let p=make(400);activate(p);
+  const w=p.walls[0],b=w.boxes[0];const before=clone(p);
+  w.appliances.push({id:'gas',kind:'gas',boxId:b.id,offsetX:150,width:90});
+  synchronizeLiveUnitLayouts(before,p);
+  for(const target of [200,80,155,210,100,150]){
+    const checkpoint=clone(p),next=clone(p);
+    moveApplianceHierarchically(next.walls[0],next.walls,'gas',target,next.cornerOwners);
+    synchronizeLiveUnitLayouts(p,next,checkpoint);p=next;
+    const box=p.walls[0].boxes[0],gas=box.units!.find(u=>u.kind==='gas')!;
+    assert.ok(box.doors.some(d=>d.unitId===gas.id));
+    assert.ok(box.doors.every(d=>['gas','pantry'].includes(box.units!.find(u=>u.id===d.unitId)!.kind)));
+  }
+});

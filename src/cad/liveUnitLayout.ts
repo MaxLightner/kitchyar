@@ -263,7 +263,14 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
     const frontArea=b.corner?{s:b.corner.blindSide==='left'?b.start+b.corner.blindCm+(b.corner.key?CORNER_FILLER_CM:0):b.start,e:b.corner.blindSide==='right'?b.end-b.corner.blindCm-(b.corner.key?CORNER_FILLER_CM:0):b.end}:{s:b.start,e:b.end};
     const valid=(d:DoorUnit)=>d.startCm>=frontArea.s-EPS&&d.startCm+d.widthCm<=frontArea.e+EPS;
     const exactOld=!!old&&Math.abs(old.startCm-b.start)<EPS&&Math.abs(old.endCm-b.end)<EPS&&JSON.stringify(old.corner)===JSON.stringify(b.corner);
-    const relatedFront=sourceDoors.some(d=>overlaps(d.startCm,d.startCm+d.widthCm,b.start,b.end));
+    // A front belongs to its unit, not a coordinate range. A moving gas
+    // drawer (or temporary pantry) must not seed new ordinary fronts in a
+    // previously bare row merely because its old coordinates overlap it.
+    const relatedFront=sourceDoors.some(d=>{
+      if(!overlaps(d.startCm,d.startCm+d.widthCm,b.start,b.end))return false;
+      const owner=oldUnits.find(o=>d.unitId===o.id||!d.unitId&&d.startCm>=o.startCm-EPS&&d.startCm+d.widthCm<=o.endCm+EPS);
+      return !owner||compatible(owner,b)&&(!owner.applianceIds.length&&!b.applianceIds?.length||sameEquipment(owner,b));
+    });
     let fronts:DoorUnit[]=[];
     if(manual&&!edited){
       // Explicit brush/eraser operations are authoritative. Do not refill a
