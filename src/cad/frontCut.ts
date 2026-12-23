@@ -1,4 +1,5 @@
 import { canDoorOpenIn3D, getBoxFrameInsets, uid } from './doorRules';
+import { resolveCabinetUnits, liveBayFronts, unitToBay, isVoidUnit } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, DoorUnit, Orientation, Wall } from './types';
 
 const SNAP_CM = 4;
@@ -124,6 +125,15 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
   const hit=(d:DoorUnit)=>d.startCm<=high+.01&&d.startCm+d.widthCm>=low-.01;
   const safe=(d:DoorUnit)=>!['open','rail','fridge'].includes(d.kind)&&d.hardwareKind!=='pantry-pullout'&&d.hardwareKind!=='lift-bifold'&&
     !(box.units??[]).some(u=>u.startCm<d.startCm+d.widthCm-.01&&u.endCm>d.startCm+.01&&u.applianceIds.length>0);
+  // The retired door brush used to decorate bare carcasses. The pencil
+  // now owns that operation, but only inside the touched physical bay.
+  if(mode==='free'&&(y-bottom<12||top-y<12))return 0;
+  const units=resolveCabinetUnits(box,wall,blocked);
+  for(const u of units){
+    if(isVoidUnit(u)||u.kind==='corner'||u.kind==='pantry'||u.applianceIds.length||u.endCm<low-.01||u.startCm>high+.01)continue;
+    if(box.doors.some(d=>d.startCm<u.endCm-.01&&d.startCm+d.widthCm>u.startCm+.01))continue;
+    box.doors.push(...liveBayFronts(unitToBay(u),'flat',box).map(d=>({...d,unitId:u.id})));
+  }
   let count=0;
   const ids=new Set<string>();
   const original=[...box.doors];
@@ -131,7 +141,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
     if(ids.has(d.id)||!hit(d)||!safe(d))continue;
     if(mode==='free'){
       if(upper){
-        const unit=box.units?.find(u=>u.id===d.unitId||d.startCm>=u.startCm-.01&&d.startCm+d.widthCm<=u.endCm+.01);
+        const unit=units.find(u=>u.id===d.unitId||d.startCm>=u.startCm-.01&&d.startCm+d.widthCm<=u.endCm+.01);
         const group=unit?original.filter(other=>other.startCm>=unit.startCm-.01&&other.startCm+other.widthCm<=unit.endCm+.01):[d];
         if(group.some(v=>!safe(v)))continue;
         const ratio=(top-y)/h;
@@ -141,7 +151,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
           const first=group[0];
           const merged:DoorUnit={...first,startCm:start,widthCm:end-start,kind:'lift',drawerRatios:[ratio],frontCutHinges:false,hardwareKind:undefined,hingeSide:undefined};
           group.forEach(v=>ids.add(v.id));
-          box.doors=box.doors.filter(v=>!ids.has(v.id)||!group.some(g=>g.id===v.id));box.doors.push(merged);
+          box.doors=box.doors.filter(v=>!group.some(g=>g.id===v.id));box.doors.push(merged);
           box.handles=box.handles.filter(v=>!group.some(g=>g.id===v.doorId));
           count++;continue;
         }
