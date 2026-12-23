@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { frontPanelHandles, hardwareAllowed, type DoorSettingsPatch } from '../cad/frontLeafModel';
 import { SelectionModeSwitch } from './SelectionModeSwitch';
 import type { CabinetLighting, CabinetLightMode, ProjectSettings } from '../cad/types';
 import { SurfaceFinishControls, type SurfaceFinishPatch } from './SurfaceFinishControls';
@@ -104,26 +106,57 @@ import {
   WallOpening,
 } from '../cad/types';
 
-type DoorSettingsPatch={hardware?:HardwareKind;style?:HandleStyle;orientation?:Orientation;x?:number;y?:number;length?:number};
-function DoorSettings({door,box,onChange,multiCount}:{door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number}){
+
+function HandleThumbnail({style,orientation='horizontal'}:{style:HandleStyle;orientation?:Orientation}){
+  return <span className="relative w-14 h-10 border rounded bg-amber-50 flex items-center justify-center">
+    {style==='knob'?<span className="w-4 h-4 rounded-full bg-gradient-to-br from-slate-300 to-slate-800 shadow"/>:style==='handleless'?<span className="text-xs font-bold text-slate-500">مگنت</span>:<span className={'rounded-full bg-gradient-to-b from-slate-300 to-slate-800 shadow '+(orientation==='vertical'?(style==='long-bar'?'w-1.5 h-8':'w-1.5 h-6'):(style==='long-bar'?'w-11 h-1.5':style==='arch'?'w-8 h-2 border-t-2 border-slate-300 rounded-t-full':style==='tab'?'w-5 h-3 rounded-sm':'w-7 h-1.5'))}/>}
+  </span>;
+}
+function FinishThumbnail({finish}:{finish:CabinetFinishId}){
+  const m=CABINET_FINISHES[finish];return <span className="block w-full aspect-square rounded border border-slate-300 shadow-sm" style={{background:m.woodGrain?'repeating-linear-gradient(95deg,'+m.hex+' 0px,'+m.hexDark+' 2px,'+m.hex+' 5px,'+m.hex+' 14px)':m.hex}}/>;
+}
+function DoorStyleThumbnail({style}:{style:DoorStyle}){
+  const glass=style.startsWith('glass');return <span className={'relative block w-12 h-16 rounded border-2 border-slate-600 '+(glass?'bg-sky-100/80':'bg-amber-100')}>
+    {(style==='cnc'||style==='glass-grid')&&<span className="absolute inset-1.5 border-2 border-slate-500 rounded-sm"/>}
+    {style==='glass-grid'&&<><span className="absolute top-1.5 bottom-1.5 left-1/2 border-l-2 border-slate-500"/><span className="absolute left-1.5 right-1.5 top-1/2 border-t-2 border-slate-500"/></>}
+    {glass&&<span className={'absolute inset-2 '+(style==='glass-frosted'?'bg-white/70':'bg-gradient-to-br from-white/70 to-transparent')}/>}
+  </span>;
+}
+function FloatingChoices({title,onClose,children}:{title:string;onClose:()=>void;children:React.ReactNode}){
+  React.useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();onClose();}};window.addEventListener('keydown',close,true);return()=>window.removeEventListener('keydown',close,true);},[onClose]);
+  return createPortal(<div role="dialog" aria-modal="true" aria-label={title} dir="rtl" className="fixed inset-0 z-[1500] flex items-center justify-center bg-slate-950/30 p-3" onClick={onClose}>
+    <section className="max-w-lg w-full rounded-xl shadow-2xl bg-white border max-h-[78dvh] overflow-y-auto" onClick={e=>e.stopPropagation()}>
+      <div className="sticky top-0 bg-white z-10 border-b flex justify-between items-center p-3"><strong>{title}</strong><button type="button" aria-label="بستن" onClick={onClose} className="p-2 rounded bg-slate-100"><X size={18}/></button></div>
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 p-3">{children}</div>
+    </section>
+  </div>,document.body);
+}
+function DoorSettings({door,box,onChange,multiCount,projectFinish}:{door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number;projectFinish:CabinetFinishId}){
   const [multi,setMulti]=useState(false);
-  const handle=box.handles.find(h=>h.doorId===door.id);
+  const [popup,setPopup]=useState<'handle'|'finish'|'style'|null>(null);
+  const handle=frontPanelHandles(box,door)[0];
   const style=handle?.style??'simple',orient=handle?.orient??'vertical',x=handle?.xRatio??.86,y=handle?.yRatio??.18;
+  const finish=door.finish??box.finish??projectFinish,doorStyle=door.doorStyle??'flat';
   const apply=(patch:DoorSettingsPatch)=>onChange(patch,multi);
+  const pick=(patch:DoorSettingsPatch)=>{apply(patch);setPopup(null);};
+  const chooser='w-full rounded border p-2 flex gap-2 items-center text-right font-bold hover:bg-slate-50';
   return <div className="space-y-3 pt-2 border-t border-slate-100">
-    <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)} /> اعمال روی همهٔ انتخاب‌شده‌ها ({Math.max(1,multiCount)})</label>
-    <div className="font-bold text-slate-600">نوع یراق</div>
-    <div className="grid grid-cols-2 gap-1">{HARDWARE_KIND_ORDER.map(h=><button type="button" key={h} onClick={()=>apply({hardware:h})} className={'rounded border p-1.5 flex flex-col items-center gap-1 text-xs '+((door.hardwareKind??'hinged')===h?'bg-indigo-100 border-indigo-600':'bg-white')} title={HARDWARE_KIND_META[h].desc}>
-      <span className="relative w-12 h-10 border-2 rounded border-slate-500 bg-amber-50">
-        <span className={'absolute bg-slate-700 rounded '+(h==='lift-bifold'?'top-1 left-1 right-1 h-1':h==='pantry-pullout'?'top-2 bottom-2 left-1/2 w-1':h==='push-to-open'?'top-1/2 left-1/2 w-2 h-2':'top-2 bottom-2 right-1 w-1')}/>
-        {h==='lift-bifold'&&<span className="absolute top-1/2 left-0 right-0 border-t border-slate-500"/>}
-      </span>{HARDWARE_KIND_META[h].shortLabel}</button>)}</div>
-    <div className="font-bold text-slate-600">نوع دستگیره</div>
-    <div className="grid grid-cols-2 gap-1">{HANDLE_STYLES.map(h=><button type="button" key={h.id} onClick={()=>apply({style:h.id})} className={'rounded border p-1 flex flex-col items-center text-xs gap-1 '+(style===h.id?'bg-indigo-100 border-indigo-600':'bg-white')}><span className="w-12 h-6 bg-amber-50 border rounded flex items-center justify-center">{h.id==='knob'?<span className="w-3 h-3 rounded-full bg-slate-600"/>:h.id==='handleless'?null:<span className={'bg-slate-600 rounded-full '+(h.id==='long-bar'?'w-10 h-1':h.id==='tab'?'w-5 h-2':'w-6 h-1')}/>}</span>{h.label}</button>)}</div>
-    <div className="font-bold text-slate-600">جهت و محل نصب دستگیره</div>
-    <div className="grid grid-cols-2 gap-1">{(['vertical','horizontal'] as const).map(o=><button type="button" key={o} className={'border rounded p-2 '+(orient===o?'bg-indigo-100 border-indigo-600':'')} onClick={()=>apply({orientation:o})}>{o==='vertical'?'عمودی':'افقی'}</button>)}</div>
+    <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)}/> اعمال روی انتخاب‌شده‌ها ({Math.max(1,multiCount)})</label>
+    <div className="font-bold text-slate-600">موقعیت نصب</div>
     <div className="relative mx-auto w-28 h-36 border-2 border-slate-500 rounded bg-amber-50 grid grid-cols-3 grid-rows-3">{[.15,.5,.85].flatMap(yr=>[.15,.5,.85].map(xr=><button key={xr+':'+yr} type="button" aria-label={'محل '+xr+' '+yr} onClick={()=>apply({x:xr,y:yr})} className="relative flex items-center justify-center"><span className={'rounded-full '+(Math.abs(x-xr)<.13&&Math.abs(y-yr)<.13?'bg-indigo-700 '+(orient==='vertical'?'w-1.5 h-8':'w-8 h-1.5'):'w-2 h-2 bg-slate-300')}/></button>))}</div>
-    <label className="flex gap-2 items-center font-bold">اندازه (cm)<input key={door.id+':'+handle?.lengthCm} type="number" min="0" max="120" defaultValue={handle?.lengthCm??16} className="w-20 border rounded px-2 py-1" onBlur={e=>{if(e.target.value!==''&&Number.isFinite(+e.target.value))apply({length:+e.target.value})}} /></label>
+    <div className="grid grid-cols-2 gap-1">{(['vertical','horizontal'] as const).map(o=><button type="button" key={o} className={'border rounded p-1 flex items-center justify-center gap-1 '+(orient===o?'bg-indigo-100 border-indigo-600':'')} onClick={()=>apply({orientation:o})}><span className="w-8 h-8 border rounded bg-amber-50 flex items-center justify-center"><span className={'bg-slate-700 rounded '+(o==='vertical'?'w-1 h-5':'w-5 h-1')}/></span>{o==='vertical'?'عمودی':'افقی'}</button>)}</div>
+    <div className="font-bold text-slate-600">نوع دستگیره</div>
+    <button type="button" className={chooser} onClick={()=>setPopup('handle')}><HandleThumbnail style={style} orientation={orient}/><span className="flex-1">{style==='handleless'?'مگنتی / بدون دستگیره':HANDLE_STYLES.find(h=>h.id===style)?.label}</span><span>▾</span></button>
+    <label className="flex gap-2 items-center font-bold">اندازه (cm)<input key={door.id+':'+handle?.lengthCm} type="number" min="0" max="120" disabled={style==='handleless'} defaultValue={handle?.lengthCm??16} className="w-20 border rounded px-2 py-1" onBlur={e=>{if(e.target.value!==''&&Number.isFinite(+e.target.value))apply({length:+e.target.value})}} /></label>
+    <div className="font-bold text-slate-600">نوع یراق</div>
+    <div className="grid grid-cols-3 gap-1">{(['pantry-pullout','lift-bifold','corner'] as const).map(h=><button type="button" key={h} disabled={!hardwareAllowed(box,door,h)} onClick={()=>apply({hardware:h})} className={'rounded border p-1 flex flex-col items-center gap-1 text-xs disabled:opacity-30 disabled:cursor-not-allowed '+(door.hardwareKind===h?'bg-indigo-100 border-indigo-600':'bg-white')} title={HARDWARE_KIND_META[h].desc}>
+      <span className="relative w-10 h-10 border rounded border-slate-500 bg-amber-50"><span className={'absolute bg-slate-700 rounded '+(h==='lift-bifold'?'top-1 left-1 right-1 h-1':h==='pantry-pullout'?'top-2 bottom-2 left-1/2 w-1':'top-2 bottom-2 right-1 w-1')}/>{h==='lift-bifold'&&<span className="absolute top-1/2 left-0 right-0 border-t border-slate-500"/>}</span>{h==='corner'?'کنج ۱۳۵°':HARDWARE_KIND_META[h].shortLabel}</button>)}</div>
+    {door.hardwareKind&&['pantry-pullout','lift-bifold','corner'].includes(door.hardwareKind)&&<button type="button" className="w-full rounded border p-1 text-xs font-bold" onClick={()=>apply({hardware:'hinged'})}>بازگشت به یراق خودکار</button>}
+    <div className="font-bold text-slate-600">رنگ و تکسچر</div><button type="button" className={chooser} onClick={()=>setPopup('finish')}><span className="w-14 shrink-0"><FinishThumbnail finish={finish}/></span><span className="flex-1">{CABINET_FINISHES[finish].label}</span><span>▾</span></button>
+    <div className="font-bold text-slate-600">مدل در</div><button type="button" className={chooser} onClick={()=>setPopup('style')}><DoorStyleThumbnail style={doorStyle}/><span className="flex-1">{DOOR_STYLE_META[doorStyle].label}</span><span>▾</span></button>
+    {popup&&<FloatingChoices title={popup==='handle'?'انتخاب دستگیره':popup==='finish'?'رنگ و تکسچر':'مدل در'} onClose={()=>setPopup(null)}>
+      {popup==='handle'?HANDLE_STYLES.map(h=><button key={h.id} type="button" onClick={()=>pick({style:h.id})} className={'rounded border p-2 flex flex-col items-center gap-2 text-xs font-bold '+(style===h.id?'border-indigo-600 bg-indigo-50':'')}><HandleThumbnail style={h.id}/>{h.id==='handleless'?'مگنتی':h.label}</button>):popup==='finish'?CABINET_FINISH_ORDER.map(fid=><button key={fid} type="button" onClick={()=>pick({finish:fid})} className={'rounded border p-2 flex flex-col gap-2 text-xs font-bold '+(fid===finish?'border-indigo-600 bg-indigo-50':'')}><FinishThumbnail finish={fid}/>{CABINET_FINISHES[fid].label}</button>):DOOR_STYLE_ORDER.map(ds=><button key={ds} type="button" onClick={()=>pick({doorStyle:ds})} className={'rounded border p-2 flex flex-col items-center gap-2 text-xs font-bold '+(ds===doorStyle?'border-indigo-600 bg-indigo-50':'')}><DoorStyleThumbnail style={ds}/>{DOOR_STYLE_META[ds].label}</button>)}
+    </FloatingChoices>}
   </div>
 }
 
@@ -1394,7 +1427,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         onChange={props.onSetBoxAppearance} />
                     )}
 
-                    {selectedDoor && selectedDoor.kind !== 'fridge' && props.onSetDoorSettings && <DoorSettings key={selectedDoor.id} door={selectedDoor} box={activeBox} multiCount={selectedDoorCount} onChange={props.onSetDoorSettings}/>}
+                    {selectedDoor && selectedDoor.kind !== 'fridge' && props.onSetDoorSettings && <DoorSettings key={selectedDoor.id} door={selectedDoor} box={activeBox} multiCount={selectedDoorCount} projectFinish={props.projectCabinetFinish} onChange={props.onSetDoorSettings}/>}
 
                     {!selectedDoor && activeBox.type === 'base' &&
                       activeWall?.appliances.some(
@@ -1412,15 +1445,15 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         </button>
                       )}
 
-                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                      <span className="text-[13px] font-bold text-slate-500 block">{selectedDoor ? 'رنگ این در' : 'رنگ این باکس'}</span>
+                    {!selectedDoor&&                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      <span className="text-[13px] font-bold text-slate-500 block">رنگ این باکس</span>
                       <div className="flex items-center gap-2">
-                        <div className="w-16 h-16 rounded border shadow-sm shrink-0" style={{background:CABINET_FINISHES[selectedDoor?.finish||activeBox.finish||props.projectCabinetFinish].hex}}/>
-                        <select aria-label="متریال در" className="min-w-0 flex-1 border rounded p-2" value={selectedDoor?.finish||activeBox.finish||props.projectCabinetFinish} onChange={e=>props.onApplyFinish('box',activeWall?.id,activeBox.id,e.target.value as CabinetFinishId,selectedDoor?.id)}>
+                        <div className="w-16 h-16 rounded border shadow-sm shrink-0" style={{background:CABINET_FINISHES[activeBox.finish||props.projectCabinetFinish].hex}}/>
+                        <select aria-label="متریال در" className="min-w-0 flex-1 border rounded p-2" value={activeBox.finish||props.projectCabinetFinish} onChange={e=>props.onApplyFinish('box',activeWall?.id,activeBox.id,e.target.value as CabinetFinishId)}>
                           {CABINET_FINISH_ORDER.map(fid=><option key={fid} value={fid}>{CABINET_FINISHES[fid].label}</option>)}
                         </select>
                       </div>
-                    </div>
+                    </div>}
 
                     {activeBox.type !== 'fridge' && (
                       <div className="space-y-1.5 pt-2 border-t border-slate-100">

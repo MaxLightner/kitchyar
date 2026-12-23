@@ -1,3 +1,4 @@
+import { frontPanelHandles } from './frontLeafModel';
 import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
@@ -30,6 +31,7 @@ import {
   getBoxCarpentryElements,
   getBoxFrameInsets,
   getDoorFrontPanels,
+  effectiveInteriorShelves,
   findParentBoxForAppliance,
   effectiveHoodKind,
   getUnitsInBox,
@@ -2198,7 +2200,7 @@ function buildBox3D(ctx: {
   }
 
   // 7. Interior Shelves (horizontal shelves & vertical partitions)
-  for (const sh of box.shelves) {
+  for (const sh of effectiveInteriorShelves(box,wall)) {
     const isShSel = sh.id === project.selectedShelfId;
     if (sh.orient === 'vertical') {
       const xCm = sh.startCm + (sh.xRatio ?? 0.5) * (sh.endCm - sh.startCm);
@@ -2281,7 +2283,7 @@ function buildBox3D(ctx: {
       if(doorsHidden&&!inside)continue;
       buildDoor3D({
         wall,
-        box: inside||front.compartmentKey==='wardrobe-bottom'||(front.compartmentKey&&front.door.kind==='drawer'&&box.type==='tall') ? {
+        box: front.door.frontLeafParentId ? {...box,handles:frontPanelHandles(box,front.door)} : inside||front.compartmentKey==='wardrobe-bottom'||(front.compartmentKey&&front.door.kind==='drawer'&&box.type==='tall') ? {
           ...box, handles: Array.from({length:front.door.drawerRatios.length+1},(_,rowIndex)=>({
             id:front.door.id+':drawer:'+rowIndex,doorId:front.door.id,rowIndex,xRatio:.5,yRatio:.5,
             orient:'horizontal' as const,style:'simple' as const,lengthCm:16
@@ -2907,7 +2909,7 @@ function buildDoor3D(ctx: {
         );
         hMesh.position.set(hx, hy, 0);
         hMesh.userData = {
-          kind: 'handle',
+          kind: door.frontLeafParentId?'door':'handle',
           wallId: wall.id,
           boxId: box.id,
           doorId: door.id,
@@ -2970,7 +2972,7 @@ function buildDoor3D(ctx: {
       );
       hMesh.position.set(hx, hy, 0);
       hMesh.userData = {
-        kind: 'handle',
+        kind: door.frontLeafParentId?'door':'handle',
         wallId: wall.id,
         boxId: box.id,
         doorId: door.id,
@@ -3032,7 +3034,7 @@ function buildDoor3D(ctx: {
       );
       hMesh.position.set(hx, hy, 0);
       hMesh.userData = {
-        kind: 'handle',
+        kind: door.frontLeafParentId?'door':'handle',
         wallId: wall.id,
         boxId: box.id,
         doorId: door.id,

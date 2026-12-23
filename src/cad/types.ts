@@ -117,6 +117,15 @@ export interface DoorUnit {
   drawerRatios: number[];
   /** Stacked facade panels from the division pencil swing sideways instead of lifting. */
   frontCutHinges?: boolean;
+  /** Stable identities for independently editable horizontal leaves, top to bottom. */
+  frontLeafIds?: string[];
+  frontLeafSettings?: Record<string, FrontLeafSettings>;
+  /** Projection only: identifies the physical parent and its one leaf handle. */
+  frontLeafParentId?: string;
+  frontLeafHandle?: HandleItem;
+  frontLeafRow?: number;
+  frontLeafHeightCm?: number;
+  frontLeafBottomCm?: number;
   /** Visual panel style: flat, CNC routed, glass, glass-grid */
   doorStyle?: DoorStyle;
   finish?: CabinetFinishId;
@@ -132,6 +141,15 @@ export interface DoorUnit {
   lowerDrawers?: { inside?: boolean; count: number; heightCm: number; layout: 'equal' | 'stepped' };
   /** Front design of each compartment bounded by built-in appliances. */
   compartmentFronts?: Record<string, Pick<DoorUnit, 'kind' | 'drawerRatios' | 'drawerBand'>>;
+}
+
+export interface FrontLeafSettings {
+  hardwareKind?: HardwareKind;
+  kind?: 'door'|'lift';
+  hingeSide?: 'left'|'right';
+  finish?: CabinetFinishId;
+  doorStyle?: DoorStyle;
+  handle?: HandleItem;
 }
 
 export interface ShelfItem {

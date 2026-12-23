@@ -274,7 +274,7 @@ export const HARDWARE_KIND_META: Record<
   'pantry-pullout': { label: 'سوپری کشویی ریلی', shortLabel: 'سوپری', desc: 'درب به صورت کشویی بیرون می‌آید' },
   'lift-bifold': { label: 'جک افقی هم‌زمان (هوایی)', shortLabel: 'جک افقی', desc: 'درب‌های افقی هوایی با هم باز می‌شوند' },
   'push-to-open': { label: 'مگنتی فشاری (بدون دستگیره)', shortLabel: 'مگنتی', desc: 'باز شدن با فشار بدون نیاز به دستگیره' },
-  corner: { label: 'لولای کنج (حداکثر ۸۰°)', shortLabel: 'کنج ۸۰°', desc: 'لولای مخصوص کنج با فاصله ۴cm از دیوار' },
+  corner: { label: 'لولای کنج ۱۳۵ درجه', shortLabel: 'کنج ۱۳۵°', desc: 'برای یونیت کنج سازگار؛ محدوده بازشو با فاصله واقعی تعیین می‌شود' },
 };
 
 export const SHEET_MM = 16;

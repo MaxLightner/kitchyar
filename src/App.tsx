@@ -1,3 +1,4 @@
+import { updateFrontSettings, type DoorSettingsPatch } from './cad/frontLeafModel';
 import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
 import { fillCabinetGap } from './cad/fillCabinetGap';
 import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
@@ -84,6 +85,8 @@ import {
   effectiveHoodKind,
   BIFOLD_SPLIT,
   uid,
+  getDoorFrontPanels,
+  findPhysicalFront,
 } from './cad/doorRules';
 import {
   autoOrientWallsOnAdd,
@@ -680,8 +683,8 @@ export default function App() {
 
   const selectedDoor = useMemo(() => {
     if (!activeBox || !activeBox.doors.length || !project.selectedDoorId) return null;
-    return activeBox.doors.find((d) => d.id === project.selectedDoorId) || null;
-  }, [activeBox, project.selectedDoorId]);
+    return (activeWall?findPhysicalFront(activeBox,activeWall,project.selectedDoorId)?.panel.door:undefined)??activeBox.doors.find(d=>d.id===project.selectedDoorId)??null;
+  }, [activeBox, activeWall, project.selectedDoorId]);
 
   const selectedOpening = useMemo(() => {
     if (!activeWall || !project.selectedOpeningId) return null;
@@ -732,6 +735,8 @@ export default function App() {
 
   const handleSelectTool = useCallback(
     (nextTool: ToolId) => {
+      if(nextTool==='doors')nextTool='front-cut';
+      if(['hardware','door-style','handle','pencil','skeleton','fill-gap'].includes(nextTool))nextTool='select';
       if (nextTool !== 'front-cut') cancelFrontCut();
       if (nextTool !== 'measure') { forceNewRuler.current=false; cancelRulerDrag(); }
       if (nextTool === 'move') setSelectionMode('single');
@@ -1887,25 +1892,16 @@ export default function App() {
     [activeBox, doorTargetWidth]
   );
 
-  const handleDoorSettings=(patch:{hardware?:HardwareKind;style?:HandleStyle;orientation?:Orientation;x?:number;y?:number;length?:number},multi:boolean)=>{
+  const handleDoorSettings=(patch:DoorSettingsPatch,multi:boolean)=>{
     const source=getProject(),next=cloneProject(source);
     const ids=multi&&source.multiSelection?.doorIds.length?source.multiSelection.doorIds:source.selectedDoorId?[source.selectedDoorId]:[];
     if(!ids.length)return;
-    for(const wall of next.walls)for(const box of wall.boxes)for(const door of box.doors){
-      if(!ids.includes(door.id)||door.kind==='fridge'||door.kind==='open'||door.kind==='rail')continue;
-      if(patch.hardware)applyHardwareKindToDoors(box,[door.id],patch.hardware);
-      if(patch.style||patch.orientation||patch.x!==undefined||patch.y!==undefined||patch.length!==undefined){
-        const old=box.handles.find(h=>h.doorId===door.id);
-        const style=patch.style??old?.style??'simple',orientation=patch.orientation??old?.orient??'vertical';
-        const x=patch.x??old?.xRatio??.86,y=patch.y??old?.yRatio??.18;
-        if(door.kind==='door'&&door.hardwareKind!=='pantry-pullout'&&x!==.5)door.hingeSide=x<.5?'right':'left';
-        applyHandlesToBoxDoors(box,[door.id],style,orientation,{xRatio:x,yRatio:y});
-        for(const h of box.handles.filter(h=>h.doorId===door.id)){
-          if(patch.length!==undefined||old?.lengthCm!==undefined)h.lengthCm=Math.max(0,Math.min(patch.length??old!.lengthCm,orientation==='horizontal'?door.widthCm-2:box.height-box.plinth-2));
-        }
-      }
+    let changed=0;
+    for(const wall of next.walls)for(const box of wall.boxes){
+      const targets=box.doors.flatMap(parent=>getDoorFrontPanels(box,parent,wall).filter(p=>ids.includes(p.door.id)).map(p=>({parent,door:p.door})));
+      for(const {parent,door} of targets)if(updateFrontSettings(box,parent,door,patch))changed++;
     }
-    commitState(next,true,source);
+    if(changed)commitState(next,true,source);else showToast('این یراق برای در انتخاب‌شده قابل استفاده نیست');
   };
 
   const handleSetDoorKind = (
@@ -2655,7 +2651,7 @@ export default function App() {
         for (const w of next.walls) {
           for (const b of w.boxes) {
             delete b.finish;
-            for (const door of b.doors) delete door.finish;
+            for (const door of b.doors) {delete door.finish;for(const leaf of Object.values(door.frontLeafSettings??{}))delete leaf.finish;}
           }
         }
         commitState(next, true);
@@ -2676,14 +2672,14 @@ export default function App() {
       const box = targetWall.boxes.find((b) => b.id === targetBoxId);
       if (!box || box.type === 'fridge') return;
       if (doorId) {
-        const door = box.doors.find(item => item.id === doorId);
-        if (!door || door.kind === 'fridge' || door.finish === cabId) return;
-        door.finish = cabId;
+        const hit=findPhysicalFront(box,targetWall,doorId);
+        if(!hit||hit.panel.door.kind==='fridge'||hit.panel.door.finish===cabId)return;
+        updateFrontSettings(box,hit.parent,hit.panel.door,{finish:cabId});
       } else {
         box.finish = cabId;
         delete box.color;
         delete box.texture;
-        for (const door of box.doors) delete door.finish;
+        for (const door of box.doors) {delete door.finish;for(const leaf of Object.values(door.frontLeafSettings??{}))delete leaf.finish;}
       }
       next.activeWallId = targetWall.id;
       commitState(next, true);
@@ -3969,8 +3965,8 @@ export default function App() {
                   ...p,
                   activeWallId: wallId,
                   activeBoxId: boxId,
-                  selectedHandleId: handleId,
-                  selectedDoorId: null,
+                  selectedHandleId: null,
+                  selectedDoorId: p.walls.find(w=>w.id===wallId)?.boxes.find(b=>b.id===boxId)?.handles.find(h=>h.id===handleId)?.doorId??null,
                   selectedOpeningId: null,
                   selectedColumnId: null,
                   selectedApplianceId: null,
@@ -4414,12 +4410,12 @@ export default function App() {
                   setProject((p) => ({
                     ...p,
                     activeBoxId: boxId,
-                    selectedDoorId: null,
+                    selectedDoorId: p.walls.find(w=>w.id===p.activeWallId)?.boxes.find(b=>b.id===boxId)?.handles.find(h=>h.id===handleId)?.doorId??null,
                     selectedOpeningId: null,
                     selectedColumnId: null,
                     selectedApplianceId: null,
                     selectedShelfId: null,
-                    selectedHandleId: handleId,
+                    selectedHandleId: null,
                     selectedFrameId: null,
                     selectedUnitDivider: null,
                     selectedUnit: null,

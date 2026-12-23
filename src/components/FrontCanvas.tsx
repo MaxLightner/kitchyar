@@ -1,3 +1,4 @@
+import { frontPanelHandles } from '../cad/frontLeafModel';
 import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
@@ -60,6 +61,7 @@ import {
   getBoxCarpentryElements,
   getBoxFrameInsets,
   getDoorFrontPanels,
+  effectiveInteriorShelves,
   findParentBoxForAppliance,
   effectiveHoodKind,
   getBoxSideExposure,
@@ -4470,7 +4472,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                     );
                   })}
 
-                  {box.shelves.map((sh) => {
+                  {effectiveInteriorShelves(box,wall).map((sh) => {
                     const isShSel = sh.id === selectedShelfId;
                     if (sh.orient === 'vertical') {
                       const innerTop = by + topPad + insets.top * s;
@@ -4571,10 +4573,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                     );
                   })}
 
-                  {!doorsHidden && box.handles.flatMap((h) => {
-                    const source = box.doors.find((d) => d.id === h.doorId);
-                    if (!source) return [];
-                    return getDoorFrontPanels(box, source, wall).map(({door, trimTop, trimBottom}) => {
+                  {!doorsHidden && box.doors.flatMap(source=>getDoorFrontPanels(box,source,wall)).flatMap(({door,trimTop,trimBottom})=>frontPanelHandles(box,door).map(h=> {
                     const apronExtraPx = getApronExtraTopCm(box, door) * s;
                     const dx = bx + (insets.left + door.startCm * scaleX) * s + 1.5;
                     const dw = Math.max(6, door.widthCm * scaleX * s - 3);
@@ -4610,7 +4609,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                       <g
                         key={h.id + ":" + dx + ":" + dy}
                         style={{ cursor: tool === 'eraser' ? 'not-allowed' : 'pointer' }}
-                        data-handle-id={h.id}
+                        data-handle-id={door.frontLeafParentId?undefined:h.id}
+                        data-door-id={door.frontLeafParentId?door.id:undefined}
                         data-box-id={box.id}
                       >
                         {h.orient === 'vertical' ? (
@@ -4689,8 +4689,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                         )}
                       </g>
                     );
-                    });
-                  })}
+                    }))}
 
                   {isAct && tool === 'move' && box.type !== 'fridge' && (
                     <>

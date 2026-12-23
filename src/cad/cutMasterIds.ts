@@ -5,7 +5,7 @@ import { APRON_SINK_DEPTH_CM, CABINET_BACK_CM, CABINET_BOARD_CM, CORNER_FILLER_C
 import { drawerMountingBounds } from './drawerMounting';
 import type { CutEdge, CutGroove, EdgeOperations } from './cutMaster';
 import { buildDrawerParts, type CarcassPart } from './carcassParts';
-import { findParentBoxForAppliance, getBoxFrameInsets, getDoorFrontPanels } from './doorRules';
+import { findParentBoxForAppliance, getBoxFrameInsets, getDoorFrontPanels, effectiveInteriorShelves } from './doorRules';
 import type {
   CabinetBox,
   DoorUnit,
@@ -150,7 +150,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const frame = getBoxFrameInsets(box);
       const widthScale = Math.max(0.2,(box.width-frame.left-frame.right)/Math.max(1,box.width));
       // 5. Interior Shelves
-      box.shelves.forEach((sh) => {
+      effectiveInteriorShelves(box,wall).forEach((sh) => {
         const bounds=wardrobeOpeningBounds(box,sh.startCm,sh.endCm,frame,widthScale);
         const spanMm = Math.max(60,Math.round(isSharedWardrobe(box)?(bounds.right-bounds.left)*10:(sh.endCm-sh.startCm)*widthScale*10-2*boardMm));
         const isVert = sh.orient === 'vertical';

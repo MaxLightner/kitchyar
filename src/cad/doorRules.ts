@@ -1,3 +1,4 @@
+import { projectedLeaf, frontPanelHandles, hardwareAllowed } from './frontLeafModel';
 import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
 import { builtinInstallation, isUpper as isUpperInstallation } from './builtinInstallation';
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
@@ -3788,7 +3789,7 @@ function getDoorFrontPanelsRaw(box: CabinetBox, door: DoorUnit, wall: Wall, incl
 
 /** Split physical hinged leaves at the same height as the manufactured partition.
  * Equipment apertures remain independent; older synthetic drawer-band splits are ignored. */
-export function getDoorFrontPanels(box:CabinetBox,door:DoorUnit,wall:Wall,includeInside=false):ReturnType<typeof getDoorFrontPanelsRaw>{
+function getPhysicalDoorSections(box:CabinetBox,door:DoorUnit,wall:Wall,includeInside=false):ReturnType<typeof getDoorFrontPanelsRaw>{
   const raw=getDoorFrontPanelsRaw(box,isTallRun(box)&&door.tallDoorSplit?{...door,tallDoorSplit:false,drawerBand:undefined}:door,wall,includeInside);
   if(!isTallRun(box))return raw;
   const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
@@ -3801,6 +3802,64 @@ export function getDoorFrontPanels(box:CabinetBox,door:DoorUnit,wall:Wall,includ
     for(let i=1;i<pts.length;i++)if(pts[i]-pts[i-1]>cap+.05)pts.splice(i,0,pts[i-1]+Math.min(cap,pts[i]-pts[i-1]-35));
     if(pts.length===2)return [panel];
     return pts.slice(1).map((y,i)=>({...panel,trimBottom:pts[i],trimTop:h-y,compartmentKey:(panel.compartmentKey??'wardrobe-height')+':'+i}));
+  });
+}
+
+/** Shared physical front projection. A horizontal pencil split retains the
+ * carcass column, but each leaf has its own enduring identity, hardware,
+ * material and handle. Every consumer (picking, 3D and cut list) sees this. */
+export function getDoorFrontPanels(box:CabinetBox,source:DoorUnit,wall:Wall,includeInside=false):ReturnType<typeof getPhysicalDoorSections>{
+  const raw=getPhysicalDoorSections(box,source,wall,includeInside);
+  const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
+  const base=box.elevY+box.plinth+inset.bottom;
+  return raw.flatMap((panel,section)=>{
+    const d=panel.door,low=panel.trimBottom,high=h-panel.trimTop,span=high-low;
+    if(d.kind==='lift'&&d.drawerRatios.length&&d.hardwareKind!=='lift-bifold'){
+      const pts=[0,...d.drawerRatios,1];
+      return pts.slice(1).map((end,row)=>{
+        const top=high-pts[row]*span,bottom=high-end*span;
+        const id=raw.length===1?(source.frontLeafIds?.[row]??source.id+':leaf:'+row):source.id+':section:'+section+':leaf:'+row;
+        const kind=d.frontCutHinges?'door' as const:'lift' as const;
+        const shape={...d,kind,drawerRatios:[],hardwareKind:d.hardwareKind==='pantry-pullout'?'pantry-pullout' as const:undefined};
+        return {...panel,door:projectedLeaf(box,source,shape,id,row,top-bottom,base+bottom),trimTop:h-top,trimBottom:bottom,compartmentKey:'pencil-leaf:'+row};
+      });
+    }
+    // Automatically separated tall fronts also receive a separate identity.
+    if(d.kind==='door'&&(raw.length>1||panel.compartmentKey)&&panel.compartmentKey!=='wardrobe-inside'){
+      const id=source.id+':section:'+section;
+      return [{...panel,door:projectedLeaf(box,source,d,id,0,span,base+low)}];
+    }
+    // Legacy pantry on an unsplit lift must never animate like a top hinge.
+    if(d.hardwareKind==='pantry-pullout'&&d.kind==='lift')return [{...panel,door:{...d,kind:'door',drawerRatios:[],frontCutHinges:false}}];
+    return [panel];
+  });
+}
+export function findPhysicalFront(box:CabinetBox,wall:Wall,id:string|null|undefined){
+  if(!id)return undefined;
+  for(const parent of box.doors)for(const panel of getDoorFrontPanels(box,parent,wall)){
+    if(panel.door.id===id)return {parent,panel};
+  }
+  return undefined;
+}
+export function pantryFronts(box:CabinetBox,wall:Wall){
+  return box.doors.flatMap(d=>getDoorFrontPanels(box,d,wall)).filter(p=>p.door.hardwareKind==='pantry-pullout');
+}
+/** Shelves inside the actual pull-out envelope are not cut or rendered.
+ * Preserve unaffected neighbouring shelves and the authored original so
+ * changing the hardware back restores the original configuration. */
+export function effectiveInteriorShelves(box:CabinetBox,wall:Wall){
+  const pantry=pantryFronts(box,wall);
+  if(!pantry.length)return box.shelves;
+  const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
+  return box.shelves.flatMap(sh=>{
+    if(sh.orient==='vertical')return pantry.some(p=>{const x=sh.startCm+(sh.xRatio??.5)*(sh.endCm-sh.startCm);return x>p.door.startCm+.1&&x<p.door.startCm+p.door.widthCm-.1})?[]:[sh];
+    const y=h*(1-sh.yRatio);let spans=[{s:sh.startCm,e:sh.endCm}];
+    for(const p of pantry){
+      if(y<=p.trimBottom+.8||y>=h-p.trimTop-.8)continue;
+      const l=p.door.startCm,r=l+p.door.widthCm;
+      spans=spans.flatMap(v=>r<=v.s+.1||l>=v.e-.1?[v]:[{s:v.s,e:Math.min(v.e,l)},{s:Math.max(v.s,r),e:v.e}].filter(v=>v.e-v.s>=10));
+    }
+    return spans.map((v,i)=>({...sh,id:i===0?sh.id:sh.id+':pantry:'+i,startCm:v.s,endCm:v.e}));
   });
 }
 
@@ -5775,7 +5834,7 @@ export function applyHardwareKindToDoors(
     if (door.kind === 'fridge' || door.kind === 'open' || door.kind === 'rail') continue;
     if (targetDoorIds && !targetDoorIds.includes(door.id)) continue;
 
-    if (hardwareKind === 'lift-bifold' && (!isWall || door.kind === 'drawer')) continue;
+    if (!hardwareAllowed(box,door,hardwareKind)) continue;
     const previousHardware = door.hardwareKind;
     const split = BIFOLD_SPLIT;
     door.hardwareKind = hardwareKind;
@@ -5793,6 +5852,7 @@ export function applyHardwareKindToDoors(
     }
     if (hardwareKind === 'pantry-pullout') {
       door.hingeSide = undefined;
+      if(!door.frontLeafIds?.length){door.kind='door';door.drawerRatios=[];door.drawerBand=undefined;door.lowerDrawers=undefined;door.frontCutHinges=false;}
     } else if (hardwareKind === 'lift-bifold') {
       const previousRows = door.kind === 'lift' ? [0, ...door.drawerRatios, 1] : [0, 1];
       for (const handle of box.handles) {

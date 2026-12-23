@@ -6,7 +6,7 @@ import { buildFrameParts } from './frameManufacturing';
 import { APPLIANCE_CONFIGS } from './constants';
 import { buildCarcassParts, subtractStock, type CarcassPart, type StockCuboid } from './carcassParts';
 import { CABINET_BOARD_CM, FRIDGE_FRAME_CM, CORNER_FILLER_CM } from './constants';
-import { getBoxFrameInsets } from './doorRules';
+import { getBoxFrameInsets, getDoorFrontPanels, pantryFronts, effectiveInteriorShelves } from './doorRules';
 import { isVoidUnit, resolveCabinetUnits } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, CabinetUnit, Wall } from './types';
 
@@ -90,8 +90,38 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
     const add=(id:string,kind:CarcassPart['kind'],stock:StockCuboid)=>{
       if(stock[3]>stock[0]&&stock[4]>stock[1]&&stock[5]>stock[2])parts.push({id,kind,stock,solids:[stock],grooves:[]});
     };
-    for(const [i,y] of wardrobeHeightSeams(box,wall).entries()){
-      if(wardrobeSeamClear(box,wall,unit.startCm,unit.endCm,y))add('wardrobe-upper-divider-'+i,'shelf',[t,y-t/2,1.9,w-t,y+t/2,d-2]);
+    // Physical front seams own real horizontal compartment partitions.
+    // A pull-out only consumes its own vertical envelope, with local mounting
+    // sides where its leaf is narrower than the physical carcass.
+    const panels=box.doors.filter(v=>v.startCm>=unit.startCm-.05&&v.startCm+v.widthCm<=unit.endCm+.05).flatMap(v=>getDoorFrontPanels(box,v,wall));
+    const frontH=h-frame.top-frame.bottom;
+    const pantries=panels.filter(p=>p.door.hardwareKind==='pantry-pullout');
+    const local=(x:number)=>frame.left+x*scale-x0;
+    const seams=wardrobeHeightSeams(box,wall).filter(y=>wardrobeSeamClear(box,wall,unit.startCm,unit.endCm,y));
+    const physicalSeams=[...seams,...panels.filter(p=>p.compartmentKey?.startsWith('pencil-leaf:')).flatMap(p=>[p.trimBottom+frame.bottom,frontH-p.trimTop+frame.bottom])]
+      .filter(y=>y>2*t&&y<h-2*t).sort((a,b)=>a-b).filter((y,i,arr)=>i===0||Math.abs(y-arr[i-1])>.2);
+    const shelfList=effectiveInteriorShelves(box,wall);
+    for(const [i,y] of physicalSeams.entries()){
+      let spans=[{l:t,r:w-t}];
+      for(const p of pantries){
+        if(y<=p.trimBottom+frame.bottom+.8||y>=frontH-p.trimTop+frame.bottom-.8)continue;
+        const l=local(p.door.startCm),r=local(p.door.startCm+p.door.widthCm);
+        spans=spans.flatMap(v=>r<=v.l||l>=v.r?[v]:[{l:v.l,r:Math.min(v.r,l)},{l:Math.max(v.l,r),r:v.r}].filter(v=>v.r-v.l>5));
+      }
+      for(const [j,v] of spans.entries()){
+        const existing=shelfList.some(sh=>sh.orient!=='vertical'&&Math.abs(frame.bottom+frontH*(1-sh.yRatio)-y)<.8&&local(sh.startCm)<=v.l+.8&&local(sh.endCm)>=v.r-.8);
+        if(!existing)add(seams.some(v=>Math.abs(v-y)<.2)?'wardrobe-upper-divider-'+seams.findIndex(v=>Math.abs(v-y)<.2)+(j?'-'+j:''):'front-compartment-divider-'+i+'-'+j,'shelf',[v.l,y-t/2,1.9,v.r,y+t/2,d-2]);
+      }
+    }
+    const finishedSides=new Set<string>();
+    for(const p of pantries){
+      const lo=Math.max(t,p.trimBottom+frame.bottom+t/2),hi=Math.min(h-t,frontH-p.trimTop+frame.bottom-t/2);
+      for(const x of [p.door.startCm,p.door.startCm+p.door.widthCm]){
+        if(x<=unit.startCm+.1||x>=unit.endCm-.1)continue;
+        const px=local(x),key=px.toFixed(2)+':'+lo.toFixed(2)+':'+hi.toFixed(2);
+        if(finishedSides.has(key))continue;finishedSides.add(key);
+        add('pantry-side-'+p.door.id+'-'+x,'side-left',[px-t/2,lo,1.9,px+t/2,hi,d-2]);
+      }
     }
     if(unit.kind==='oven'){
       for(const a of wall.appliances.filter(a=>unit.applianceIds.includes(a.id)&&isBuiltIn(a.kind))){

@@ -88,9 +88,11 @@ export function applyFrontCut(box: CabinetBox, cut: FrontCut) {
       box.unitDividers = [...box.unitDividers, cut.ratio].sort((a, b) => a - b);
     }
   } else {
+    const priorIds=source.frontLeafIds??Array.from({length:source.drawerRatios.length+1},(_,i)=>source.id+':leaf:'+i);
+    const nextIds=[...priorIds];nextIds.splice(cut.row+1,0,uid('leaf'));
     const stackingHinges = source.frontCutHinges || source.kind === 'door' || source.kind === 'open';
     const door: DoorUnit = { ...source, kind: source.kind === 'drawer' ? 'drawer' : 'lift',
-      frontCutHinges: stackingHinges, drawerRatios: [...source.drawerRatios, cut.ratio].sort((a, b) => a - b) };
+      frontLeafIds:source.kind==='drawer'?undefined:nextIds,frontCutHinges: stackingHinges, drawerRatios: [...source.drawerRatios, cut.ratio].sort((a, b) => a - b) };
     box.doors = [...others, door].sort((a, b) => a.startCm - b.startCm);
     if (canDoorOpenIn3D(box, source, cut.row)) {
       box.handles = [...box.handles.map(handle => handle.doorId === source.id && handle.rowIndex > cut.row
@@ -147,9 +149,9 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
         const ratio=(top-y)/h;
         if(y-bottom<12||top-y<12)continue;
         const start=Math.min(...group.map(v=>v.startCm)),end=Math.max(...group.map(v=>v.startCm+v.widthCm));
-        if(group.length>1&&group.every(v=>v.kind==='door'&&!v.drawerRatios.length)){
+        if(group.length>1&&group.every(v=>v.kind==='door'&&!v.drawerRatios.length&&!v.frontLeafSettings)) {
           const first=group[0];
-          const merged:DoorUnit={...first,startCm:start,widthCm:end-start,kind:'lift',drawerRatios:[ratio],frontCutHinges:false,hardwareKind:undefined,hingeSide:undefined};
+          const merged:DoorUnit={...first,startCm:start,widthCm:end-start,kind:'lift',drawerRatios:[ratio],frontLeafIds:[uid('leaf'),uid('leaf')],frontCutHinges:false,hardwareKind:undefined,hingeSide:undefined};
           group.forEach(v=>ids.add(v.id));
           box.doors=box.doors.filter(v=>!group.some(g=>g.id===v.id));box.doors.push(merged);
           box.handles=box.handles.filter(v=>!group.some(g=>g.id===v.doorId));
@@ -176,7 +178,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
     }else{
       d.kind='drawer';d.drawerRatios=ratios;d.drawerBand=undefined;d.lowerDrawers=undefined;d.frontCutHinges=false;
     }
-    d.hardwareKind=undefined;d.hingeSide=undefined;
+    d.hardwareKind=undefined;d.hingeSide=undefined;d.frontLeafIds=undefined;d.frontLeafSettings=undefined;
     box.handles=box.handles.filter(v=>v.doorId!==d.id);
     count++;ids.add(d.id);
   }

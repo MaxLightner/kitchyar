@@ -1,3 +1,5 @@
+import { updateFrontSettings, hardwareAllowed, frontPanelHandles } from './frontLeafModel';
+import { effectiveInteriorShelves } from './doorRules';
 import test from 'node:test';
 import {applyHorizontalPencil} from './frontCut';
 import assert from 'node:assert/strict';
@@ -86,4 +88,29 @@ test('drawer pencil range changes multiple columns and tall drawers stay below d
  assert(applyHorizontalPencil(w,b,10,90,40,'equal3')>0);
  synchronizeLiveUnitLayouts(old,p);
  assert(b.doors.every(d=>d.kind==='door'&&d.lowerDrawers?.heightCm===60&&d.lowerDrawers.count===3));
+});
+
+test('pencil leaves retain separate handles, finishes and physical cut parts',()=>{
+ const {p,w}=example();const b=createEmptyBox('tall',0,100);b.height=260;w.boxes.push(b);initializeProjectUnits(p);
+ const before=structuredClone(p);assert(applyHorizontalPencil(w,b,25,25,140,'free')>0);synchronizeLiveUnitLayouts(before,p);
+ const parent=b.doors[0];const panels=getDoorFrontPanels(b,parent,w);assert.equal(panels.length,2);
+ const [a,c]=panels.map(v=>v.door);assert.notEqual(a.id,c.id);
+ const old=structuredClone(p);assert(updateFrontSettings(b,parent,a,{x:.15,y:.85,style:'knob',finish:'walnut'})===true);
+ synchronizeLiveUnitLayouts(old,p);
+ const after=getDoorFrontPanels(b,b.doors[0],w).map(v=>v.door);
+ assert.equal(after[0].id,a.id);assert.equal(after[1].id,c.id);assert.equal(after[0].finish,'walnut');assert.notEqual(after[1].finish,'walnut');
+ assert.equal(frontPanelHandles(b,after[0])[0].style,'knob');assert.notEqual(frontPanelHandles(b,after[1])[0].style,'knob');
+ const cuts=collectCutMasterParts(p).filter(c=>c.boxId===b.id&&c.category==='DOOR');assert(cuts.length>=2);assert(cuts.some(c=>c.materialSig.includes('walnut')));
+});
+test('pantry override on divided tall leaf wins over lift, clears only its envelope',()=>{
+ const {p,w}=example();const b=createEmptyBox('tall',0,100);b.height=260;w.boxes.push(b);initializeProjectUnits(p);
+ assert(applyHorizontalPencil(w,b,25,25,140,'free')>0);
+ const parent=b.doors[0],panels=getDoorFrontPanels(b,parent,w),a=panels[0].door;
+ assert(hardwareAllowed(b,a,'pantry-pullout'));assert(!hardwareAllowed(b,a,'corner'));
+ assert(updateFrontSettings(b,parent,a,{hardware:'pantry-pullout'}));
+ const after=getDoorFrontPanels(b,parent,w);assert.equal(after[0].door.kind,'door');assert.equal(after[0].door.hardwareKind,'pantry-pullout');assert.notEqual(after[1].door.hardwareKind,'pantry-pullout');
+ b.shelves.push({id:'probe',startCm:0,endCm:100,yRatio:.2});
+ const shelves=effectiveInteriorShelves(b,w);assert(shelves.some(v=>v.startCm>=after[0].door.startCm+after[0].door.widthCm-.1));assert(!shelves.some(v=>v.startCm<after[0].door.startCm+after[0].door.widthCm-.1&&v.endCm>after[0].door.startCm+.1));
+ assert(buildUnitCarcasses(b,w).some(v=>v.parts.some(part=>part.id.startsWith('pantry-side-'))));
+ const base=createEmptyBox('base',0,60);assert(!hardwareAllowed(base,a,'lift-bifold'));
 });
