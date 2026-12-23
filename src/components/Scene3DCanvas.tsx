@@ -121,7 +121,7 @@ import { wideViewVerticalFov, WideViewMode } from '../ar/wideView';
 
 const APPLIANCE_ORDER: ApplianceKind[] = APPLIANCE_PLACEABLE_ORDER;
 const OPENING_ORDER: OpeningKind[] = ['window', 'door', 'column'];
-const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall', 'closet'];
+const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall'];
 const HANDLE_STYLE_ORDER = HANDLE_STYLES.map(style => style.id);
 
 interface Scene3DCanvasProps {
@@ -217,6 +217,7 @@ interface Scene3DCanvasProps {
   onToggleLightBoxes: (boxIds: string[]) => void;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
+  onFrontCutRange?: (wallId:string,x0:number,x1:number,y:number)=>void;
   stagedFrontCut?: {wallId:string;boxId:string;cut:FrontCut}|null;
   onFillGap?: (wallId:string,x:number,y:number)=>void;
   onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
@@ -1580,8 +1581,14 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       return bestNode||bestLine;
     };
+    let pencilPress:{id:number;wallId:string;x:number;y:number}|null=null;
     const onPointerDown = (e: PointerEvent) => {
       if(arSession.pointerDown(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if(propsRef.current.tool==='front-cut'&&e.button===0&&!arSession.editingBlocked&&propsRef.current.onFrontCutRange){
+        e.preventDefault();e.stopImmediatePropagation();if(pencilPress){pencilPress=null;controls.enabled=!arSession.active;return;}
+        const {topData,topPoint}=raycastWithHandleSpots(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));const tr=topData&&builtRef.current?.wallTransforms.get(topData.wallId);
+        if(topData?.boxId&&topPoint&&tr){pencilPress={id:e.pointerId,wallId:topData.wallId,x:scratchRel.copy(topPoint).sub(tr.origin).dot(tr.tangent)/CM,y:topPoint.y/CM};controls.enabled=false;try{dom.setPointerCapture(e.pointerId);}catch{}}return;
+      }
       if(propsRef.current.tool==='measure' && e.button===0 && !arSession.editingBlocked){
         e.preventDefault();e.stopImmediatePropagation();if(rulerPointer!==null)return;
         rulerPointer=e.pointerId;controls.enabled=false;
@@ -2177,6 +2184,10 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if(pencilPress?.id===e.pointerId){const start=pencilPress;pencilPress=null;controls.enabled=!arSession.active;try{if(dom.hasPointerCapture(e.pointerId))dom.releasePointerCapture(e.pointerId);}catch{}
+        const {topData,topPoint}=raycastWithHandleSpots(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));const tr=builtRef.current?.wallTransforms.get(start.wallId);
+        if(propsRef.current.tool==='front-cut'&&tr){const end=topPoint&&topData?.wallId===start.wallId?scratchRel.copy(topPoint).sub(tr.origin).dot(tr.tangent)/CM:start.x;propsRef.current.onFrontCutRange?.(start.wallId,start.x,end,start.y);}return;
+      }
       if(propsRef.current.viewportActive===false)return;
       if(rulerPointer===e.pointerId){
         rulerPointer=null;propsRef.current.onRulerGesture?.(rulerRaw(e.clientX,e.clientY),'end');
@@ -2344,7 +2355,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         if (data?.boxId && topPoint && transform) {
           const x = scratchRel.copy(topPoint).sub(transform.origin).dot(transform.tangent) / CM;
           cur.onFrontCut(data.wallId, data.boxId, x, topPoint.y / CM);
-        } else cur.onFrontCutOrient(cur.frontCutOrient === 'vertical' ? 'horizontal' : 'vertical');
+        }
         return;
       }
       if(cur.tool==='cab-draw'&&isFreestandingKind(cur.drawBoxKind)&&(!data||!topPoint)){
@@ -3193,6 +3204,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     dom.addEventListener('pointerleave', onPointerLeave);
     window.addEventListener('pointermove', onPointerMove);
     const onPointerCancel = (e: PointerEvent) => {
+      if(pencilPress?.id===e.pointerId){pencilPress=null;controls.enabled=!arSession.active;return;}
       if(rulerPointer===e.pointerId){rulerPointer=null;propsRef.current.onRulerGesture?.(null,'cancel');controls.enabled=!arSession.active;return;}
       const diningDrag = drag3DRef.current;
       if (diningDrag?.kind === 'move-dining' && diningDrag.rotationTouch?.id === e.pointerId) {

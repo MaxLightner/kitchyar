@@ -16,6 +16,7 @@ import {
   DRAWER_PATTERNS,
   FRAME_WIDTH_OPTIONS,
   FRIDGE_FRAME_CM,
+  FRIDGE_TOP_GAP_CM,
   FRIDGE_MODELS,
   LIFT_PATTERNS,
   MAX_DOOR_CM,
@@ -129,7 +130,7 @@ export function createEmptyBox(
     if (st) elevY = st.wallCabElevCm;
   } else if (kind === 'fridge') {
     const fm = FRIDGE_MODELS[opts?.fridgeModel || 'fridge-sbs-homebar'];
-    height = fm.height + (hasFrame ? FRIDGE_FRAME_CM : 0);
+    height = fm.height + FRIDGE_TOP_GAP_CM;
     depth = fm.depth;
   }
 
@@ -3268,7 +3269,7 @@ export function placeFridgeOnWall(
 ): { ok: boolean; fridgeId?: string; carved?: boolean; message: string } {
   const cfg = FRIDGE_MODELS[model];
   const width = cfg.width + (hasFrame ? FRIDGE_FRAME_CM * 2 + 2 : 0);
-  const fridgeTotalHeight = cfg.height + (hasFrame ? FRIDGE_FRAME_CM : 0);
+  const fridgeTotalHeight = cfg.height + FRIDGE_TOP_GAP_CM;
   const blocked = getCornerBlockedZonesForWall(wall, allWalls, cornerOwners);
 
   let offsetX = Math.round(desiredOffsetX / 5) * 5;
@@ -4689,7 +4690,7 @@ export function updateFridgeBoxModelAndSize(
       ? currentBodyW
       : cfg.width;
   const targetW = bodyW + (hasFrame ? FRIDGE_FRAME_CM * 2 + 2 : 0);
-  const targetH = cfg.height + (hasFrame ? FRIDGE_FRAME_CM : 0);
+  const targetH = cfg.height + FRIDGE_TOP_GAP_CM;
 
   // Changing the fridge is a model-selection operation, not a placement
   // rejection. Keep its visual center as stable as the wall allows, and

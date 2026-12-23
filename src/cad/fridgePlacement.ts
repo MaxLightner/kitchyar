@@ -1,4 +1,4 @@
-import { FRIDGE_FRAME_CM, FRIDGE_MODELS } from './constants';
+import { FRIDGE_FRAME_CM, FRIDGE_TOP_GAP_CM, FRIDGE_MODELS } from './constants';
 import type { CabinetBox, FridgeModel, Wall } from './types';
 
 /** The source model's published physical depth, never the cabinet-frame depth. */
@@ -11,7 +11,7 @@ export function fridgeFrontCm(model: FridgeModel | undefined, frameDepthCm: numb
   return Math.max(fridgeDepthCm(model) + 3, frameDepthCm + 18);
 }
 
-/** Keep the underside of an upper fridge cabinet within 5cm of the real
+/** Keep the underside of an upper fridge cabinet exactly 10cm of the real
  * refrigerator top, including in older saved projects.
  * Linked cabinet's top is retained as much as its physical height allows. */
 export function alignAboveFridge(wall: Wall, fridge: CabinetBox): void {
@@ -20,11 +20,11 @@ export function alignAboveFridge(wall: Wall, fridge: CabinetBox): void {
   if (!upper) return;
   const modelHeight = FRIDGE_MODELS[fridge.fridgeModel ?? 'side-by-side']?.height ?? 185;
   const hasFrame = fridge.hasFridgeFrame ?? true;
-  const gapCm = hasFrame ? FRIDGE_FRAME_CM : 3;
+  const gapCm = FRIDGE_TOP_GAP_CM;
   const bottom = fridge.elevY + modelHeight + gapCm;
   const top = upper.elevY + upper.height;
   // The vertical frame and upper cabinet touch; no oversized void remains.
-  fridge.height = modelHeight + (hasFrame ? FRIDGE_FRAME_CM : 0);
+  fridge.height = modelHeight + FRIDGE_TOP_GAP_CM;
   upper.elevY = bottom;
   upper.height = Math.max(20, top - bottom);
   upper.offsetX = fridge.offsetX;

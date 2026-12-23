@@ -185,15 +185,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             دیتیل
           </span>
 
-          <button
-            type="button"
-            onClick={() => onSelectTool('doors')}
-            aria-pressed={activeTool === 'doors'}
-            className={btnCls(activeTool === 'doors')}
-          >
-            <DoorClosed className="w-3.5 h-3.5" />
-            <span>درب‌گذاری</span>
-          </button>
 
           <button type="button" data-testid="dock-tool-front-cut" onClick={() => onSelectTool('front-cut')}
             aria-pressed={activeTool === 'front-cut'} className={btnCls(activeTool === 'front-cut')}>
@@ -246,15 +237,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <span>رنگ و متریال</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onSelectTool('pencil')}
-            aria-pressed={activeTool === 'pencil' || activeTool === 'skeleton'}
-            className={btnCls(activeTool === 'pencil' || activeTool === 'skeleton')}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>یونیت و طبقه</span>
-          </button>
 
           <button
             type="button"

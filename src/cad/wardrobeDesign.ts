@@ -29,7 +29,7 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
     const a=next.walls.find(w=>w.id===j?.wallAId),b=next.walls.find(w=>w.id===j?.wallBId);
     if(!j||!a||!b||analyzeCornerJunction(a,j.wallAEnd,b,j.wallBEnd).kind!=='inside-90')return fail('یک کنج داخلی ۹۰ درجه انتخاب کنید');
     const {lengthA,lengthB,depthA,depthB,height}=action;
-    if(![lengthA,lengthB,depthA,depthB,height].every(Number.isFinite)||lengthA>a.length||lengthB>b.length||depthA<30||depthB<30||depthA>120||depthB>120||height<80||height>Math.min(a.height,b.height)||lengthA<depthB+30||lengthB<depthA+30)return fail('ابعاد برای این کنج کافی نیست یا از دیوار بیشتر است');
+    if(![lengthA,lengthB,depthA,depthB,height].every(Number.isFinite)||lengthA>a.length||lengthB>b.length||depthA<30||depthB<30||depthA>120||depthB>120||height<(action.tier==='wall'?30:80)||height>Math.min(a.height,b.height)||lengthA<depthB+30||lengthB<depthA+30)return fail('ابعاد برای این کنج کافی نیست یا از دیوار بیشتر است');
     if(action.shape==='L'||action.shape==='45'){
       const tier=action.tier??'closet';
       const owner=createEmptyBox(tier,j.wallAEnd==='start'?0:a.length-lengthA,lengthA,{settings:next.settings});

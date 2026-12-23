@@ -6,7 +6,7 @@ import { auditKitchen } from './cad/kitchenAudit';
 import { repairKitchenIssues } from './cad/kitchenRepair';
 import type { CabinetLighting } from './cad/types';
 import { SelectionPicker, type OfferSelection, type PickCandidate, type SurfaceSelection } from './components/SelectionPicker';
-import { applyFrontCut, findFrontCut, type FrontCut } from './cad/frontCut';
+import { applyFrontCut, findFrontCut, applyHorizontalPencil, HORIZONTAL_PENCIL_MODES, type HorizontalPencilMode, type FrontCut } from './cad/frontCut';
 import { hasWallSegment } from './cad/wallSnap';
 import { NumberPadDialog } from './components/NumberPadDialog';
 import { CustomerPhoneLink } from './components/CustomerPhoneLink';
@@ -29,6 +29,7 @@ import {
   DEFAULT_PROJECT_SETTINGS,
   DOOR_STYLE_META,
   FRIDGE_FRAME_CM,
+  FRIDGE_TOP_GAP_CM,
   FRIDGE_MODELS,
   HARDWARE_KIND_META,
   OPENING_DEFAULTS,
@@ -335,6 +336,7 @@ export default function App() {
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
+  const [cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'>('base');
   const [workshop, setWorkshop] = useState<'units' | 'corner' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
   useEffect(()=>{sessionStorage.removeItem('kitchyar-resume-cut');},[]);
   const [rulers, setRulers] = useState<MeasureRuler[]>([]);
@@ -486,7 +488,9 @@ export default function App() {
   const [drawBoxKind, setDrawBoxKind] = useState<BoxKind>('base');
   const [drawCornerSide,setDrawCornerSide]=useState<'left'|'right'|undefined>();
   const [doorOrient, setDoorOrient] = useState<Orientation>('vertical');
-  const [frontCutOrient, setFrontCutOrient] = useState<Orientation>('vertical');
+  const frontCutOrient:Orientation='horizontal';
+  const setFrontCutOrient=(_orientation:Orientation)=>{};
+  const [pencilMode,setPencilMode]=useState<HorizontalPencilMode>('free');
   const frontCutDraftRef = useRef<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
   const [frontCutPending,setFrontCutPending] = useState(false);
   const [stagedFrontCut,setStagedFrontCut]=useState<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
@@ -751,19 +755,20 @@ export default function App() {
     showToast(`فاصلهٔ ${result.width} سانتی‌متری پر شد`);
   };
 
-  const cutFront = (wallId: string, boxId: string, x: number, y: number) => {
-    const next = cloneProject(getProject());
-    const wall = next.walls.find(item => item.id === wallId);
-    const box = wall?.boxes.find(item => item.id === boxId);
-    if (!wall || !box) return;
-    const zones = getCornerBlockedZonesForWall(wall, next.walls, next.cornerOwners);
-    const cut = findFrontCut(wall, box, frontCutOrient, x, y, zones);
-    if (!cut) return showToast('روی بخش قابل تقسیم نما کلیک کنید');
-    frontCutDraftRef.current={wallId,boxId,cut};
-    setFrontCutPending(true);
-    setStagedFrontCut({wallId,boxId,cut});
-    showToast('محل برش را تنظیم کنید سپس تأیید کنید');
+  const cutFrontRange = (wallId:string,x0:number,x1:number,y:number) => {
+    const source=getProject(),next=cloneProject(source),wall=next.walls.find(w=>w.id===wallId);
+    if(!wall)return;
+    const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
+    let count=0;
+    for(const box of wall.boxes){
+      if(Math.max(x0,x1)<box.offsetX||Math.min(x0,x1)>box.offsetX+box.width)continue;
+      count+=applyHorizontalPencil(wall,box,x0,x1,y,pencilMode,zones);
+    }
+    if(!count){showToast('محل مناسب برای این تقسیم انتخاب نشده');return;}
+    next.activeWallId=wallId;next.selectedDoorId=null;next.selectedUnit=null;next.doorsHidden=false;
+    commitState(next,true,source);cancelFrontCut();
   };
+  const cutFront = (wallId:string,_boxId:string,x:number,y:number)=>cutFrontRange(wallId,x,x,y);
   const updateFrontCutPreview = useCallback((wallId:string,boxId:string,cut:FrontCut) => {
     const draft=frontCutDraftRef.current;
     if (!draft) return true;
@@ -1518,7 +1523,7 @@ export default function App() {
           b.frames = [...(b.frames ?? []), ...(['left','right','top'] as const).map(side => ({
             id: uid('fr'), side, widthCm: FRIDGE_FRAME_CM,
           }))];
-        b.height = cfg.height + (hasFrame ? FRIDGE_FRAME_CM : 0);
+        b.height = cfg.height + FRIDGE_TOP_GAP_CM;
 
         const targetW = cfg.width + (hasFrame ? FRIDGE_FRAME_CM * 2 + 2 : 0);
         // Frame toggle must resize the surround unconditionally. A neighbor
@@ -1881,6 +1886,27 @@ export default function App() {
     },
     [activeBox, doorTargetWidth]
   );
+
+  const handleDoorSettings=(patch:{hardware?:HardwareKind;style?:HandleStyle;orientation?:Orientation;x?:number;y?:number;length?:number},multi:boolean)=>{
+    const source=getProject(),next=cloneProject(source);
+    const ids=multi&&source.multiSelection?.doorIds.length?source.multiSelection.doorIds:source.selectedDoorId?[source.selectedDoorId]:[];
+    if(!ids.length)return;
+    for(const wall of next.walls)for(const box of wall.boxes)for(const door of box.doors){
+      if(!ids.includes(door.id)||door.kind==='fridge'||door.kind==='open'||door.kind==='rail')continue;
+      if(patch.hardware)applyHardwareKindToDoors(box,[door.id],patch.hardware);
+      if(patch.style||patch.orientation||patch.x!==undefined||patch.y!==undefined||patch.length!==undefined){
+        const old=box.handles.find(h=>h.doorId===door.id);
+        const style=patch.style??old?.style??'simple',orientation=patch.orientation??old?.orient??'vertical';
+        const x=patch.x??old?.xRatio??.86,y=patch.y??old?.yRatio??.18;
+        if(door.kind==='door'&&door.hardwareKind!=='pantry-pullout'&&x!==.5)door.hingeSide=x<.5?'right':'left';
+        applyHandlesToBoxDoors(box,[door.id],style,orientation,{xRatio:x,yRatio:y});
+        for(const h of box.handles.filter(h=>h.doorId===door.id)){
+          if(patch.length!==undefined||old?.lengthCm!==undefined)h.lengthCm=Math.max(0,Math.min(patch.length??old!.lengthCm,orientation==='horizontal'?door.widthCm-2:box.height-box.plinth-2));
+        }
+      }
+    }
+    commitState(next,true,source);
+  };
 
   const handleSetDoorKind = (
     kind: DoorKind,
@@ -3013,7 +3039,7 @@ export default function App() {
       dining: furnitureKind === 'tv' ? 'ست تلویزیون: محل قرارگیری روی کف را انتخاب کنید'
         : 'میز ناهارخوری: ظرفیت را انتخاب کنید و میز را روی کف قرار دهید',
       opening: `درج ${OPENING_LABELS[openingKind]}: اسکرول روی دیوار = تغییر نوع | کلیک = ثبت`,
-      'front-cut': `مداد تقسیم ${frontCutOrient === 'vertical' ? 'عمودی' : 'افقی'}: روی نما تقسیم کنید، در فضای خالی جهت را عوض کنید`,
+      'front-cut': 'مداد تقسیم افقی: کلیک یا درگ روی نما',
       doors: `درب‌گذاری (${doorTargetWidth}cm): اسکرول روی باکس = الگو / تعداد | کلیک بیرون = چرخش`,
       hardware: `نوع یراق (${HARDWARE_KIND_META[hardwareBrush].label}): اسکرول = تغییر یراق | کلیک روی درب = اعمال`,
       'door-style': `مدل درب (${DOOR_STYLE_META[doorStyleBrush].label}): اسکرول = تغییر مدل | کلیک روی درب = اعمال`,
@@ -3543,9 +3569,9 @@ export default function App() {
       />
       </div>
 
-      <div hidden={dialogOpen || ((tool === 'select' || tool === 'move') && !toast)} className="shrink-0 border-b border-slate-200 bg-slate-50">
-        <div className="flex min-h-[76px] items-center justify-center gap-2 overflow-hidden px-2">
-          <div ref={setToolGuideHost} className="kitchyar-tool-guides flex min-w-0 items-center" />
+      <div hidden={dialogOpen || ((tool === 'select' || tool === 'move') && !toast)} className="absolute top-14 inset-x-0 z-[45] pointer-events-none">
+        <div className="flex items-center justify-center gap-2 px-2">
+          <div ref={setToolGuideHost} className="kitchyar-tool-guides flex min-w-0 items-center rounded-lg bg-white/90 shadow" />
           {toast && <div role="status" title={toast} className="min-w-0 truncate rounded-lg bg-slate-900 px-3 py-1 text-[13px] font-bold text-white">{toast}</div>}
         </div>
       </div>
@@ -3622,7 +3648,7 @@ export default function App() {
               drawBoxKind={drawBoxKind}
               onSelectDrawBoxKind={setDrawBoxKind}
               drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
-              onOpenCornerBuilder={()=>setWorkshop('corner')}
+              onOpenCornerBuilder={tier=>{setCornerTier(tier);setWorkshop('corner');}}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -3678,6 +3704,7 @@ export default function App() {
               openingSwing={openingSwing}
               onSetOpeningSwing={setOpeningSwing}
               onSetDoorKind={handleSetDoorKind}
+              onSetDoorSettings={handleDoorSettings}
               onDeleteSelectedBox={handleDeleteSelectedBox}
               onUpdateOpeningNumeric={handleUpdateOpeningNumeric}
               onUpdateRoomColumn={(patch) => {
@@ -3749,7 +3776,7 @@ export default function App() {
                 onToggleLightBoxes={toggleLightBoxes}
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
-                onFrontCut={cutFront}
+                onFrontCut={cutFront} onFrontCutRange={cutFrontRange}
               onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
@@ -4233,7 +4260,7 @@ export default function App() {
                 onSelectSurface={selectSurface}
                 frontCutOrient={frontCutOrient}
                 onFrontCutOrient={setFrontCutOrient}
-                onFrontCut={cutFront}
+                onFrontCut={cutFront} onFrontCutRange={cutFrontRange}
               onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
                 onConfirmOpeningMove={openingId => activeWall && handleMoveOpening(activeWall.id, openingId, -1, true)}
@@ -4564,7 +4591,7 @@ export default function App() {
         <button type="button" className="border border-red-300 text-red-700 rounded px-2 py-1" onClick={clearRulers}>پاک کردن همه</button>
         <button type="button" className="border rounded px-2 py-1" onClick={()=>{forceNewRuler.current=false;cancelRulerDrag();setTool('select');}}>لغو</button>
       </div>}
-      {frontCutPending && tool==='front-cut' && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex gap-2 rounded-xl border bg-white p-2 shadow-lg"><button type="button" data-testid="front-cut-commit" className="bg-emerald-700 text-white rounded-lg px-4 py-2 font-bold" onClick={confirmFrontCut}>تأیید برش</button><button type="button" className="px-3" onClick={cancelFrontCut}>لغو</button></div>}
+      {tool==='front-cut' && !dialogOpen && <div dir="rtl" className="absolute bottom-28 left-1/2 -translate-x-1/2 z-[80] max-w-[88vw] flex gap-1 rounded-xl border bg-white/95 p-1.5 shadow-lg overflow-x-auto" aria-label="الگوی مداد تقسیم">{HORIZONTAL_PENCIL_MODES.map(mode=><button key={mode.id} type="button" onClick={()=>{setPencilMode(mode.id);cancelFrontCut();}} aria-pressed={pencilMode===mode.id} className={'shrink-0 flex flex-col items-center gap-1 rounded-md px-2 py-1 text-xs font-bold '+(mode.id===pencilMode?'bg-indigo-100 ring-1 ring-indigo-600':'hover:bg-slate-100')}><span className="relative w-7 h-9 rounded border border-slate-500 bg-amber-50">{mode.lines.map(p=><span key={p} className="absolute left-0 right-0 border-t border-slate-600" style={{top:p+'%'}}/>)}</span>{mode.label}</button>)}</div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
           max={measurement.max} allowRow={measurement.allowRow} other={measurement.other} error={measurementError}
@@ -4783,7 +4810,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
+      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => setWorkshop(null)} canUndo={historyIdx>0} canRedo={historyIdx<history.length-1}
         historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
           const source=base??getProject();

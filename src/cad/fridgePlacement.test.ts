@@ -30,21 +30,21 @@ test('fridge body uses physical model depth and stands ahead of 60cm cabinet fra
   assert.equal(fridgeFrontCm('fridge-topfreezer-steel', 80), 98);
 });
 
-test('linked upper above standard framed fridge has exactly 5cm gap, preserving top', () => {
+test('linked upper above standard framed fridge has exactly 10cm gap, preserving top', () => {
   const f = fridge();
   const over = upper(228);
   const scene = wall([f, over]);
   alignAboveFridge(scene, f);
-  assert.equal(over.elevY, 190);
-  assert.equal(over.height, 75);
-  assert.equal(over.elevY - 185, 5);
+  assert.equal(over.elevY, 195);
+  assert.equal(over.height, 70);
+  assert.equal(over.elevY - 185, 10);
 });
-test('short refrigerator model lifts upper clearance to no more than 5cm', () => {
+test('short refrigerator model lifts upper clearance to exactly 10cm', () => {
   const f = fridge('fridge-topfreezer-steel', true);
   const over = upper(230);
   alignAboveFridge(wall([f, over]), f);
-  assert.equal(over.elevY, 175);
-  assert.equal(over.elevY - 170, 5);
+  assert.equal(over.elevY, 180);
+  assert.equal(over.elevY - 170, 10);
 });
 test('unframed fridge and independent upper cabinets stay distinct', () => {
   const f = fridge('fridge-combi-white', false);
@@ -54,6 +54,8 @@ test('unframed fridge and independent upper cabinets stay distinct', () => {
   unrelated.linkedToBoxId = undefined;
   const w = wall([f, linked, unrelated]);
   alignAboveFridge(w, f);
-  assert.equal(linked.elevY - 185, 3);
+  assert.equal(linked.elevY - 185, 10);
   assert.equal(unrelated.elevY, 230);
 });
+
+test('all three refrigerator models have 10cm clearance despite old cabinet positions',()=>{for(const model of ['fridge-sbs-homebar','fridge-twin-steel','fridge-combi-white'] as const){const f=fridge(model),over=upper(238);alignAboveFridge(wall([f,over]),f);assert.equal(over.elevY,195);assert.equal(f.height,195);}});

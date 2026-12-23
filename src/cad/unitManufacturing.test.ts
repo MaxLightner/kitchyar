@@ -71,7 +71,7 @@ test('hidden hood belongs to a single upper unit and has an opening for its bott
 test('fridge surround has full-height sides, 5cm miter strips and only two upper boards',()=>{
   const p=make(),wall=p.walls[0];
   const fridge=createEmptyBox('fridge',250,100),upper=createEmptyBox('wall-deep',250,100);
-  fridge.hasFridgeFrame=true;fridge.fridgeModel='side-by-side';upper.linkedToBoxId=fridge.id;upper.elevY=190;upper.height=50;
+  fridge.hasFridgeFrame=true;fridge.fridgeModel='side-by-side';upper.linkedToBoxId=fridge.id;upper.elevY=195;upper.height=45;
   wall.boxes.push(fridge,upper);initializeProjectUnits(p);
   const surround=buildUnitCarcasses(fridge,wall)[0],cap=buildUnitCarcasses(upper,wall)[0];
   assert.equal(surround.parts.length,7);

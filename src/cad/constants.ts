@@ -294,6 +294,7 @@ export const DEFAULT_DOOR_CM = 60;
 export const DEFAULT_COLUMN_DEPTH_CM = 35;
 export const COUNTERTOP_CM = 3;
 export const PLINTH_CM = 10;
+export const FRIDGE_TOP_GAP_CM = 10;
 export const FRIDGE_FRAME_CM = 5; // 5cm architectural surround box frame
 export const FRAME_WIDTH_OPTIONS = [3, 5, 7, 9, 11] as const;
 export const APRON_SINK_DEPTH_CM = 20;

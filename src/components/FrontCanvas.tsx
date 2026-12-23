@@ -110,7 +110,7 @@ import { PacedGestureStepper } from '../utils/gesturePacing';
 
 const APPLIANCE_ORDER: ApplianceKind[] = [...APPLIANCE_PLACEABLE_ORDER];
 const OPENING_ORDER: OpeningKind[] = ['window', 'door', 'column'];
-const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall', 'closet'];
+const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall'];
 const HANDLE_STYLE_ORDER = HANDLE_STYLES.map(style => style.id);
 
 interface FrontCanvasProps {
@@ -148,6 +148,7 @@ interface FrontCanvasProps {
   frontCutOrient: Orientation;
   onFrontCutOrient: (orientation: Orientation) => void;
   onFrontCut: (wallId: string, boxId: string, x: number, y: number) => void;
+  onFrontCutRange?: (wallId:string,x0:number,x1:number,y:number)=>void;
   stagedFrontCut?: {wallId:string;boxId:string;cut:FrontCut}|null;
   onFillGap?: (wallId:string,x:number,y:number)=>void;
   onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
@@ -397,7 +398,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   multiSelection,
   selectionMode,
   tool,
-  frontCutOrient, onFrontCutOrient, onFrontCut, onFillGap, stagedFrontCut, onFrontCutPreview, onRulerGesture, rulers, activeRulerId,
+  frontCutOrient, onFrontCutOrient, onFrontCut, onFrontCutRange, onFillGap, stagedFrontCut, onFrontCutPreview, onRulerGesture, rulers, activeRulerId,
   drawBoxKind = 'base',
   onDrawBoxKindChange,
   doorsHidden = false,
@@ -1353,6 +1354,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     };
   };
 
+  const pencilPointer=useRef<{id:number;x:number;y:number}|null>(null);
   const rulerPointer = useRef<number|null>(null);
   const rulerRaw = (e: React.PointerEvent<SVGSVGElement>): MeasurePoint|null => {
     if(!wall)return null;
@@ -1362,6 +1364,11 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     return {x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,wallId:wall.id,boxId:hit?.box.id,doorId:target?.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target?.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined,wallSurface:!!target?.closest('[data-ruler-wall]')};
   };
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(tool==='front-cut'&&e.button===0&&wall&&onFrontCutRange){
+      if(pencilPointer.current){pencilPointer.current=null;return;}
+      e.preventDefault();e.stopPropagation();const pt=clientToSvg(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));
+      pencilPointer.current={id:e.pointerId,x:(pt.x-originX)/s,y:(floorY-pt.y)/s};setCursorPt(pt);e.currentTarget.setPointerCapture(e.pointerId);return;
+    }
     if(tool==='measure' && e.button===0){
       if(rulerPointer.current!==null)return;
       e.preventDefault();e.stopPropagation();
@@ -1478,8 +1485,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     }
 
     if (tool === 'front-cut') {
-      if (!hit) onFrontCutOrient(frontCutOrient === 'vertical' ? 'horizontal' : 'vertical');
-      else onFrontCut(wall.id, hit.box.id, (pt.x - originX) / s, (floorY - pt.y) / s);
+      if (hit) onFrontCut(wall.id, hit.box.id, (pt.x - originX) / s, (floorY - pt.y) / s);
       setCursorPt(pt);
       return;
     }
@@ -2436,6 +2442,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(pencilPointer.current?.id===e.pointerId){setCursorPt(clientToSvg(e.clientX,e.clientY-(e.pointerType==='touch'?48:0)));return;}
     if(rulerPointer.current===e.pointerId){onRulerGesture?.(rulerRaw(e),'move');return;}
     if (e.pointerType === 'touch' && activePointersRef.current.size > 1) return;
     if (touchTargetPointer.current === e.pointerId) {
@@ -2850,6 +2857,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(pencilPointer.current?.id===e.pointerId){const start=pencilPointer.current;pencilPointer.current=null;const pt=clientToSvg(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);if(wall&&tool==='front-cut')onFrontCutRange?.(wall.id,start.x,(pt.x-originX)/s,start.y);return;}
     if(rulerPointer.current===e.pointerId){
       rulerPointer.current=null;
       onRulerGesture?.(rulerRaw(e),'end');
@@ -3666,6 +3674,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={(e) => {
+          if(pencilPointer.current?.id===e.pointerId){pencilPointer.current=null;return;}
           if(rulerPointer.current===e.pointerId){rulerPointer.current=null;onRulerGesture?.(null,'cancel');return;}
           activePointersRef.current.delete(e.pointerId);
           if (touchTargetPointer.current === e.pointerId) {

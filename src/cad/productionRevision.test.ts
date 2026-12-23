@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {applyHorizontalPencil} from './frontCut';
 import assert from 'node:assert/strict';
 import {createWall,createEmptyBox,placeApplianceWithCabinetRules,getDoorFrontPanels} from './doorRules';
 import {initializeProjectUnits,synchronizeLiveUnitLayouts} from './liveUnitLayout';
@@ -70,4 +71,19 @@ test('L and diagonal corners own one set of stock, with rotated contour coordina
    const rotated=rotateCutPiece(piece);assert.equal(rotated.profileMm?.length,floor.profileMm?.length);
    assert(rotated.profileMm!.every(([x,y])=>x>=0&&y>=0&&x<=rotated.w&&y<=rotated.h));
  }
+});
+
+test('horizontal pencil treats a pair of upper doors as one unit',()=>{
+ const {p,w}=example();const b=createEmptyBox('wall',0,100);w.boxes.push(b);initializeProjectUnits(p);
+ const old=structuredClone(p);const before=b.units!.length;
+ assert.equal(applyHorizontalPencil(w,b,25,25,b.elevY+b.height/2,'free'),1);
+ synchronizeLiveUnitLayouts(old,p);
+ assert.equal(b.units!.length,before);assert.equal(b.doors.length,1);assert.equal(b.doors[0].kind,'lift');assert.equal(b.doors[0].drawerRatios.length,1);
+});
+test('drawer pencil range changes multiple columns and tall drawers stay below doors',()=>{
+ const {p,w}=example();const b=createEmptyBox('tall',0,100);b.height=260;w.boxes.push(b);initializeProjectUnits(p);
+ const old=structuredClone(p);
+ assert(applyHorizontalPencil(w,b,10,90,40,'equal3')>0);
+ synchronizeLiveUnitLayouts(old,p);
+ assert(b.doors.every(d=>d.kind==='door'&&d.lowerDrawers?.heightCm===60&&d.lowerDrawers.count===3));
 });

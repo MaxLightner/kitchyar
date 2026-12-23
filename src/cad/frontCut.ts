@@ -100,3 +100,76 @@ export function applyFrontCut(box: CabinetBox, cut: FrontCut) {
   }
   return source.id;
 }
+
+
+/** The public pencil has only horizontal operations. Work on logical front ownership,
+ * never on inferred screen rectangles or on the appliance void itself. */
+export type HorizontalPencilMode = 'free'|'single'|'equal3'|'stepped3'|'equal4';
+export const HORIZONTAL_PENCIL_MODES = [
+  {id:'free',label:'تقسیم آزاد',lines:[50]},
+  {id:'single',label:'تک کشو بالا',lines:[24]},
+  {id:'equal3',label:'سه کشو مساوی',lines:[33,67]},
+  {id:'stepped3',label:'سه کشو نامتقارن',lines:[22,54]},
+  {id:'equal4',label:'چهار کشو',lines:[25,50,75]},
+] as const;
+export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:number,y:number,mode:HorizontalPencilMode,blocked:BlockedZone[]=[]):number{
+  if(box.type==='fridge'||box.cornerAssembly||box.cornerAssemblyOwnerId)return 0;
+  const inset=getBoxFrameInsets(box),left=box.offsetX+inset.left;
+  const scale=(box.width-inset.left-inset.right)/box.width;
+  const bottom=box.elevY+box.plinth+inset.bottom,top=box.elevY+box.height-box.countertopCm-inset.top,h=top-bottom;
+  if(scale<=0||h<24||y<bottom||y>top)return 0;
+  const low=(Math.min(x0,x1)-left)/scale,high=(Math.max(x0,x1)-left)/scale;
+  const upper=box.type==='wall'||box.type==='wall-deep',tall=box.type==='tall'||box.type==='closet';
+  if(upper&&mode!=='free')return 0;
+  const hit=(d:DoorUnit)=>d.startCm<=high+.01&&d.startCm+d.widthCm>=low-.01;
+  const safe=(d:DoorUnit)=>!['open','rail','fridge'].includes(d.kind)&&d.hardwareKind!=='pantry-pullout'&&d.hardwareKind!=='lift-bifold'&&
+    !(box.units??[]).some(u=>u.startCm<d.startCm+d.widthCm-.01&&u.endCm>d.startCm+.01&&u.applianceIds.length>0);
+  let count=0;
+  const ids=new Set<string>();
+  const original=[...box.doors];
+  for(const d of original){
+    if(ids.has(d.id)||!hit(d)||!safe(d))continue;
+    if(mode==='free'){
+      if(upper){
+        const unit=box.units?.find(u=>u.id===d.unitId||d.startCm>=u.startCm-.01&&d.startCm+d.widthCm<=u.endCm+.01);
+        const group=unit?original.filter(other=>other.startCm>=unit.startCm-.01&&other.startCm+other.widthCm<=unit.endCm+.01):[d];
+        if(group.some(v=>!safe(v)))continue;
+        const ratio=(top-y)/h;
+        if(y-bottom<12||top-y<12)continue;
+        const start=Math.min(...group.map(v=>v.startCm)),end=Math.max(...group.map(v=>v.startCm+v.widthCm));
+        if(group.length>1&&group.every(v=>v.kind==='door'&&!v.drawerRatios.length)){
+          const first=group[0];
+          const merged:DoorUnit={...first,startCm:start,widthCm:end-start,kind:'lift',drawerRatios:[ratio],frontCutHinges:false,hardwareKind:undefined,hingeSide:undefined};
+          group.forEach(v=>ids.add(v.id));
+          box.doors=box.doors.filter(v=>!ids.has(v.id)||!group.some(g=>g.id===v.id));box.doors.push(merged);
+          box.handles=box.handles.filter(v=>!group.some(g=>g.id===v.doorId));
+          count++;continue;
+        }
+      }
+      const x=left+(d.startCm+d.widthCm/2)*scale;
+      const cut=findFrontCut(wall,box,'horizontal',x,y,blocked);
+      if(!cut)continue;
+      applyFrontCut(box,cut);
+      const result=box.doors.find(v=>v.id===d.id);
+      if(result){if(upper)result.frontCutHinges=false;if(tall)result.tallDoorSplit=false;}
+      count++;ids.add(d.id);continue;
+    }
+    const ratios=mode==='equal3'?[1/3,2/3]:mode==='stepped3'?[.22,.54]:[.25,.5,.75];
+    const n=ratios.length+1;
+    if(mode==='single'){
+      d.kind='door';d.drawerRatios=[];d.lowerDrawers=undefined;d.frontCutHinges=false;
+      d.drawerBand={position:'top',ratio:Math.min(.35,20/h)};
+    }else if(tall){
+      if(h<n*20+30)continue;
+      d.kind='door';d.drawerRatios=[];d.drawerBand=undefined;d.frontCutHinges=false;
+      d.lowerDrawers={inside:false,count:n,heightCm:n*20,layout:mode==='stepped3'?'stepped':'equal'};
+    }else{
+      d.kind='drawer';d.drawerRatios=ratios;d.drawerBand=undefined;d.lowerDrawers=undefined;d.frontCutHinges=false;
+    }
+    d.hardwareKind=undefined;d.hingeSide=undefined;
+    box.handles=box.handles.filter(v=>v.doorId!==d.id);
+    count++;ids.add(d.id);
+  }
+  box.doors.sort((a,b)=>a.startCm-b.startCm);
+  return count;
+}

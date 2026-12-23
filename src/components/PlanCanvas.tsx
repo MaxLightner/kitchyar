@@ -62,7 +62,7 @@ const emptyCabSweep = {
   active: false, startWallId: null, startOffsetCm: 0, startHitOffsetCm: 0,
   hasDragged: false, flipOverrides: {}, segments: [], suggestedOwners: {},
 };
-const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall', 'closet'];
+const CAB_DRAW_KIND_ORDER: BoxKind[] = ['base', 'wall', 'wall-deep', 'tall'];
 
 function DiningPlanSymbol({ item, scale, selected, ghost }: { item: FloorFurniture; scale: number; selected?: boolean; ghost?: boolean }) {
   const design = item.kind === 'tv' ? null : diningLayout(item.seats, item.shape);

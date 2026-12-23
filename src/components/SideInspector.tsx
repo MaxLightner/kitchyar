@@ -104,7 +104,31 @@ import {
   WallOpening,
 } from '../cad/types';
 
+type DoorSettingsPatch={hardware?:HardwareKind;style?:HandleStyle;orientation?:Orientation;x?:number;y?:number;length?:number};
+function DoorSettings({door,box,onChange,multiCount}:{door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number}){
+  const [multi,setMulti]=useState(false);
+  const handle=box.handles.find(h=>h.doorId===door.id);
+  const style=handle?.style??'simple',orient=handle?.orient??'vertical',x=handle?.xRatio??.86,y=handle?.yRatio??.18;
+  const apply=(patch:DoorSettingsPatch)=>onChange(patch,multi);
+  return <div className="space-y-3 pt-2 border-t border-slate-100">
+    <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)} /> اعمال روی همهٔ انتخاب‌شده‌ها ({Math.max(1,multiCount)})</label>
+    <div className="font-bold text-slate-600">نوع یراق</div>
+    <div className="grid grid-cols-2 gap-1">{HARDWARE_KIND_ORDER.map(h=><button type="button" key={h} onClick={()=>apply({hardware:h})} className={'rounded border p-1.5 flex flex-col items-center gap-1 text-xs '+((door.hardwareKind??'hinged')===h?'bg-indigo-100 border-indigo-600':'bg-white')} title={HARDWARE_KIND_META[h].desc}>
+      <span className="relative w-12 h-10 border-2 rounded border-slate-500 bg-amber-50">
+        <span className={'absolute bg-slate-700 rounded '+(h==='lift-bifold'?'top-1 left-1 right-1 h-1':h==='pantry-pullout'?'top-2 bottom-2 left-1/2 w-1':h==='push-to-open'?'top-1/2 left-1/2 w-2 h-2':'top-2 bottom-2 right-1 w-1')}/>
+        {h==='lift-bifold'&&<span className="absolute top-1/2 left-0 right-0 border-t border-slate-500"/>}
+      </span>{HARDWARE_KIND_META[h].shortLabel}</button>)}</div>
+    <div className="font-bold text-slate-600">نوع دستگیره</div>
+    <div className="grid grid-cols-2 gap-1">{HANDLE_STYLES.map(h=><button type="button" key={h.id} onClick={()=>apply({style:h.id})} className={'rounded border p-1 flex flex-col items-center text-xs gap-1 '+(style===h.id?'bg-indigo-100 border-indigo-600':'bg-white')}><span className="w-12 h-6 bg-amber-50 border rounded flex items-center justify-center">{h.id==='knob'?<span className="w-3 h-3 rounded-full bg-slate-600"/>:h.id==='handleless'?null:<span className={'bg-slate-600 rounded-full '+(h.id==='long-bar'?'w-10 h-1':h.id==='tab'?'w-5 h-2':'w-6 h-1')}/>}</span>{h.label}</button>)}</div>
+    <div className="font-bold text-slate-600">جهت و محل نصب دستگیره</div>
+    <div className="grid grid-cols-2 gap-1">{(['vertical','horizontal'] as const).map(o=><button type="button" key={o} className={'border rounded p-2 '+(orient===o?'bg-indigo-100 border-indigo-600':'')} onClick={()=>apply({orientation:o})}>{o==='vertical'?'عمودی':'افقی'}</button>)}</div>
+    <div className="relative mx-auto w-28 h-36 border-2 border-slate-500 rounded bg-amber-50 grid grid-cols-3 grid-rows-3">{[.15,.5,.85].flatMap(yr=>[.15,.5,.85].map(xr=><button key={xr+':'+yr} type="button" aria-label={'محل '+xr+' '+yr} onClick={()=>apply({x:xr,y:yr})} className="relative flex items-center justify-center"><span className={'rounded-full '+(Math.abs(x-xr)<.13&&Math.abs(y-yr)<.13?'bg-indigo-700 '+(orient==='vertical'?'w-1.5 h-8':'w-8 h-1.5'):'w-2 h-2 bg-slate-300')}/></button>))}</div>
+    <label className="flex gap-2 items-center font-bold">اندازه (cm)<input key={door.id+':'+handle?.lengthCm} type="number" min="0" max="120" defaultValue={handle?.lengthCm??16} className="w-20 border rounded px-2 py-1" onBlur={e=>{if(e.target.value!==''&&Number.isFinite(+e.target.value))apply({length:+e.target.value})}} /></label>
+  </div>
+}
+
 interface SideInspectorProps {
+  onSetDoorSettings?:(patch:DoorSettingsPatch,multi:boolean)=>void;
   diningSelected?: boolean;
   selectedDiningSeats?: DiningSeats;
   selectedDiningShape?: 'round' | 'rect';
@@ -162,7 +186,7 @@ interface SideInspectorProps {
   ) => void;
   // Tool states
   drawBoxKind: BoxKind;
-  onOpenCornerBuilder?:()=>void;
+  onOpenCornerBuilder?:(tier:'base'|'wall'|'tall')=>void;
   drawCornerSide?: "left" | "right";
   onSelectDrawCornerSide?: (side: "left" | "right" | undefined) => void;
   onSelectDrawBoxKind: (k: BoxKind) => void;
@@ -284,11 +308,10 @@ interface SideInspectorProps {
 }
 
 const BOX_KINDS: Array<{ id: BoxKind; label: string }> = [
-  { id: 'base', label: 'زمینی (۸۶×۶۰)' },
-  { id: 'wall', label: 'هوایی (۷۵×۳۲)' },
+  { id: 'base', label: 'زمینی' },
+  { id: 'wall', label: 'هوایی ساده' },
   { id: 'wall-deep', label: 'هوایی پله‌ای' },
-  { id: 'tall', label: 'قدی (۲۲۰×۶۰)' },
-  { id: 'closet', label: 'کمد دیواری (۲۳۵×۶۰)' },
+  { id: 'tall', label: 'قدی' },
 ];
 
 const SWING_LABELS: Array<{ id: DoorSwing; label: string }> = [
@@ -457,17 +480,6 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
         </button>
       )}
 
-      {props.onToggleSelectionWheel && (
-        <button type="button" data-testid="rail-direct-selection"
-          onClick={props.onToggleSelectionWheel}
-          aria-pressed={props.selectionWheelEnabled === false}
-          aria-label="انتخاب مستقیم بدون دایره گزینه‌ها"
-          title={props.selectionWheelEnabled === false ? 'انتخاب مستقیم فعال؛ دابل‌کلیک برای باز کردن در' : 'انتخاب مستقیم؛ بدون نمایش دایره گزینه‌ها'}
-          className={railBtnCls(props.selectionWheelEnabled === false)}>
-          <MousePointerClick className="w-4 h-4" />
-        </button>
-      )}
-
       {props.onSelectTool && (
         <button type="button" data-testid="rail-move" onClick={() => props.onSelectTool!('move')}
           aria-pressed={activeTool === 'move'} aria-label="ابزار جابه‌جایی" title="جابه‌جایی و تغییر اندازه"
@@ -481,17 +493,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
         className={railBtnCls(false) + ' text-red-600 disabled:opacity-35 disabled:cursor-not-allowed'}>
         <Trash2 className="w-4 h-4" />
       </button>
-      <button type="button" data-testid="rail-copy" onClick={props.onCopySelection}
-        disabled={!props.hasAnySelection} aria-label="کپی مورد انتخاب‌شده" title="کپی (Ctrl+D)"
-        className={railBtnCls(false) + ' disabled:opacity-35 disabled:cursor-not-allowed'}>
-        <Copy className="w-4 h-4" />
-      </button>
 
       {props.onSelectTool && <button type="button" data-testid="rail-ruler" className={railBtnCls(activeTool==='measure')} title="خط‌کش" aria-label="خط‌کش" onClick={()=>props.onSelectTool!('measure')}><Ruler className="w-4 h-4"/></button>}
-      {props.onSelectTool && <button type="button" data-testid="rail-fill-gap" className={railBtnCls(activeTool==='fill-gap')}
-        title="پرکردن فاصلهٔ یونیت" aria-label="فیل" aria-pressed={activeTool==='fill-gap'} onClick={()=>props.onSelectTool!('fill-gap')}>
-        <LayoutGrid className="w-4 h-4"/>
-      </button>}
+
       {props.onToggleApplyAll && <button type="button" data-testid="rail-apply-scope" onClick={props.onToggleApplyAll} aria-pressed={!!props.applyAll} aria-label="اعمال سراسری" title={props.applyAll ? 'اعمال سراسری: روشن' : 'اعمال تکی: روشن'} className={railBtnCls(!!props.applyAll)}><span className="font-black text-[11px]">{props.applyAll ? 'ALL' : 'تکی'}</span></button>}
 
       {props.diningSelected && (
@@ -555,12 +559,11 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                 {activeTool === 'cab-draw' && (
                   <section className="space-y-1.5">
                     <h3 className="text-[13px] font-extrabold text-slate-500">نوع یونیت</h3>
-                    <button type="button" className="w-full h-9 rounded-lg border border-indigo-500 text-indigo-700 font-bold" onClick={props.onOpenCornerBuilder}>یونیت کنج (L / ۴۵° / کور)</button>
                     {BOX_KINDS.map((item) => (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => { props.onSelectDrawBoxKind(item.id); if (item.id === "closet" || item.id === "fridge") props.onSelectDrawCornerSide?.(undefined); }}
+                        onClick={() => { props.onSelectDrawBoxKind(item.id); props.onSelectDrawCornerSide?.(undefined); }}
                         className={`w-full h-9 px-2.5 rounded-lg border text-right text-[13px] font-bold transition ${
                           props.drawBoxKind === item.id
                             ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
@@ -570,14 +573,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         {item.label}
                       </button>
                     ))}
-                    {props.drawBoxKind !== 'closet' && props.drawBoxKind !== 'fridge' && (
-                      <div className="grid grid-cols-3 gap-1 pt-2">
-                        {([{side:undefined,label:'معمولی'},{side:'left',label:'کنج چپ'},{side:'right',label:'کنج راست'}] as const).map(item=>(
-                          <button type="button" key={item.label} onClick={()=>props.onSelectDrawCornerSide?.(item.side)}
-                            className={`h-9 rounded-lg border text-[13px] font-bold ${props.drawCornerSide===item.side?'bg-indigo-600 border-indigo-600 text-white':'bg-white border-slate-200 text-slate-700'}`}>{item.label}</button>
-                        ))}
-                      </div>
-                    )}
+                    {(['base','wall','tall'] as const).map(tier=><button key={tier} type="button" className="w-full h-9 rounded-lg border text-right px-2.5 font-bold" onClick={()=>props.onOpenCornerBuilder?.(tier)}>{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
                     {(props.drawBoxKind==='base'||props.drawBoxKind==='tall') && <p className="text-slate-500">ترسیم روی دیوار یا مستقل در فضای خالی</p>}
                   </section>
                 )}
@@ -1398,174 +1394,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         onChange={props.onSetBoxAppearance} />
                     )}
 
-                    {selectedDoor && selectedDoor.kind !== 'fridge' && (
-                      <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                        <span className="text-[13px] font-bold text-slate-500 block">
-                          نوع درب انتخاب‌شده
-                        </span>
-                        <div className="grid grid-cols-3 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => props.onSetDoorKind('door', [], null)}
-                            className={`h-8 rounded-lg border text-[13px] font-bold inline-flex items-center justify-center gap-1 ${
-                              selectedDoor.kind === 'door' && !selectedDoor.drawerBand
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            <DoorClosed className="w-3.5 h-3.5" />
-                            <span>درب</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onSetDoorKind('drawer', [0.333, 0.667], null)}
-                            className={`h-8 rounded-lg border text-[13px] font-bold inline-flex items-center justify-center gap-1 ${
-                              isEq3Drawer
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            <Rows3 className="w-3.5 h-3.5" />
-                            <span>۳ کشو</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onSetDoorKind('drawer', [0.22, 0.54], null)}
-                            className={`h-8 rounded-lg border text-[13px] font-bold ${
-                              isStepDrawer
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            پلکانی
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              props.onSetDoorKind('door', [], { position: 'top', ratio: 0.26 })
-                            }
-                            className={`h-8 rounded-lg border text-[13px] font-bold ${
-                              selectedDoor.kind === 'door' && selectedDoor.drawerBand?.position === 'top'
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            تک کشو بالا
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              props.onSetDoorKind('door', [], { position: 'bottom', ratio: 0.26 })
-                            }
-                            className={`h-8 rounded-lg border text-[13px] font-bold ${
-                              selectedDoor.kind === 'door' && selectedDoor.drawerBand?.position === 'bottom'
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            تک کشو پایین
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onSetDoorKind('lift', [], null)}
-                            className={`h-8 rounded-lg border text-[13px] font-bold ${
-                              selectedDoor.kind === 'lift'
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            افقی
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onSetDoorKind('open', [], null)}
-                            className={`h-8 rounded-lg border text-[13px] font-bold inline-flex items-center justify-center gap-1 ${
-                              selectedDoor.kind === 'open'
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            <SquareDashed className="w-3.5 h-3.5" />
-                            <span>بدون درب</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onSetDoorKind('rail', [], null)}
-                            className={`h-8 rounded-lg border text-[13px] font-bold inline-flex items-center justify-center gap-1 ${
-                              selectedDoor.kind === 'rail'
-                                ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            <Shirt className="w-3.5 h-3.5" />
-                            <span>رگال</span>
-                          </button>
-                        </div>
-
-                        {selectedDoor.kind === 'drawer' && props.onResizeSelectedDrawerDoor && (
-                          <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[13px] font-bold text-slate-600">عرض کشو (۴۰–۱۱۰cm)</span>
-                              <span className="text-[13px] font-extrabold text-indigo-700 tabular-nums">
-                                {Math.round(selectedDoor.widthCm)} cm
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  props.onResizeSelectedDrawerDoor!(Math.max(DRAWER_MIN_CM, Math.round(selectedDoor.widthCm) - 5), 'right', true)
-                                }
-                                className="h-7 w-7 rounded border border-slate-300 bg-white font-bold"
-                              >
-                                -
-                              </button>
-                              <input
-                                type="range"
-                                min={DRAWER_MIN_CM}
-                                max={DRAWER_MAX_CM}
-                                step={1}
-                                value={Math.round(selectedDoor.widthCm)}
-                                onChange={(e) =>
-                                  props.onResizeSelectedDrawerDoor!(Number(e.target.value), 'right', true)
-                                }
-                                className="flex-1 accent-indigo-600"
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  props.onResizeSelectedDrawerDoor!(Math.min(DRAWER_MAX_CM, Math.round(selectedDoor.widthCm) + 5), 'right', true)
-                                }
-                                className="h-7 w-7 rounded border border-slate-300 bg-white font-bold"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                          <div className="flex items-center justify-between text-[12px]">
-                            <span className="font-bold text-slate-500">نوع یراق فعلی:</span>
-                            <span className="font-extrabold text-indigo-700">
-                              {HARDWARE_KIND_META[selectedDoor.hardwareKind || 'hinged'].shortLabel}
-                            </span>
-                          </div>
-                          {props.onSelectTool && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                props.onSelectTool!('hardware');
-                                setSettingsOpen(true);
-                              }}
-                              className="w-full h-8 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 text-[12px] font-bold"
-                            >
-                              تغییر نوع یراق (سوپری / جک / مگنتی)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                    {selectedDoor && selectedDoor.kind !== 'fridge' && props.onSetDoorSettings && <DoorSettings key={selectedDoor.id} door={selectedDoor} box={activeBox} multiCount={selectedDoorCount} onChange={props.onSetDoorSettings}/>}
 
                     {!selectedDoor && activeBox.type === 'base' &&
                       activeWall?.appliances.some(
@@ -1585,29 +1414,11 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
 
                     <div className="space-y-1.5 pt-2 border-t border-slate-100">
                       <span className="text-[13px] font-bold text-slate-500 block">{selectedDoor ? 'رنگ این در' : 'رنگ این باکس'}</span>
-                      <div className="grid grid-cols-4 gap-1">
-                        {CABINET_FINISH_ORDER.map((fid) => {
-                          const cfg = CABINET_FINISHES[fid];
-                          const eff = selectedDoor?.finish || activeBox.finish || props.projectCabinetFinish;
-                          const isAct = eff === fid;
-                          return (
-                            <button
-                              key={fid}
-                              type="button"
-                              title={cfg.label}
-                              aria-label={`رنگ باکس ${cfg.label}`}
-                              onClick={() =>
-                                props.onApplyFinish('box', activeWall?.id, activeBox.id, fid, selectedDoor?.id)
-                              }
-                              className={`h-6 rounded border transition ${
-                                isAct ? 'border-indigo-600 ring-1 ring-indigo-400' : 'border-slate-300'
-                              }`}
-                              style={{
-                                background: `linear-gradient(180deg, ${cfg.hex} 0%, ${cfg.hexDark} 100%)`,
-                              }}
-                            />
-                          );
-                        })}
+                      <div className="flex items-center gap-2">
+                        <div className="w-16 h-16 rounded border shadow-sm shrink-0" style={{background:CABINET_FINISHES[selectedDoor?.finish||activeBox.finish||props.projectCabinetFinish].hex}}/>
+                        <select aria-label="متریال در" className="min-w-0 flex-1 border rounded p-2" value={selectedDoor?.finish||activeBox.finish||props.projectCabinetFinish} onChange={e=>props.onApplyFinish('box',activeWall?.id,activeBox.id,e.target.value as CabinetFinishId,selectedDoor?.id)}>
+                          {CABINET_FINISH_ORDER.map(fid=><option key={fid} value={fid}>{CABINET_FINISHES[fid].label}</option>)}
+                        </select>
                       </div>
                     </div>
 
