@@ -10,7 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "node tools/unpack-appliances.mjs && tsc --noEmit",
     "test": "node tools/unpack-appliances.mjs && tsx --test src/hoods/catalog.test.ts src/utils/applianceInteractions.test.ts",
-    "test:manufacturing": "tsx --test src/cad/wardrobeManufacturing.test.ts src/cad/wardrobeLayout.test.ts src/cad/smartManufacturing.test.ts src/cad/unitManufacturing.test.ts src/cad/liveUnitLayout.test.ts src/cad/drawerMounting.test.ts src/cad/cutMaster.test.ts src/cad/productionRevision.test.ts src/cad/fridgePlacement.test.ts"
+    "test:manufacturing": "tsx --test src/cad/wardrobeManufacturing.test.ts src/cad/wardrobeLayout.test.ts src/cad/smartManufacturing.test.ts src/cad/unitManufacturing.test.ts src/cad/liveUnitLayout.test.ts src/cad/drawerMounting.test.ts src/cad/cutMaster.test.ts src/cad/productionRevision.test.ts src/cad/fridgePlacement.test.ts src/hooks/useProjectHistory.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

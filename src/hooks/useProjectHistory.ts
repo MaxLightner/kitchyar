@@ -3,7 +3,7 @@ import type { ProjectState } from '../cad/types';
 import { initializeProjectUnits, synchronizeLiveUnitLayouts } from '../cad/liveUnitLayout';
 
 type Update = ProjectState | ((previous: ProjectState) => ProjectState);
-type EditorState = { project: ProjectState; committedProject: ProjectState; history: string[]; historyIdx: number; draft: string[]; draftIdx: number };
+export type EditorState = { project: ProjectState; committedProject: ProjectState; history: string[]; historyIdx: number; draft: string[]; draftIdx: number };
 const snapshot = (p: ProjectState) => JSON.stringify(p);
 const parse = (s: string): ProjectState => JSON.parse(s);
 function designKey(p: ProjectState) {
@@ -11,18 +11,11 @@ function designKey(p: ProjectState) {
   for (const key of Object.keys(value)) if (key.startsWith('selected') || ['activeWallId','activeBoxId','multiSelection'].includes(key)) delete value[key];
   return JSON.stringify(value);
 }
-function initial(p: ProjectState): EditorState {
+export function createEditorHistory(p: ProjectState): EditorState {
   const project = initializeProjectUnits(p);
   return {project, committedProject:parse(snapshot(project)), history:[snapshot(project)],historyIdx:0,draft:[],draftIdx:0};
 }
-export function useProjectHistory(initialProject: ProjectState) {
-  const [state, render] = useState<EditorState>(()=>initial(initialProject));
-  const current=useRef(state);
-  const publish=useCallback((next:EditorState)=>{current.current=next;render(next);},[]);
-  const commitState=useCallback((update:Update,pushHistory=true,layoutBase?:ProjectState)=>{
-    const prev=current.current;
-    const project=typeof update==='function'?update(prev.project):update;
-    synchronizeLiveUnitLayouts(prev.project,project,layoutBase??prev.project);
+export function stageEditorChange(prev:EditorState,project:ProjectState,pushHistory=true):EditorState {
     let {draft,draftIdx}=prev;
     if(pushHistory){
       const base=draft.length?parse(draft[draftIdx]):prev.committedProject;
@@ -31,29 +24,47 @@ export function useProjectHistory(initialProject: ProjectState) {
         draftIdx=draft.length-1;
       }
     }
-    publish({...prev,project,draft,draftIdx});
+    return {...prev,project,draft,draftIdx};
+}
+export function confirmEditorDraft(prev:EditorState):EditorState {
+  if(!prev.draft.length)return prev;
+  const project=parse(prev.draft[prev.draftIdx]);
+  // Selection is transient and must not disappear when accepting a design.
+  const selected=prev.project as unknown as Record<string,unknown>, target=project as unknown as Record<string,unknown>;
+  for(const key of Object.keys(selected))if(key.startsWith('selected')||['activeWallId','activeBoxId','multiSelection'].includes(key))target[key]=selected[key];
+  const changed=designKey(project)!==designKey(prev.committedProject);
+  const history=changed?[...prev.history.slice(0,prev.historyIdx+1),snapshot(project)].slice(-50):prev.history;
+  return {...prev,project,committedProject:changed?parse(snapshot(project)):prev.committedProject,history,historyIdx:changed?history.length-1:prev.historyIdx,draft:[],draftIdx:0};
+}
+export function cancelEditorDraft(prev:EditorState):EditorState {
+  if(!prev.draft.length)return prev;
+  return {...prev,project:parse(snapshot(prev.committedProject)),draft:[],draftIdx:0};
+}
+export function travelEditorDraft(prev:EditorState,direction:-1|1):EditorState {
+  const idx=prev.draftIdx+direction;
+  if(idx<0||idx>=prev.draft.length)return prev;
+  return {...prev,project:parse(prev.draft[idx]),draftIdx:idx};
+}
+export function useProjectHistory(initialProject: ProjectState) {
+  const [state, render] = useState<EditorState>(()=>createEditorHistory(initialProject));
+  const current=useRef(state);
+  const publish=useCallback((next:EditorState)=>{current.current=next;render(next);},[]);
+  const commitState=useCallback((update:Update,pushHistory=true,layoutBase?:ProjectState)=>{
+    const prev=current.current;
+    const project=typeof update==='function'?update(prev.project):update;
+    synchronizeLiveUnitLayouts(prev.project,project,layoutBase??prev.project);
+    publish(stageEditorChange(prev,project,pushHistory));
   },[publish]);
   const setProject=useCallback((update:Update)=>commitState(update,false),[commitState]);
-  const resetHistory=useCallback((project:ProjectState)=>publish(initial(project)),[publish]);
-  const confirmDraft=useCallback(()=>{
-    const prev=current.current;
-    if(!prev.draft.length)return;
-    const project=parse(prev.draft[prev.draftIdx]);
-    const changed=designKey(project)!==designKey(prev.committedProject);
-    const history=changed?[...prev.history.slice(0,prev.historyIdx+1),snapshot(project)].slice(-50):prev.history;
-    publish({...prev,project,committedProject:changed?parse(snapshot(project)):prev.committedProject,history,historyIdx:changed?history.length-1:prev.historyIdx,draft:[],draftIdx:0});
-  },[publish]);
-  const cancelDraft=useCallback(()=>{
-    const prev=current.current;
-    if(!prev.draft.length)return;
-    publish({...prev,project:parse(snapshot(prev.committedProject)),draft:[],draftIdx:0});
-  },[publish]);
+  const resetHistory=useCallback((project:ProjectState)=>publish(createEditorHistory(project)),[publish]);
+  const confirmDraft=useCallback(()=>publish(confirmEditorDraft(current.current)),[publish]);
+  const cancelDraft=useCallback(()=>publish(cancelEditorDraft(current.current)),[publish]);
   const travelHistory=useCallback((direction:-1|1,normalize:(p:ProjectState)=>ProjectState)=>{
     const prev=current.current;
     if(prev.draft.length){
-      const idx=prev.draftIdx+direction;
-      if(idx<0||idx>=prev.draft.length)return false;
-      publish({...prev,project:parse(prev.draft[idx]),draftIdx:idx});return true;
+      const next=travelEditorDraft(prev,direction);
+      if(next===prev)return false;
+      publish(next);return true;
     }
     const idx=prev.historyIdx+direction;
     if(idx<0||idx>=prev.history.length)return false;

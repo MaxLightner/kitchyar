@@ -439,18 +439,22 @@ export default function App() {
     return () => window.removeEventListener(STORAGE_STATUS_EVENT, update);
   }, []);
 
+  const [viewMode, setViewMode] = useState<ViewMode>('2d');
   const [tool, setTool] = useState<ToolId>('select');
   const [pendingTransition,setPendingTransition]=useState<(()=>void)|null>(null);
   const [placementResetSeq,setPlacementResetSeq]=useState(0);
   const finishEdit=useCallback((accept:boolean)=>{
-    if(accept)confirmDraft();else cancelDraft();
+    if(accept){
+      confirmDraft();
+      const saved=getCommittedProject();
+      if(activeProjectId)setProjects(previous=>{const rec=previous.find(p=>p.id===activeProjectId);return rec?upsertProjectRecord(previous,rec.id,rec.name,saved,viewMode):previous;});
+    }else cancelDraft();
     setPlacementResetSeq(n=>n+1);
-  },[confirmDraft,cancelDraft]);
+  },[confirmDraft,cancelDraft,getCommittedProject,activeProjectId,viewMode]);
   const requestTransition=useCallback((action:()=>void)=>{
     if(hasPendingDraft())setPendingTransition(()=>action);else action();
   },[hasPendingDraft]);
   const [selectionWheelEnabled, setSelectionWheelEnabled] = useState(true);
-  const [viewMode, setViewMode] = useState<ViewMode>('2d');
   const [overlap, setOverlap] = useState<{ x: number; y: number; candidates: PickCandidate[] } | null>(null);
   const [selectedSurface, setSelectedSurface] = useState<SurfaceSelection | null>(null);
   const [selectedAppliancePart, setSelectedAppliancePart] = useState<'gas' | 'hood' | null>(null);
@@ -3065,7 +3069,7 @@ export default function App() {
   }, [tool, sinkModel, gasWidth, applianceKind, openingKind, doorTargetWidth, frameWidthCm, doorStyleBrush, hardwareBrush, shelfOrient, furnitureKind, frontCutOrient]);
 
   const handleExportProject = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(activeProjectRecord ? {...activeProjectRecord,state:project} : project, null, 2));
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(activeProjectRecord ? {...activeProjectRecord,state:committedProject} : committedProject, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute("href", dataStr);
     downloadAnchor.setAttribute("download", "cabinet_design_project.json");
@@ -3573,7 +3577,7 @@ export default function App() {
         onNewProject={() => requestTransition(()=>handleCreateAndOpenProject('2d'))}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onSelectViewMode={handleSwitchViewMode}
+        onSelectViewMode={mode=>mode==='ar'?requestTransition(()=>handleSwitchViewMode(mode)):handleSwitchViewMode(mode)}
         arAvailable={arAvailable}
         floorScanActive={floorScanActive}
         arViewActive={floorScanActive && viewMode === '3d' && sharedWideMode === 'normal'}
@@ -3790,8 +3794,8 @@ export default function App() {
                 <button data-testid="toggle-fullscreen" type="button" aria-label={isFullscreen?'خروج از تمام‌صفحه':'تمام‌صفحه'} title="تمام‌صفحه" onClick={handleToggleFullscreen} className="h-10 w-10 rounded-lg border bg-white/95 shadow flex items-center justify-center">{isFullscreen?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button>
                 {viewMode==='3d'&&<div ref={setCameraToolbarHost} className="rounded-lg bg-white/95 shadow"/>}
               </div>
-              {!workshop && hasDraft && <div data-testid="edit-transaction" dir="rtl" className="absolute bottom-2 left-1/2 -translate-x-1/2 z-[70] flex gap-2 rounded-xl bg-white/95 border shadow-lg p-1.5">
-                <button data-testid="edit-confirm" type="button" className="h-11 px-5 rounded-lg bg-emerald-700 text-white font-bold" onClick={()=>finishEdit(true)}>تأیید</button>
+              {!workshop && (hasDraft || (tool!=='select'&&tool!=='move'&&tool!=='measure')) && <div data-testid="edit-transaction" dir="rtl" className="absolute bottom-2 left-1/2 -translate-x-1/2 z-[70] flex gap-2 rounded-xl bg-white/95 border shadow-lg p-1.5">
+                <button data-testid="edit-confirm" type="button" disabled={!hasDraft} className="h-11 px-5 rounded-lg bg-emerald-700 text-white font-bold disabled:opacity-40" onClick={()=>finishEdit(true)}>تأیید</button>
                 <button data-testid="edit-cancel" type="button" className="h-11 px-5 rounded-lg border font-bold" onClick={()=>finishEdit(false)}>لغو</button>
               </div>}
               <div className="absolute bottom-2 left-2 z-40 flex items-center gap-1">
