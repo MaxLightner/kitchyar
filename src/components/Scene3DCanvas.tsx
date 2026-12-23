@@ -1,3 +1,4 @@
+import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam,canResizeLiveUnitSeam} from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { UnifiedARSession, initialARState } from '../ar/unifiedARSession';
@@ -154,6 +155,8 @@ interface Scene3DCanvasProps {
   rulerAxis?: RulerAxis;
   selectionMode: SelectionMode;
   drawBoxKind: BoxKind;
+  drawCornerSide?:'left'|'right';
+  onPlaceFreestandingRun?:(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint)=>boolean;
   onSelectDrawBoxKind?: (kind: BoxKind) => void;
   onAddWall?: (wall: Wall) => void;
   onFinalizeArWalls?: (walls: Wall[]) => void;
@@ -448,6 +451,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
   const doorStatesRef = useRef<Map<string, { cur: number; target: number }>>(new Map());
   const pendingWallStart3DRef = useRef<{ xCm: number; yCm: number } | null>(null);
   const pendingCabDraw3DRef = useRef<CabinetRowDraft | null>(null);
+  const pendingFreeRun=useRef<FreeRunPoint|null>(null);
   const clearWallPreviewRef = useRef<() => void>(() => {});
   const updateWallPreviewRef = useRef<(clientX: number, clientY: number) => void>(() => {});
   const updateGhostAndHoverRef = useRef<(clientX: number, clientY: number) => void>(() => {});
@@ -1056,6 +1060,16 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       furnitureGhostKey = '';
 
+      if(curTool==='cab-draw'&&pendingFreeRun.current){
+        const pt=raycastFloorPointCm(clientX,clientY,false);
+        if(pt){const g=freestandingRunGeometry(pendingFreeRun.current,{x:pt.xCm,y:pt.yCm},cur.drawBoxKind,cur.drawCornerSide);
+          const preset=BOX_PRESETS[cur.drawBoxKind],h=cur.drawBoxKind==='base'?cur.project.settings?.baseHeightCm??preset.height:preset.height;
+          disposeGhostChildren();ghostGroup.position.set(g.start.x*CM,0,g.start.y*CM);ghostGroup.rotation.set(0,-g.angle*Math.PI/180,0);
+          const m=new THREE.Mesh(new THREE.BoxGeometry(g.width*CM,h*CM,g.depth*CM),ghostMatIndigo);
+          m.position.set(g.width*CM/2,h*CM/2,g.depth*CM/2);ghostGroup.add(m);ghostGroup.visible=true;requestRender();
+          setHoverPreview({clientX,clientY,hoverTarget:null,targetStatus:'valid'});return;
+        }
+      }
       // Active 2-click multi-wall cab-draw sweep tracks across connected walls around corners!
       const pendingSweep = pendingCabDraw3DRef.current;
       if (cur.tool === 'cab-draw' && pendingSweep) {
@@ -2299,6 +2313,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         return;
       }
 
+      if(cur.tool==='cab-draw'&&pendingFreeRun.current){
+        const pt=raycastFloorPointCm(actionX,actionY,false);
+        if(pt&&cur.onPlaceFreestandingRun?.(cur.drawBoxKind,pendingFreeRun.current,{x:pt.xCm,y:pt.yCm})){pendingFreeRun.current=null;clearGhost();}
+        return;
+      }
       const pendingRow = pendingCabDraw3DRef.current;
       if (cur.tool === 'cab-draw' && pendingRow) {
         const target = resolveCabSweepTarget(actionX, actionY, pendingRow.starter.wallId, pendingRow.kind);
@@ -2326,6 +2345,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           const x = scratchRel.copy(topPoint).sub(transform.origin).dot(transform.tangent) / CM;
           cur.onFrontCut(data.wallId, data.boxId, x, topPoint.y / CM);
         } else cur.onFrontCutOrient(cur.frontCutOrient === 'vertical' ? 'horizontal' : 'vertical');
+        return;
+      }
+      if(cur.tool==='cab-draw'&&isFreestandingKind(cur.drawBoxKind)&&(!data||!topPoint)){
+        const pt=raycastFloorPointCm(actionX,actionY,false);
+        if(pt){pendingFreeRun.current={x:pt.xCm,y:pt.yCm};updateGhostAndHover(actionX,actionY);}
         return;
       }
       if (!data || !topPoint || (!data.boxId&&(cur.tool==='pencil'||cur.tool==='skeleton'||cur.tool==='handle'||cur.tool==='doors'))) {
@@ -2891,6 +2915,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     };
     cancelPlacementRef.current = () => {
       clearArWallDraft();
+      pendingFreeRun.current = null;
       pendingCabDraw3DRef.current = null;
       pendingWallStart3DRef.current = null;
       surfaceCursorRef.current.clear();
@@ -3077,7 +3102,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         clearWallFloorPreview();
         requestRender();
       }
-      if (pendingCabDraw3DRef.current) {
+      if (pendingCabDraw3DRef.current || pendingFreeRun.current) {
+        pendingFreeRun.current = null;
         pendingCabDraw3DRef.current = null;
         clearGhost();
         requestRender();
@@ -3331,6 +3357,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       surfaceCursorRef.current.clear();
       setHasPlacementCursor(false);
     }
+    pendingFreeRun.current=null;
     if (tool !== 'cab-draw' || pendingCabDraw3DRef.current?.kind !== props.drawBoxKind) {
       pendingCabDraw3DRef.current = null;
     }

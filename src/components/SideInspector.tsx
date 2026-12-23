@@ -162,6 +162,8 @@ interface SideInspectorProps {
   ) => void;
   // Tool states
   drawBoxKind: BoxKind;
+  drawCornerSide?: "left" | "right";
+  onSelectDrawCornerSide?: (side: "left" | "right" | undefined) => void;
   onSelectDrawBoxKind: (k: BoxKind) => void;
   doorOrient: Orientation;
   onSetDoorOrient: (o: Orientation) => void;
@@ -551,12 +553,12 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
               <div className="space-y-3 pb-2 border-b border-slate-200">
                 {activeTool === 'cab-draw' && (
                   <section className="space-y-1.5">
-                    <h3 className="text-[13px] font-extrabold text-slate-500">نوع باکس</h3>
+                    <h3 className="text-[13px] font-extrabold text-slate-500">نوع یونیت</h3>
                     {BOX_KINDS.map((item) => (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => props.onSelectDrawBoxKind(item.id)}
+                        onClick={() => { props.onSelectDrawBoxKind(item.id); if (item.id === "closet" || item.id === "fridge") props.onSelectDrawCornerSide?.(undefined); }}
                         className={`w-full h-9 px-2.5 rounded-lg border text-right text-[13px] font-bold transition ${
                           props.drawBoxKind === item.id
                             ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
@@ -566,6 +568,15 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         {item.label}
                       </button>
                     ))}
+                    {props.drawBoxKind !== 'closet' && props.drawBoxKind !== 'fridge' && (
+                      <div className="grid grid-cols-3 gap-1 pt-2">
+                        {([{side:undefined,label:'معمولی'},{side:'left',label:'کنج چپ'},{side:'right',label:'کنج راست'}] as const).map(item=>(
+                          <button type="button" key={item.label} onClick={()=>props.onSelectDrawCornerSide?.(item.side)}
+                            className={`h-9 rounded-lg border text-[13px] font-bold ${props.drawCornerSide===item.side?'bg-indigo-600 border-indigo-600 text-white':'bg-white border-slate-200 text-slate-700'}`}>{item.label}</button>
+                        ))}
+                      </div>
+                    )}
+                    {(props.drawBoxKind==='base'||props.drawBoxKind==='tall') && <p className="text-slate-500">ترسیم روی دیوار یا مستقل در فضای خالی</p>}
                   </section>
                 )}
 

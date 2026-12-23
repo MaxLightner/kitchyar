@@ -945,7 +945,7 @@ export function buildKitchen3DScene(
     const wallThick = 0.14;
     const isWallActive = wall.id === project.activeWallId;
 
-    const bsSpans=computeWallBacksplashSpans(wall,project.walls,project.cornerOwners);
+    const bsSpans=wall.cabinetAxis?[]:computeWallBacksplashSpans(wall,project.walls,project.cornerOwners);
     const bareBacksplash=project.backsplashFinish==='transparent';
     const wallCuts:WallRect[]=[];
     // Extrude wall face with rectangular cutouts for windows & room doors!
@@ -989,10 +989,9 @@ export function buildKitchen3DScene(
     wallMesh.receiveShadow = true;
     wallMesh.castShadow = true;
     wallMesh.userData = { kind: 'wall', wallId: wall.id } as Scene3DHitData;
-    wallGrp.add(wallMesh);
-    interactables.push(wallMesh);
+    if(!wall.cabinetAxis){wallGrp.add(wallMesh);interactables.push(wallMesh);}else wallGeo.dispose();
 
-    if (isWallActive && project.walls.length > 1) {
+    if (!wall.cabinetAxis && isWallActive && project.walls.length > 1) {
       const topAccent = new THREE.Mesh(
         new THREE.BoxGeometry(wallLenM, 0.028, wallThick + 0.012),
         matActiveWallAccent
@@ -1991,7 +1990,7 @@ function buildBox3D(ctx: {
         part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
       const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
       const mat=part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
-        (part.kind==='side-left'||part.kind==='side-right')&&seam===undefined?boxBodyMat:mats.matCarcass;
+        ((part.kind==='side-left'||part.kind==='side-right')&&seam===undefined||part.kind==='trim-front'||part.kind==='trim-return')?boxBodyMat:mats.matCarcass;
       for(const [x,y,z,X,Y,Z] of part.solids){
         const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);
         mesh.position.set(bx+(x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
@@ -2204,6 +2203,7 @@ function buildBox3D(ctx: {
   // 7b. Real corner fillers and base top rails; no decorative side stiles.
   const carpentry = getBoxCarpentryElements(box, wall, blockedZones, project.columns || []);
   for (const cp of carpentry) {
+    if(cp.kind==='corner-filler'&&box.units?.some(u=>u.corner&&cp.startCm>=u.startCm-.5&&cp.startCm+cp.widthCm<=u.endCm+.5))continue;
     if(cp.kind==='top-rail')continue; // structural top braces are built above
     const cxPos = bx + (rawIn.left + (cp.startCm + cp.widthCm / 2) * scaleX) * CM;
     const cw = Math.max(0.015, cp.widthCm * scaleX * CM + (cp.depthMode === 'corner-filler' ? 0.002 : 0));

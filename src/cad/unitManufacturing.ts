@@ -1,5 +1,5 @@
 import { buildCarcassParts, type CarcassPart, type StockCuboid } from './carcassParts';
-import { CABINET_BOARD_CM, FRIDGE_FRAME_CM } from './constants';
+import { CABINET_BOARD_CM, FRIDGE_FRAME_CM, CORNER_FILLER_CM } from './constants';
 import { getBoxFrameInsets } from './doorRules';
 import { isVoidUnit, resolveCabinetUnits } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, CabinetUnit, Wall } from './types';
@@ -58,6 +58,12 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
       // Keep the sink's plumbing opening local. Concealed hood has its
       // aperture at the bottom, with independent sides and roof.
       .filter(p=>!(unit.kind==='sink'&&p.kind==='fiber')&&!(unit.kind==='hood-hidden'&&p.kind==='floor'));
+    if(unit.kind==='corner'&&unit.corner){
+      const c=unit.corner,t=CABINET_BOARD_CM,h=Math.max(14,box.height-box.plinth-box.countertopCm),d=Math.max(12,box.depth-2);
+      const w=x1-x0,blind=Math.min(w,Math.max(0,c.blindCm+(c.key?CORNER_FILLER_CM:0)));
+      const x=c.blindSide==='left'?0:w-blind;
+      if(blind>0){const stock:StockCuboid=[x,0,d,x+blind,h,d+t];parts.push({id:'corner-blind-front',kind:'trim-front',stock,solids:[stock],grooves:[]});}
+    }
     return {unit,x0,x1,parts};
   });
 }

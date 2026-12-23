@@ -1,7 +1,7 @@
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
 import { defaultHandleLengthCm } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
-import { chooseLiveOffset, isLiveRun, isVoidUnit } from './liveUnitLayout';
+import { chooseLiveOffset, isLiveRun, isVoidUnit, adjustableEquipment, equipmentUnitMax, allowanceKey, unitToBay } from './liveUnitLayout';
 import {
   APPLIANCE_CONFIGS,
   BOX_PRESETS,
@@ -528,7 +528,11 @@ export function getUnitsInBox(
     });
   }
 
-  return units;
+  for(const u of box.units??[])if(u.kind==='corner'&&u.corner){
+    const doors=box.doors.filter(d=>d.startCm>=u.startCm-.05&&d.startCm+d.widthCm<=u.endCm+.05);
+    units.push({startCm:u.startCm,endCm:u.endCm,widthCm:u.widthCm,doors,hasDrawer:false,hasLift:false,hingedCount:doors.length,canHaveShelves:true});
+  }
+  units.sort((a,b)=>a.startCm-b.startCm);  return units;
 }
 
 function getBaySpanContainingCursor(
@@ -4263,7 +4267,7 @@ export function moveApplianceHierarchically(
   const upper = app.kind === 'sink' ? getSinkUpperCabinet(wall, app.offsetX, app.width) : undefined;
   const linkedUpper = upper && isDedicatedSinkUpper(upper, app) ? upper : undefined;
   const under = app.kind === 'sink' ? findParentBoxForAppliance(wall, app) : null;
-  if (under && under.width - app.width <= 1) {
+  if (under && !under.liveUnitLayout && under.width - app.width <= 1) {
     const offset = app.offsetX - under.offsetX;
     const moved = moveBoxHierarchically(wall, allWalls, under.id, desiredOffsetX - offset, cornerOwners, opts);
     return moved && { ...moved, offsetX: app.offsetX, minX: moved.minX + offset, maxX: moved.maxX + offset };
@@ -4296,6 +4300,12 @@ export function moveApplianceHierarchically(
     target = safe;
   }
 
+  // Live runs have one structural transaction, applied by synchronizeLiveUnitLayouts.
+  // Never delete or refit individual legacy doors/shelves before that transaction.
+  if(parentBox?.liveUnitLayout){
+    app.offsetX=target;app.boxId=parentBox.id;
+    return {offsetX:target,minX,maxX,leftGap:Math.max(0,Math.round(target-minX)),rightGap:Math.max(0,Math.round(maxX-target))};
+  }
   const oldX = app.offsetX;
   const delta = +(target - oldX).toFixed(1);
 
@@ -5782,13 +5792,44 @@ export function nearestLiveUnitSeam(box:CabinetBox,x:number):number|undefined{
   const candidates=u?[u.startCm,u.endCm]:box.unitDividers;
   return candidates.filter(n=>canResizeLiveUnitSeam(box,n)).sort((a,b)=>Math.abs(a-x)-Math.abs(b-x))[0];
 }
+const resizeSolid=(u:NonNullable<CabinetBox['units']>[number])=>['cabinet','drawers','lift','pantry'].includes(u.kind)||adjustableEquipment(u.kind)&&u.coreStartCm!==undefined&&u.coreEndCm!==undefined;
 export function canResizeLiveUnitSeam(box:CabinetBox,seam:number):boolean{
   if(box.type==='fridge'||box.linkedToBoxId)return false;
   if(!box.units?.length)return box.unitDividers.some(n=>Math.abs(n-seam)<.1);
   const l=box.units.find(u=>Math.abs(u.endCm-seam)<.1),r=box.units.find(u=>Math.abs(u.startCm-seam)<.1);
-  return !!l&&!!r&&[l,r].every(u=>!u.applianceIds.length&&['cabinet','drawers','lift','pantry'].includes(u.kind));
+  if(!l||!r)return false;
+  if(resizeSolid(l)&&resizeSolid(r))return true;
+  return adjustableEquipment(l.kind)&&l.coreEndCm!==undefined&&l.endCm-l.coreEndCm>=MIN_PANTRY_CM||adjustableEquipment(r.kind)&&r.coreStartCm!==undefined&&r.coreStartCm-r.startCm>=MIN_PANTRY_CM;
 }
-export function resizeUnitDividerWithDoorsSync(
+function resizeCanonicalSeam(box:CabinetBox,old:number,target:number){
+  const l=box.units?.find(u=>Math.abs(u.endCm-old)<.1),r=box.units?.find(u=>Math.abs(u.startCm-old)<.1);
+  if(!l||!r)return null;
+  const eqL=adjustableEquipment(l.kind)&&l.coreEndCm!==undefined,eqR=adjustableEquipment(r.kind)&&r.coreStartCm!==undefined;
+  const cap=(u:typeof l)=>Math.max(equipmentUnitMax(u.kind),(u.coreEndCm??u.endCm)-(u.coreStartCm??u.startCm));
+  let lo=l.startCm+MIN_PANTRY_CM,hi=r.endCm-MIN_PANTRY_CM;
+  if(eqL){lo=l.coreEndCm!;hi=Math.min(hi,l.startCm+cap(l));}
+  else hi=Math.min(hi,l.startCm+cap(l));
+  if(eqR){hi=Math.min(hi,r.coreStartCm!);lo=Math.max(lo,r.endCm-cap(r));}else lo=Math.max(lo,r.endCm-cap(r));
+  if(eqL&&!resizeSolid(r)){hi=old;lo=l.coreEndCm!;}
+  if(eqR&&!resizeSolid(l)){lo=old;hi=r.coreStartCm!;}
+  // Allow equipment to absorb a neighboring pantry, but never an opening.
+  const absorbRight=eqL&&r.kind==='pantry'&&r.endCm<=l.startCm+cap(l)+.05&&target>r.endCm-MIN_PANTRY_CM;
+  const absorbLeft=eqR&&l.kind==='pantry'&&r.endCm-l.startCm<=cap(r)+.05&&target<l.startCm+MIN_PANTRY_CM;
+  if(absorbRight)hi=r.endCm;if(absorbLeft)lo=l.startCm;
+  if(lo>hi+.05)return null;
+  let seam=Math.round(Math.max(lo,Math.min(hi,target))*10)/10;
+  if(eqL&&!resizeSolid(r)&&old-seam<MIN_PANTRY_CM)seam=old;
+  if(eqR&&!resizeSolid(l)&&seam-old<MIN_PANTRY_CM)seam=old;
+  if(Math.abs(seam-old)<.05)return {ok:true,seamCm:old,leftUnit:{startCm:l.startCm,endCm:old},rightUnit:{startCm:old,endCm:r.endCm}};
+  box.equipmentUnitAllowances??={};
+  if(eqL){const k=allowanceKey(unitToBay(l));box.equipmentUnitAllowances[k]={left:Math.max(0,l.coreStartCm!-l.startCm),right:Math.max(0,seam-l.coreEndCm!)};}
+  if(eqR){const k=allowanceKey(unitToBay(r));box.equipmentUnitAllowances[k]={left:Math.max(0,r.coreStartCm!-seam),right:Math.max(0,r.endCm-r.coreEndCm!)};}
+  const seams=box.unitDividers.filter(n=>Math.abs(n-old)>.1||eqL&&!resizeSolid(r)||eqR&&!resizeSolid(l));
+  if(seam>.05&&seam<box.width-.05&&!seams.some(n=>Math.abs(n-seam)<.05))seams.push(seam);
+  box.unitDividers=seams.sort((a,b)=>a-b);
+  box.unitEditRevision=(box.unitEditRevision??0)+1;
+  return {ok:true,seamCm:seam,leftUnit:{startCm:l.startCm,endCm:seam},rightUnit:{startCm:seam,endCm:r.endCm}};
+}export function resizeUnitDividerWithDoorsSync(
   box: CabinetBox,
   oldSeamCm: number,
   newSeamCm: number,
@@ -5801,6 +5842,7 @@ export function resizeUnitDividerWithDoorsSync(
 } | null {
   if (box.type === 'fridge') return null;
   if (!canResizeLiveUnitSeam(box,oldSeamCm)) return null;
+  if(box.units?.length&&(box.units.some(u=>Math.abs(u.endCm-oldSeamCm)<.1&&adjustableEquipment(u.kind)||Math.abs(u.startCm-oldSeamCm)<.1&&adjustableEquipment(u.kind))))return resizeCanonicalSeam(box,oldSeamCm,newSeamCm);
   const units = getUnitsInBox(box, blockedZones);
   const rightIdx = units.findIndex((u) => Math.abs(u.startCm - oldSeamCm) <= 2);
   if (rightIdx <= 0) return null;

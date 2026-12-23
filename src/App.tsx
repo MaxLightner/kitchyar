@@ -1,3 +1,4 @@
+import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
 import { fillCabinetGap } from './cad/fillCabinetGap';
 import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
@@ -483,6 +484,7 @@ export default function App() {
 
   // Tool options live cleanly in state and are controlled from SideInspector
   const [drawBoxKind, setDrawBoxKind] = useState<BoxKind>('base');
+  const [drawCornerSide,setDrawCornerSide]=useState<'left'|'right'|undefined>();
   const [doorOrient, setDoorOrient] = useState<Orientation>('vertical');
   const [frontCutOrient, setFrontCutOrient] = useState<Orientation>('vertical');
   const frontCutDraftRef = useRef<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
@@ -1014,6 +1016,14 @@ export default function App() {
     [activeWall, project, commitState, showToast, tool]
   );
 
+  const handlePlaceFreestandingRun=(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint):boolean=>{
+    const next=cloneProject(getProject());
+    const axis=createFreestandingRun(next,kind,start,end,drawCornerSide);
+    if(!axis)return false;
+    next.walls.push(axis);next.activeWallId=axis.id;next.activeBoxId=axis.boxes[0].id;
+    next.selectedDoorId=null;next.selectedApplianceId=null;next.selectedShelfId=null;next.selectedUnit=null;next.selectedUnitDivider=null;
+    commitState(next,true);return true;
+  };
   const handleCreateBoxesFromSweep = (
     segments: SweepSegment[],
     kind: BoxKind,
@@ -1033,16 +1043,19 @@ export default function App() {
     for (const wall of next.walls) {
       if (flipOverrides?.[wall.id]) wall.flipSide = flipOverrides[wall.id];
     }
+    if(drawCornerSide&&placement.segments.some(seg=>seg.widthCm<(kind==='wall'?32:kind==='wall-deep'?58:60)+45)){showToast('عرض یونیت کنج باید حداقل به اندازه عمق آن به‌علاوه فضای دسترسی باشد');return false;}
     let firstBoxId: string | null = null;
     for (const segment of placement.segments) {
       const wall = next.walls.find(w => w.id === segment.wallId)!;
       if(kind==='wall-deep'){
         const [lower,upper]=createSteppedUpperBoxes(segment.startCm,segment.widthCm,next.settings);
         lower.liveUnitLayout=upper.liveUnitLayout=true;
+        lower.manualCornerSide=upper.manualCornerSide=drawCornerSide;
         wall.boxes.push(lower,upper);firstBoxId??=lower.id;continue;
       }
       const box = createEmptyBox(kind, segment.startCm, segment.widthCm, { settings: next.settings });
       if(isLiveRun(box))box.liveUnitLayout=true;
+      box.manualCornerSide=drawCornerSide;
       if (kind === 'wall' || kind === 'tall') {
         const suitable = (b: CabinetBox) => kind === 'tall' ? b.type === 'wall' || b.type === 'wall-deep' : b.type === kind;
         const local = wall.boxes.filter(suitable).sort((a,b) => Math.abs(a.offsetX-box.offsetX)-Math.abs(b.offsetX-box.offsetX));
@@ -3602,6 +3615,7 @@ export default function App() {
               onApplyFinish={handleApplyFinish}
               drawBoxKind={drawBoxKind}
               onSelectDrawBoxKind={setDrawBoxKind}
+              drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -3977,6 +3991,7 @@ export default function App() {
               onMoveOpening={handleMoveOpening}
               onDeleteOpening={handleDeleteOpening}
               onCreateBoxesFromSweep={handleCreateBoxesFromSweep}
+                  onPlaceFreestandingRun={handlePlaceFreestandingRun} drawCornerSide={drawCornerSide}
               onConfirmHiddenHandle={(action) => setHiddenHandleWarnModal({ onConfirm: action })}
               onExitToSelect={handleExitToSelect}
               onToast={showToast}
@@ -4167,6 +4182,7 @@ export default function App() {
                     showToast('ستون آزاد حذف شد');
                   }}
                   onCreateBoxesFromSweep={handleCreateBoxesFromSweep}
+                  onPlaceFreestandingRun={handlePlaceFreestandingRun} drawCornerSide={drawCornerSide}
                   onPlaceApplianceFromPlan={handlePlaceAppliance}
                   onPlaceFridgeFromPlan={handlePlaceFridge}
                   onPlaceOpeningFromPlan={(wallId, offsetX) => handlePlaceOpening(wallId, offsetX)}

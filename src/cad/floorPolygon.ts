@@ -51,6 +51,7 @@ function singleWallFloor(wall: Wall): FloorPoint[] {
  * All vertices are in CAD centimeters. No gap or arbitrary padding is introduced.
  */
 export function deriveFloorPolygon(walls: Wall[]): FloorPoint[] {
+  walls=walls.filter(w=>!w.cabinetAxis);
   if (!walls.length) return [];
   if (walls.length === 1) return singleWallFloor(walls[0]);
   const edges = walls.map(w => ({

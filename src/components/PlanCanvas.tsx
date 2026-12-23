@@ -1,3 +1,4 @@
+import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam} from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
@@ -127,6 +128,8 @@ interface PlanCanvasProps {
   activeRulerId?: string|null;
   rulerAxis?: RulerAxis;
   drawBoxKind: BoxKind;
+  drawCornerSide?:'left'|'right';
+  onPlaceFreestandingRun?:(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint)=>boolean;
   onDrawBoxKindChange?: (k: BoxKind) => void;
   fridgeModel: FridgeModel;
   onFridgeModelChange: (m: FridgeModel) => void;
@@ -222,6 +225,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   selectedApplianceId,
   tool,
   drawBoxKind,
+  drawCornerSide,onPlaceFreestandingRun,
   onDrawBoxKindChange,
   fridgeModel,
   onFridgeModelChange,
@@ -287,6 +291,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     snappedCorner: boolean;
    }>(emptyWallDraw);
 
+  const [freeRun,setFreeRun]=useState<{start:FreeRunPoint;end:FreeRunPoint;touch:boolean}|null>(null);
   const [touchRow, setTouchRow] = useState<CabinetRowDraft | null>(null);
   const [cabSweep, setCabSweep] = useState<{
     active: boolean;
@@ -308,8 +313,8 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   }, [tool]);
   useEffect(() => {
     setCabSweep(emptyCabSweep);
-    setTouchRow(null);
-  }, [tool, drawBoxKind]);
+    setTouchRow(null);setFreeRun(null);
+  }, [tool, drawBoxKind,drawCornerSide]);
 
   const [planHoverWall, setPlanHoverWall] = useState<{
     wallId: string;
@@ -460,6 +465,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   const projectPointToWalls = (ptCm: { x: number; y: number }, wallList: Wall[] = walls) => {
     let best: { wall: Wall; offsetCm: number; perp: number; signedPerp: number; score: number } | null = null;
     for (const w of wallList) {
+      if(w.cabinetAxis&&['wall','opening'].includes(tool))continue;
       const rad = (w.angle * Math.PI) / 180;
       const ux = Math.cos(rad);
       const uy = Math.sin(rad);
@@ -493,7 +499,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     } else if (op) onCancelDrag();
     touchPinch.current = null;
     gestureStepperRef.current.resetTouch();
-    setCabSweep(emptyCabSweep);
+    setCabSweep(emptyCabSweep);setFreeRun(null);
   };
 
   const getCabinetFlips = (wall: Wall, signedPerp: number) => {
@@ -857,6 +863,17 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
     if (tool === 'cab-draw') {
       const hit = projectPointToWalls(ptCm, walls);
+      if(isFreestandingKind(drawBoxKind)&&(freeRun||!hit||hit.score>85)){
+        if(freeRun&&confirmed){
+          if(onPlaceFreestandingRun?.(drawBoxKind,freeRun.start,ptCm)){setFreeRun(null);setTouchTarget(null);}
+          return;
+        }
+        if(!freeRun){
+          setFreeRun({start:ptCm,end:ptCm,touch:!!confirmed});
+          if(!confirmed)e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
       if (confirmed) {
         if (!hit) return onToast('نشانگر را روی دیوار بگذارید');
         const project = { walls, cornerOwners, settings };
@@ -1038,6 +1055,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       return;
     }
 
+    if(freeRun){setFreeRun(prev=>prev?{...prev,end:ptCm}:null);return;}
     if (cabSweep.active && cabSweep.startWallId) {
       const hit = projectPointToWalls(ptCm, displayWalls);
       if (hit) {
@@ -1210,7 +1228,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
           setPlanHoverStatus('valid');
         } else {
           setPlanHoverFloorCm(null);
-          setPlanHoverStatus(tool === 'wall' ? 'valid' : 'neutral');
+          setPlanHoverStatus(tool === 'wall' || (tool === 'cab-draw' && isFreestandingKind(drawBoxKind)) ? 'valid' : 'neutral');
         }
       }
     } else {
@@ -1232,6 +1250,10 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       touchTargetPointer.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
       return;
+    }
+    if(freeRun&&!freeRun.touch){
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+      onPlaceFreestandingRun?.(drawBoxKind,freeRun.start,clientToCm(e.clientX,e.clientY));setFreeRun(null);return;
     }
     if (cabSweep.active) {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -1616,6 +1638,8 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             strokeWidth={1}
           />
         )}
+        {freeRun&&(()=>{const g=freestandingRunGeometry(freeRun.start,freeRun.end,drawBoxKind,drawCornerSide);
+          return <g pointerEvents="none" transform={`translate(${g.start.x*s} ${g.start.y*s}) rotate(${g.angle})`}><rect width={g.width*s} height={g.depth*s} fill="#c7d2fe" fillOpacity=".55" stroke="#4f46e5" strokeDasharray="5 3"/><text x={g.width*s/2} y={g.depth*s/2} textAnchor="middle" fontSize="13" fill="#312e81">{Math.round(g.width)} cm</text></g>})()}
         {outsideBridges
           .filter((br) => !br.isWallCab)
           .map((br) => (
@@ -1684,7 +1708,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
         })}
 
         {/* دیوارها، بازشوها (پنجره، درب، ستون)، لوازم و برچسب‌ها */}
-        {displayWalls.map((w) => {
+        {displayWalls.filter(w=>!w.cabinetAxis).map((w) => {
           const isAct = w.id === activeWallId;
           const wLen = w.length * s;
           const wallThick = 11;

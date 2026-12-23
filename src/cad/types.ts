@@ -203,6 +203,9 @@ export interface CabinetUnit {
   applianceIds: string[];
   frontIds: string[];
   shelfIds: string[];
+  coreStartCm?:number;
+  coreEndCm?:number;
+  corner?:{blindCm:number;blindSide:'left'|'right';key?:string};
 }
 
 export interface CabinetBox {
@@ -244,6 +247,9 @@ export interface CabinetBox {
   unitDividers: number[];
   /** Canonical bays; legacy dividers are only a compatibility projection. */
   units?: CabinetUnit[];
+  equipmentUnitAllowances?:Record<string,{left:number;right:number}>;
+  unitEditRevision?:number;
+  manualCornerSide?:'left'|'right';
   /** This run derives physical unit seams from its endpoints and equipment. */
   liveUnitLayout?: boolean;
   shelves: ShelfItem[];
@@ -325,7 +331,7 @@ export interface RoomColumn {
   heightCm: number;
 }
 
-export interface Wall {
+export interface Wall { cabinetAxis?:boolean;
   id: string;
   name: string;
   x1Cm: number;
@@ -353,7 +359,7 @@ export interface CornerJunction {
   ownerWallId: string;
 }
 
-export interface BlockedZone {
+export interface BlockedZone { cornerGeometry?:'right-angle'|'angled';
   boxId?: string;
   startCm: number;
   endCm: number;

@@ -140,7 +140,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           const heightMm=isSide||isBack||trimFace?dy:p.kind==='brace'?dims[1]:dz;
           parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
             sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||trimFace?dz:p.kind==='brace'?dims[0]:dy,
-            grain:decorative&&grainFor(project,box)?isSide||trimFace?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||trimFace||isBack?1:2,isSide?0:trimFace||isBack?2:1,isBack||p.miterEdge?undefined:isSide?'right':p.kind==='floor'||p.kind==='roof'?'bottom':undefined),label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
+            grain:decorative&&grainFor(project,box)?isSide||trimFace?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||trimFace||isBack?1:2,isSide?0:trimFace||isBack?2:1,isBack||p.miterEdge?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'?'bottom':undefined),label:box.name+' / '+unit.kind+' '+unit.startCm+'–'+unit.endCm+' / '+p.id});
         }
       }
       const frame = getBoxFrameInsets(box);

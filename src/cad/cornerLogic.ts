@@ -240,6 +240,7 @@ export function detectCornerJunctions(
     for (let j = i + 1; j < walls.length; j++) {
       const wA = walls[i];
       const wB = walls[j];
+      if(wA.cabinetAxis||wB.cabinetAxis)continue;
       const pairs: Array<['start' | 'end', number, number, 'start' | 'end', number, number]> = [
         ['start', wA.x1Cm, wA.y1Cm, 'start', wB.x1Cm, wB.y1Cm],
         ['start', wA.x1Cm, wA.y1Cm, 'end', wB.x2Cm, wB.y2Cm],
@@ -349,21 +350,21 @@ export function getCornerBlockedZonesForWall(
 
     // Upper elevations are physical, not categorical: a stepped and a simple
     // upper run can meet if their vertical intervals actually intersect.
-    const upper=(b:CabinetBox)=>b.type==='wall'||b.type==='wall-deep';
+    const eligible=(b:CabinetBox)=>b.type!=='fridge';
     if(geom.kind==='inside-90'){
       const owner=j.ownerWallId===wall.id;
-      for(const b of wall.boxes.filter(upper)){
+      for(const b of wall.boxes.filter(eligible)){
         const dist=myEnd==='start'?b.offsetX:wall.length-b.offsetX-b.width;
-        const contacts=otherWall.boxes.filter(c=>upper(c)&&
+        const contacts=otherWall.boxes.filter(c=>eligible(c)&&
           b.elevY<c.elevY+c.height-.1&&b.elevY+b.height>c.elevY+.1&&
           dist<c.depth+.1&&(otherEnd==='start'?c.offsetX:otherWall.length-c.offsetX-c.width)<b.depth+.1);
         if(!contacts.length)continue;
         const d=Math.max(...contacts.map(c=>c.depth));
-        zones.push({boxId:b.id,startCm:myEnd==='start'?0:Math.max(0,wall.length-d),endCm:myEnd==='start'?Math.min(wall.length,d):wall.length,
+        zones.push({cornerGeometry:'right-angle',boxId:b.id,startCm:myEnd==='start'?0:Math.max(0,wall.length-d),endCm:myEnd==='start'?Math.min(wall.length,d):wall.length,
           depthCm:d,tier:getBoxTier(b),role:owner?'blind-behind':'side-profile',otherWallName:otherWall.name,cornerKey:j.key});
       }
     }
-    const tiers: Array<'lower' | 'wall-lower' | 'wall-upper'> = geom.kind==='inside-90'?['lower']:['lower','wall-lower','wall-upper'];
+    const tiers: Array<'lower' | 'wall-lower' | 'wall-upper'> = geom.kind==='inside-90'?[]:['lower','wall-lower','wall-upper'];
 
     for (const tier of tiers) {
       if (geom.kind === 'inside-angled') {
@@ -381,6 +382,7 @@ export function getCornerBlockedZonesForWall(
           startCm: myEnd === 'start' ? 0 : Math.max(0, wall.length - k),
           endCm: myEnd === 'start' ? Math.min(wall.length, k) : wall.length,
           depthCm: k,
+          cornerGeometry:'angled',
           tier,
           role: 'blind-behind',
           otherWallName: otherWall.name,
@@ -413,6 +415,7 @@ export function getCornerBlockedZonesForWall(
             startCm: myEnd === 'start' ? 0 : Math.max(0, wall.length - d),
             endCm: myEnd === 'start' ? Math.min(wall.length, d) : wall.length,
             depthCm: d,
+            cornerGeometry:'right-angle',
             tier,
             role: 'blind-behind',
             otherWallName: otherWall.name,
@@ -426,6 +429,7 @@ export function getCornerBlockedZonesForWall(
             startCm: myEnd === 'start' ? 0 : Math.max(0, wall.length - d),
             endCm: myEnd === 'start' ? Math.min(wall.length, d) : wall.length,
             depthCm: d,
+            cornerGeometry:'right-angle',
             tier,
             role: 'side-profile',
             otherWallName: otherWall.name,
@@ -437,6 +441,7 @@ export function getCornerBlockedZonesForWall(
             startCm: myEnd === 'start' ? 0 : Math.max(0, wall.length - d),
             endCm: myEnd === 'start' ? Math.min(wall.length, d) : wall.length,
             depthCm: d,
+            cornerGeometry:'right-angle',
             tier,
             role: 'side-profile',
             otherWallName: otherWall.name,
@@ -545,7 +550,7 @@ export function getPlanPolygonForBox(
     if (!otherWall) continue;
 
     const geom = analyzeCornerJunction(wall, myEnd, otherWall, otherEnd);
-    if (geom.kind === 'mismatched') continue;
+    if (geom.kind === 'mismatched'||geom.kind==='inside-90'&&box.liveUnitLayout) continue;
 
     const touchesOrAbutsCorner =
       geom.kind === 'inside-90'
@@ -953,6 +958,7 @@ export function collectSmartWallNodes(walls: Wall[]): SmartWallNode[] {
   };
 
   for (const w of walls) {
+    if(w.cabinetAxis)continue;
     addEndpoint(w.id, 'start', w.x1Cm, w.y1Cm);
     addEndpoint(w.id, 'end', w.x2Cm, w.y2Cm);
   }

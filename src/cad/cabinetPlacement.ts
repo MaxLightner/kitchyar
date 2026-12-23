@@ -1,3 +1,4 @@
+import {createEmptyBox,createWall} from './doorRules';
 import { BOX_PRESETS, DEFAULT_PROJECT_SETTINGS } from './constants';
 import { analyzeCornerJunction, computeMultiWallSweep, detectCornerJunctions, getBoxTier, type SweepSegment } from './cornerLogic';
 import type { BoxKind, ProjectState, Wall } from './types';
@@ -76,13 +77,14 @@ export function resolveCabinetPlacement(
           (myEnd === 'end' && seg.startCm <= w.length + 5 && seg.startCm + seg.widthCm >= w.length - 5);
         if (!touchesCorner) continue;
 
-        const otherHasCornerBox = otherWall.boxes.some((ob) => {
+        const otherCornerBox = otherWall.boxes.find((ob) => {
           if (getBoxTier(ob) !== tier && !(kind==='wall-deep'&&getBoxTier(ob)==='wall-lower')) return false;
           return otherEnd === 'start' ? ob.offsetX <= 5 : ob.offsetX + ob.width >= otherWall.length - 5;
         });
 
-        if (otherHasCornerBox) {
+        if (otherCornerBox) {
           owners[j.key] = otherWall.id;
+          if (otherCornerBox.liveUnitLayout && kind!=='fridge') continue;
           if (myEnd === 'start' && seg.startCm < depthSetback) {
             const delta = depthSetback - seg.startCm;
             seg.startCm = depthSetback;
@@ -223,4 +225,30 @@ export function previewCabinetRow(project: CabinetProject, draft: CabinetRowDraf
   );
   const valid = keepsStarter && resolved.segments.some(segment => segment.wallId === targetWallId);
   return { requested, suggestedOwners, segments: valid ? resolved.segments : [starter], valid };
+}
+
+export type FreeRunPoint={x:number;y:number};
+export const isFreestandingKind=(kind:BoxKind)=>kind==='base'||kind==='tall';
+/** An internal coordinate axis reuses cabinet transforms without creating a room wall. */
+export function freestandingRunGeometry(start:FreeRunPoint,end:FreeRunPoint,kind:BoxKind,corner?:'left'|'right'){
+  const dx=end.x-start.x,dy=end.y-start.y;
+  const vertical=Math.abs(dy)>Math.abs(dx),direction=vertical?(dy<0?-1:1):(dx<0?-1:1);
+  const depth=BOX_PRESETS[kind].depth;
+  const distance=Math.abs(vertical?dy:dx);
+  const width=Math.max(corner?depth+45:30,distance<15?60:Math.round(distance));
+  const finish={x:start.x+(vertical?0:direction*width),y:start.y+(vertical?direction*width:0)};
+  return {start,finish,width,depth,angle:vertical?(direction>0?90:-90):(direction>0?0:180)};
+}
+export function createFreestandingRun(project:Pick<ProjectState,'walls'|'settings'>,kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint,corner?:'left'|'right'):Wall|null{
+  if(!isFreestandingKind(kind)||![start.x,start.y,end.x,end.y].every(Number.isFinite))return null;
+  const g=freestandingRunGeometry(start,end,kind,corner);
+  const axis=createWall('Independent unit run',g.start.x,g.start.y,g.finish.x,g.finish.y,1,Math.max(265,...project.walls.filter(w=>!w.cabinetAxis).map(w=>w.height)));
+  axis.cabinetAxis=true;
+  const box=createEmptyBox(kind,0,g.width,{settings:project.settings});
+  box.liveUnitLayout=true;box.manualCornerSide=corner;
+  if(kind==='tall'){
+    const tops=project.walls.flatMap(w=>w.boxes.filter(b=>b.type==='wall'||b.type==='wall-deep').map(b=>b.elevY+b.height));
+    if(tops.length)box.height=Math.min(axis.height,Math.max(...tops));
+  }
+  axis.boxes=[box];return axis;
 }

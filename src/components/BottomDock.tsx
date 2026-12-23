@@ -102,7 +102,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             className={btnCls(activeTool === 'cab-draw')}
           >
             <RectangleHorizontal className="w-3.5 h-3.5" />
-            <span>باکس کابینت</span>
+            <span>یونیت‌گذاری</span>
           </button>
 
           <button

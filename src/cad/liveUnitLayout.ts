@@ -1,12 +1,12 @@
 import { alignAboveFridge } from './fridgePlacement';
-import { MIN_DOOR_CM, MAX_DOOR_CM, MIN_PANTRY_CM } from './constants';
+import { MIN_DOOR_CM, MAX_DOOR_CM, MIN_PANTRY_CM, CORNER_FILLER_CM } from './constants';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
 import { applianceSupport } from './sinkGeometry';
 import { effectiveHoodKind, getBoxUsableFrontSpan, getWallHorizontalDrawerRatios, uid } from './doorRules';
 import type { ApplianceItem, BlockedZone, CabinetBox, CabinetUnit, CabinetUnitKind, DoorUnit, DoorStyle, ProjectState, Wall } from './types';
 
 type Kind = CabinetUnitKind;
-export type LiveBay = { start: number; end: number; kind: Kind; applianceIds?: string[] };
+export type LiveBay = { start: number; end: number; kind: Kind; applianceIds?: string[]; coreStart?:number; coreEnd?:number; corner?:CabinetUnit['corner'] };
 const round = (n: number) => +n.toFixed(2);
 const EPS = .05;
 const machine = (a: ApplianceItem) => ['washing', 'dishwasher', 'builtin-oven', 'microwave'].includes(a.kind);
@@ -75,29 +75,58 @@ function equipmentBays(box: CabinetBox, wall: Wall, from: number, to: number): L
     }else merged.push({...item});
   }
   return merged.flatMap(b=>{
-    if(b.kind!=='dish-rack'||b.end-b.start<=110)return[b];
+    if(b.kind!=='dish-rack'||b.end-b.start<=110)return[{...b,coreStart:b.start,coreEnd:b.end}];
     const n=Math.ceil((b.end-b.start)/110);
-    return Array.from({length:n},(_,i)=>({...b,start:round(b.start+(b.end-b.start)*i/n),end:round(b.start+(b.end-b.start)*(i+1)/n)}));
+    return Array.from({length:n},(_,i)=>({...b,start:round(b.start+(b.end-b.start)*i/n),end:round(b.start+(b.end-b.start)*(i+1)/n),coreStart:round(b.start+(b.end-b.start)*i/n),coreEnd:round(b.start+(b.end-b.start)*(i+1)/n)}));
   });
 }
 
+export const adjustableEquipment=(kind:Kind)=>['sink','gas','dish-rack','hood-hidden'].includes(kind);
+export const equipmentUnitMax=(kind:Kind)=>120;
+export const allowanceKey=(b:Pick<LiveBay,'kind'|'applianceIds'>)=>b.kind+':'+(b.applianceIds??[]).slice().sort().join('+');
 function canExtend(b: LiveBay | undefined, by: number): boolean {
-  if (!b) return false;
-  const w = b.end - b.start + by;
-  return b.kind === 'sink' ? w <= 120 + EPS : b.kind === 'gas' ? w <= 110 + EPS :
-    b.kind === 'dish-rack' ? w <= 110 + EPS : false;
+  return !!b&&adjustableEquipment(b.kind)&&b.end-b.start+by<=Math.max(equipmentUnitMax(b.kind),(b.coreEnd??b.end)-(b.coreStart??b.start))+EPS;
 }
-
-/** Appliance openings are anchors. Sink *bowl support*, not the draining tray,
+function applyEquipmentAllowances(box:CabinetBox,fixed:LiveBay[],from:number,to:number){
+  for(let i=0;i<fixed.length;i++){
+    const b=fixed[i];
+    if(!adjustableEquipment(b.kind)||b.coreStart===undefined||b.coreEnd===undefined)continue;
+    const manual=box.equipmentUnitAllowances?.[allowanceKey(b)];
+    if(!manual)continue;
+    const maxWidth=Math.max(equipmentUnitMax(b.kind),b.coreEnd-b.coreStart);
+    const left=Math.min(Math.max(0,manual.left),Math.max(0,b.coreStart-(fixed[i-1]?.end??from)),maxWidth-(b.coreEnd-b.coreStart));
+    const right=Math.min(Math.max(0,manual.right),Math.max(0,(fixed[i+1]?.coreStart??fixed[i+1]?.start??to)-b.coreEnd),maxWidth-(b.coreEnd-b.coreStart)-left);
+    b.start=round(b.coreStart-left);b.end=round(b.coreEnd+right);
+  }
+}/** Appliance openings are anchors. Sink *bowl support*, not the draining tray,
  * defines the minimum sink cabinet. Absorb non-useful slivers into its unit;
  * reserve useful narrow gaps for a pull-out instead. */
 export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone[] = [], preferred?:number[]): LiveBay[] {
   if(box.linkedToBoxId&&box.fridgeSurroundInsetCm)return [{start:0,end:box.width,kind:'cabinet'}];
-  const {startCm: from, endCm: to} = getBoxUsableFrontSpan(box, zones);
+  let {startCm: from, endCm: to} = getBoxUsableFrontSpan(box, zones);
+  const tier=box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower';
+  const owned=(s:number,e:number)=>zones.find(z=>(!z.boxId||z.boxId===box.id)&&z.tier===tier&&z.role==='blind-behind'&&z.cornerGeometry==='right-angle'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm));
+  const raw=equipmentBays(box,wall,from,to);
+  const leftOwner=from>EPS?owned(0,from):undefined,rightOwner=to<box.width-EPS?owned(to,box.width):undefined;
+  const leftBlind=from,rightBlind=box.width-to;
+  const leftAccess=leftOwner?Math.min(45,Math.max(0,(raw[0]?.start??to)-from)):0;
+  from=round(from+(leftAccess>=40+CORNER_FILLER_CM?leftAccess:0));
+  const rightAccess=rightOwner?Math.min(45,Math.max(0,to-(raw.at(-1)?.end??from))):0;
+  to=round(to-(rightAccess>=40+CORNER_FILLER_CM?rightAccess:0));
+  if(box.manualCornerSide&&!leftOwner&&!rightOwner&&from<=EPS&&to>=box.width-EPS&&raw.length===0){
+    const blind=Math.min(box.depth,Math.max(0,box.width-45));
+        if(blind>=15&&box.width-blind>=40){
+      const cw=Math.min(box.width,blind+45+(box.width-blind-45<15?Math.max(0,box.width-blind-45):0));
+      return box.manualCornerSide==='left'?
+        [{start:0,end:cw,kind:'corner',corner:{blindCm:blind,blindSide:'left'}},...regularLiveBays(cw,box.width,box.type==='base')]:
+        [...regularLiveBays(0,box.width-cw,box.type==='base'),{start:box.width-cw,end:box.width,kind:'corner',corner:{blindCm:blind,blindSide:'right'}}];
+    }
+  }
   const fixed = equipmentBays(box, wall, from, to);
+  applyEquipmentAllowances(box,fixed,from,to);
   for(let i=0;i<fixed.length;i++){
     const b=fixed[i],w=b.end-b.start;
-    if(b.kind!=='sink'||w<=60+EPS||w>=80-EPS)continue;
+    if(b.kind!=='sink'||w<=60+EPS||w>=80-EPS||box.equipmentUnitAllowances?.[allowanceKey(b)])continue;
     const need=80-w;
     const left=b.start-(fixed[i-1]?.end??from), right=(fixed[i+1]?.start??to)-b.end;
     if(right>=need-EPS)b.end=round(b.end+need);
@@ -106,7 +135,7 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
   }
   const result: LiveBay[] = [];
   const cornerKind=(s:number,e:number):Kind=>zones.some(z=>(!z.boxId||z.boxId===box.id)&&z.tier===(box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower')&&z.role==='side-profile'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm))?'corner-void':'corner';
-  if(from>EPS)result.push({start:0,end:from,kind:cornerKind(0,from)});
+  if(from>EPS)result.push({start:0,end:from,kind:cornerKind(0,from),corner:leftOwner&&from-leftBlind>=40?{blindCm:leftBlind,blindSide:'left',key:leftOwner.cornerKey}:undefined});
   for (let i = 0; i <= fixed.length; i++) {
     const left = fixed[i-1], right = fixed[i];
     const start = left?.end ?? from, end = right?.start ?? to, gap = end-start;
@@ -118,20 +147,27 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
       else {
         const seams=preferred?.filter(n=>n>start+15-EPS&&n<end-15+EPS).sort((a,b)=>a-b).filter((n,j,arr)=>j===0||n-arr[j-1]>=15-EPS);
         if(seams?.length||preferred&&(gap<=125+EPS||box.type==='closet')){
-          const pts=[start,...(seams??[]),end];result.push(...pts.slice(1).map((e,j):LiveBay=>({start:pts[j],end:e,kind:e-pts[j]<15?'filler':e-pts[j]<40?'pantry':'cabinet'})));
+          const pts=[start,...(seams??[]),end];result.push(...pts.slice(1).map((e,j):LiveBay=>({start:pts[j],end:e,kind:e-pts[j]<15?'filler':e-pts[j]<40?'pantry':e-pts[j]>60&&e-pts[j]<80?(box.type==='base'?'drawers':'lift'):'cabinet'})));
         }else result.push(...regularLiveBays(start,end,box.type==='base'));
       }
     }
     if (right) result.push(right);
   }
-  if(to<box.width-EPS)result.push({start:to,end:box.width,kind:cornerKind(to,box.width)});
+  if(to<box.width-EPS)result.push({start:to,end:box.width,kind:cornerKind(to,box.width),corner:rightOwner&&box.width-to-rightBlind>=40?{blindCm:rightBlind,blindSide:'right',key:rightOwner.cornerKey}:undefined});
   return result;
 }
 
 export function liveBayFronts(bay: LiveBay, style: DoorStyle = 'flat', box?: CabinetBox): DoorUnit[] {
   const w=round(bay.end-bay.start);
   const common={doorStyle:style,drawerRatios:[] as number[]};
-  if (isVoidUnit(bay)||bay.kind==='corner'||bay.kind==='oven') return [];
+  if (isVoidUnit(bay)||bay.kind==='oven') return [];
+  if(bay.kind==='corner'){
+    const c=bay.corner;if(!c)return [];
+    const blind=c.blindCm+(c.key?CORNER_FILLER_CM:0);
+    const start=c.blindSide==='left'?bay.start+blind:bay.start;
+    const width=w-blind;
+    return width>=40-EPS?[{...common,id:uid('door'),startCm:round(start),widthCm:round(width),kind:'door',hingeSide:c.blindSide==='left'?'right':'left'}]:[];
+  }
   if (bay.kind==='gas' || bay.kind==='drawers') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'drawer',drawerRatios:[.22,.54]}];
   if (bay.kind==='pantry' || (bay.kind==='sink' && w<40-EPS)) return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'door',hardwareKind:'pantry-pullout'}];
   if (bay.kind==='lift' || bay.kind==='dish-rack'||bay.kind==='hood-hidden') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'lift',drawerRatios:box?getWallHorizontalDrawerRatios(box):[]}];
@@ -144,16 +180,20 @@ export function liveBayFronts(bay: LiveBay, style: DoorStyle = 'flat', box?: Cab
   });
 }
 
-export function unitToBay(u:CabinetUnit):LiveBay{return {start:u.startCm,end:u.endCm,kind:u.kind,applianceIds:u.applianceIds};}
+export function unitToBay(u:CabinetUnit):LiveBay{return {start:u.startCm,end:u.endCm,kind:u.kind,applianceIds:u.applianceIds,coreStart:u.coreStartCm,coreEnd:u.coreEndCm,corner:u.corner};}
+const ordinary=(k:Kind)=>['cabinet','drawers','lift'].includes(k);
+const compatible=(u:CabinetUnit,b:LiveBay)=>u.kind===b.kind||ordinary(u.kind)&&ordinary(b.kind);
+const overlapWidth=(a:number,b:number,c:number,d:number)=>Math.max(0,Math.min(b,d)-Math.max(a,c));
+function sameEquipment(u:CabinetUnit,b:LiveBay){return u.kind===b.kind&&!!u.applianceIds.length&&u.applianceIds.slice().sort().join('+')===(b.applianceIds??[]).slice().sort().join('+');}
 function makeUnits(box:CabinetBox,bays:LiveBay[]):CabinetUnit[]{
-  const used=new Set<string>();
+  const used=new Set<string>(),old=box.units??[];
   return bays.map(b=>{
-    const old=box.units?.find(u=>!used.has(u.id)&&overlaps(u.startCm,u.endCm,b.start,b.end)&&Math.abs(u.startCm-b.start)+Math.abs(u.endCm-b.end)<Math.max(3,(b.end-b.start)*.4));
-    const id=old?.id??uid('unit');used.add(id);
-    return {id,startCm:b.start,endCm:b.end,widthCm:round(b.end-b.start),heightCm:Math.max(0,box.height-box.plinth-box.countertopCm),depthCm:box.depth,kind:b.kind,applianceIds:b.applianceIds||[],frontIds:[],shelfIds:[]};
+    const candidates=old.filter(u=>!used.has(u.id)&&compatible(u,b)&&(sameEquipment(u,b)||!u.applianceIds.length&&!b.applianceIds?.length&&overlaps(u.startCm,u.endCm,b.start,b.end)));
+    candidates.sort((a,c)=>Number(sameEquipment(c,b))-Number(sameEquipment(a,b))||overlapWidth(c.startCm,c.endCm,b.start,b.end)-overlapWidth(a.startCm,a.endCm,b.start,b.end));
+    const id=candidates[0]?.id??uid('unit');used.add(id);
+    return {id,startCm:b.start,endCm:b.end,widthCm:round(b.end-b.start),heightCm:Math.max(0,box.height-box.plinth-box.countertopCm),depthCm:box.depth,kind:b.kind,applianceIds:b.applianceIds||[],frontIds:[],shelfIds:[],coreStartCm:b.coreStart,coreEndCm:b.coreEnd,corner:b.corner};
   });
-}
-export function installLiveSeams(box:CabinetBox,bays:LiveBay[]){
+}export function installLiveSeams(box:CabinetBox,bays:LiveBay[]){
   box.units=makeUnits(box,bays);
   box.unitDividers=[...new Set(bays.flatMap(b=>[b.start,b.end]).map(round))].filter(n=>n>EPS&&n<box.width-EPS).sort((a,b)=>a-b);
 }
@@ -166,52 +206,100 @@ export function attachUnitContents(box:CabinetBox,addHandles=false,prior?:Cabine
     for(const sh of box.shelves.filter(sh=>sh.startCm>=u.startCm-EPS&&sh.endCm<=u.endCm+EPS)){sh.unitId=u.id;u.shelfIds.push(sh.id);}
   }
   if(addHandles)for(const d of box.doors){
-    if(['open','rail','fridge'].includes(d.kind)||prior?.doors.some(x=>x.id===d.id))continue;
+    if(['open','rail','fridge'].includes(d.kind))continue;
     const h=d.kind==='drawer'||d.kind==='lift';
     for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style:'simple',lengthCm:16,orient:h?'horizontal':'vertical',xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:h ? .5 : isUpper(box) ? .82 : .18});
   }
 }
 export function resolveCabinetUnits(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):CabinetUnit[]{
   if(box.type==='fridge')return [];
-  if(box.units?.length&&Math.abs(box.units.at(-1)!.endCm-box.width)<EPS)return box.units;
+  if(box.units?.length&&Math.abs(box.units.at(-1)!.endCm-box.width)<EPS&&box.units.every(u=>!adjustableEquipment(u.kind)||u.coreStartCm!==undefined))return box.units;
   const bays=planLiveUnitBays(box,wall,zones,box.unitDividers.length||box.doors.length?box.unitDividers:undefined);
-  return bays.map((b,i)=>({id:box.id+'_legacy_'+i,startCm:b.start,endCm:b.end,widthCm:round(b.end-b.start),heightCm:Math.max(0,box.height-box.plinth-box.countertopCm),depthCm:box.depth,kind:b.kind,applianceIds:b.applianceIds||[],frontIds:[],shelfIds:[]}));
+  return bays.map((b,i)=>({id:box.id+'_legacy_'+i,startCm:b.start,endCm:b.end,widthCm:round(b.end-b.start),heightCm:Math.max(0,box.height-box.plinth-box.countertopCm),depthCm:box.depth,kind:b.kind,applianceIds:b.applianceIds||[],frontIds:[],shelfIds:[],coreStartCm:b.coreStart,coreEndCm:b.coreEnd,corner:b.corner}));
 }
-/** Keep unaffected fronts and handles. When an already fully designed run changes
- * length, fill its new bays too; an undressed run stays undressed. */
+/** Reflow owner contents, not independent door/shelf coordinates.
+ * Old arrays are compatibility projections; match the previous unit first,
+ * then regenerate valid fronts and transfer its internal contents. */
 function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: CabinetBox, preserve=false, equipmentChanged=false, manual=false) {
+  const edited=!!before&&box.unitEditRevision!==before.unitEditRevision;
+  const inputUnits=box.units??[];
+  const previous=before??box;
+  const oldUnits=(previous.units??inputUnits).slice();
+  const sourceDoors=(manual&&!edited?box.doors:previous.doors).slice();
+  const sourceShelves=(manual&&!edited?box.shelves:previous.shelves).slice();
+  const sourceHandles=(manual&&!edited?box.handles:previous.handles).slice();
+  const incomingDoors=box.doors.slice(),incomingHandles=box.handles.slice();
   const bays=planLiveUnitBays(box,wall,zones,preserve?box.unitDividers:undefined);
-  for(const b of bays){const old=box.units?.find(u=>Math.abs(u.startCm-b.start)<EPS&&Math.abs(u.endCm-b.end)<EPS);if(old&&b.kind==='cabinet'&&!old.applianceIds.length&&['drawers','lift'].includes(old.kind))b.kind=old.kind;}
+  for(const b of bays){const old=inputUnits.find(u=>Math.abs(u.startCm-b.start)<EPS&&Math.abs(u.endCm-b.end)<EPS);if(old&&b.kind==='cabinet'&&!old.applianceIds.length&&['drawers','lift'].includes(old.kind))b.kind=old.kind;}
   installLiveSeams(box,bays);
-  const existing=box.doors.slice();
-  const previous=before ?? box;
-  const covered=previous.doors.reduce((sum,d)=>sum+d.widthCm,0);
-  const openingWidth=wall.appliances.filter(a=>a.boxId===box.id&&machine(a)).reduce((sum,a)=>sum+a.width,0);
-  const dressed=covered>0 && covered>=Math.max(1,previous.width-openingWidth)*.8;
-  const style=existing.find(d=>d.doorStyle)?.doorStyle ?? 'flat';
-  const next: DoorUnit[]=[];
-  for (const b of bays) {
-    if (isVoidUnit(b)||b.kind==='corner') continue;
-    const inside=existing.filter(d=>d.startCm>=b.start-EPS && d.startCm+d.widthCm<=b.end+EPS);
-    const isEquipment=b.kind==='sink'||b.kind==='gas'||b.kind==='dish-rack'||b.kind==='hood-hidden';
-    const hasEquipmentFront=isEquipment && existing.some(d=>d.startCm<b.end-EPS&&d.startCm+d.widthCm>b.start+EPS);
-    const total=inside.reduce((sum,d)=>sum+d.widthCm,0);
-    if (inside.length && inside.every((d,i)=>inside.every((other,j)=>i===j||!overlaps(d.startCm,d.startCm+d.widthCm,other.startCm,other.startCm+other.widthCm))) && (!isEquipment||inside.every(d=>b.kind==='sink'?d.kind==='door':b.kind==='gas'?d.kind==='drawer':d.kind==='lift')) && (!hasEquipmentFront || Math.abs(total-(b.end-b.start))<EPS) &&
-        (manual || !dressed || Math.abs(total-(b.end-b.start))<EPS)) {
-      next.push(...inside);
-    } else if ((!manual&&dressed) || hasEquipmentFront || isEquipment&&equipmentChanged) {
-      next.push(...liveBayFronts(b,style,box));
+  const oldFor=(u:CabinetUnit,b:LiveBay)=>oldUnits.find(o=>o.id===u.id&&compatible(o,b))??oldUnits.filter(o=>compatible(o,b)&&(
+    sameEquipment(o,b)||!o.applianceIds.length&&!b.applianceIds?.length&&overlaps(o.startCm,o.endCm,b.start,b.end)
+  )).sort((a,c)=>Number(sameEquipment(c,b))-Number(sameEquipment(a,b))||overlapWidth(c.startCm,c.endCm,b.start,b.end)-overlapWidth(a.startCm,a.endCm,b.start,b.end))[0];
+  const doorsOf=(u:CabinetUnit,ds:DoorUnit[])=>ds.filter(d=>d.unitId===u.id||!d.unitId&&d.startCm>=u.startCm-EPS&&d.startCm+d.widthCm<=u.endCm+EPS);
+  const fullyDesigned=oldUnits.length>0&&oldUnits.filter(u=>!isVoidUnit(u)&&u.kind!=='oven'&&!(u.kind==='corner'&&!u.corner)).every(u=>doorsOf(u,sourceDoors).length>0);
+  const next:DoorUnit[]=[],usedDoors=new Set<string>(),nextHandles:typeof box.handles=[];
+  for(const [i,b] of bays.entries()){
+    const u=box.units![i];
+    if(isVoidUnit(b)||b.kind==='oven'||b.kind==='corner'&&!b.corner)continue;
+    const old=oldFor(u,b),oldDoors=old?doorsOf(old,sourceDoors).sort((a,c)=>a.startCm-c.startCm):[];
+    const inside=incomingDoors.filter(d=>d.startCm>=b.start-EPS&&d.startCm+d.widthCm<=b.end+EPS);
+    const baseStyle=oldDoors[0]?.doorStyle??inside[0]?.doorStyle??sourceDoors[0]?.doorStyle??'flat';
+    const frontArea=b.corner?{s:b.corner.blindSide==='left'?b.start+b.corner.blindCm+(b.corner.key?CORNER_FILLER_CM:0):b.start,e:b.corner.blindSide==='right'?b.end-b.corner.blindCm-(b.corner.key?CORNER_FILLER_CM:0):b.end}:{s:b.start,e:b.end};
+    const valid=(d:DoorUnit)=>d.startCm>=frontArea.s-EPS&&d.startCm+d.widthCm<=frontArea.e+EPS;
+    const exactOld=!!old&&Math.abs(old.startCm-b.start)<EPS&&Math.abs(old.endCm-b.end)<EPS&&JSON.stringify(old.corner)===JSON.stringify(b.corner);
+    const relatedFront=sourceDoors.some(d=>overlaps(d.startCm,d.startCm+d.widthCm,b.start,b.end));
+    let fronts:DoorUnit[]=[];
+    if(manual&&!edited){
+      // Explicit brush/eraser operations are authoritative. Do not refill a
+      // deliberately erased front until a structural edit affects its unit.
+      fronts=inside.filter(valid);
+    }else if(exactOld&&oldDoors.length&&oldDoors.every(valid)){
+      fronts=oldDoors.map(d=>({...d}));
+    }else if(!before&&inside.length&&inside.every(valid)&&!b.corner){
+      fronts=inside;
+    }else if(oldDoors.length||relatedFront||fullyDesigned||b.corner||(b.kind==='pantry'&&(equipmentChanged||edited))||adjustableEquipment(b.kind)&&equipmentChanged){
+      fronts=liveBayFronts(b,baseStyle,box).map((d,j)=>{
+        const prior=oldDoors[j];
+        if(!prior||usedDoors.has(prior.id)||prior.kind!==d.kind||prior.hardwareKind!==d.hardwareKind)return d;
+        return {...prior,...d,id:prior.id,doorStyle:prior.doorStyle??d.doorStyle,finish:prior.finish,drawerRatios:prior.kind===d.kind?prior.drawerRatios:d.drawerRatios};
+      });
+    }
+    // An accessible corner must have a real front, even on migration of the
+    // former blind rectangular corner. Auto pantries appear during equipment edits.
+    if(!fronts.length&&(b.corner||b.kind==='pantry'&&(equipmentChanged||edited)))fronts=liveBayFronts(b,baseStyle,box);
+    for(const d of fronts){
+      if(!valid(d)||usedDoors.has(d.id))continue;
+      d.unitId=u.id;next.push(d);usedDoors.add(d.id);
+      const handles=[...sourceHandles,...incomingHandles].filter(h=>h.doorId===d.id);
+      for(const h of handles)if(!nextHandles.some(x=>x.id===h.id))nextHandles.push({...h});
     }
   }
-  box.doors=next.sort((a,b)=>a.startCm-b.startCm);
-  const ids=new Set(box.doors.map(d=>d.id));
-  box.handles=box.handles.filter(h=>ids.has(h.doorId));
-  box.shelves=box.shelves.filter(s=>bays.some(b=>['cabinet','pantry','lift','dish-rack'].includes(b.kind)&&s.startCm>=b.start-EPS&&s.endCm<=b.end+EPS));
+  box.doors=next.sort((a,b)=>a.startCm-b.startCm);box.handles=nextHandles;
+  const shelfOK=(b:LiveBay)=>['cabinet','pantry','lift','dish-rack','corner'].includes(b.kind)&&(!b.corner||b.end-b.start>=55);
+  const usedShelves=new Set<string>(),nextShelves:typeof box.shelves=[];
+  for(const [i,b] of bays.entries()){
+    if(!shelfOK(b))continue;
+    const u=box.units![i],old=oldFor(u,b);
+    if(manual&&!edited||!old){
+      for(const sh of box.shelves.filter(sh=>sh.startCm>=b.start-EPS&&sh.endCm<=b.end+EPS)){
+        if(usedShelves.has(sh.id))continue;usedShelves.add(sh.id);nextShelves.push({...sh,unitId:u.id});
+      }
+      continue;
+    }
+    const shelves=sourceShelves.filter(s=>s.unitId===old.id||!s.unitId&&s.startCm>=old.startCm-EPS&&s.endCm<=old.endCm+EPS);
+    for(const sh of shelves){
+      const ow=Math.max(EPS,old.endCm-old.startCm),nw=b.end-b.start;
+      const start=round(b.start+Math.max(0,Math.min(1,(sh.startCm-old.startCm)/ow))*nw);
+      const end=round(b.start+Math.max(0,Math.min(1,(sh.endCm-old.startCm)/ow))*nw);
+      if(end-start<15-EPS)continue;
+      const id=usedShelves.has(sh.id)?uid('shelf'):sh.id;
+      usedShelves.add(id);nextShelves.push({...sh,id,unitId:u.id,startCm:start,endCm:end});
+    }
+  }
+  box.shelves=nextShelves;
   box.frames=box.frames?.filter(f=>f.side!=='seam'||box.unitDividers.some(n=>Math.abs(n-(f.seamCm??-100))<EPS));
   attachUnitContents(box,true,before);
-}
-
-/** A click is a hint. Prefer a valid opening near it over a sliver that cannot
+}/** A click is a hint. Prefer a valid opening near it over a sliver that cannot
  * make a module; preserve already mounted equipment. Actual size never changes. */
 export function chooseLiveOffset(box:CabinetBox,wall:Wall,kind:ApplianceItem['kind'],width:number,
   desired:number,min:number,max:number,valid:(x:number)=>boolean,ignoreId?:string):number|undefined {
@@ -260,9 +348,9 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
         if(found)a.boxId=found.id;
       }
     }
-    const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,b.fridgeSurroundInsetCm,getBoxUsableFrontSpan(b,z),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
+    const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,b.fridgeSurroundInsetCm,b.manualCornerSide,getBoxUsableFrontSpan(b,z),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
     const equipment=(b:CabinetBox,w:Wall)=>JSON.stringify(w.appliances.filter(a=>isUpper(b)?a.kind==='gas'||a.kind==='sink':a.boxId===b.id).map(a=>[a.id,a.kind,a.offsetX,a.width,a.sinkModel,a.hoodKind,a.elevY]));
-    const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves]);
+    const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves,b.equipmentUnitAllowances,b.unitEditRevision]);
     for(const box of wall.boxes){
       if(box.type==='fridge')continue;
       const before=prior?.boxes.find(b=>b.id===box.id);
@@ -270,7 +358,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
       const geometryChanged=!before||geo(box,wall,zones)!==geo(before,prior!,oldZones);
       const equipmentChanged=!before||equipment(box,wall)!==equipment(before,prior!);
       const designChanged=!!before&&design(box)!==design(before);
-      const migrating=!box.units?.length;
+      const migrating=!box.units?.length||box.units.some(u=>adjustableEquipment(u.kind)&&u.coreStartCm===undefined||u.kind==='corner'&&!u.corner&&zones.some(z=>z.cornerGeometry==='right-angle'&&z.role==='blind-behind'&&(!z.boxId||z.boxId===box.id)));
       if(isLiveRun(box))box.liveUnitLayout=true;
       if(!migrating&&!geometryChanged&&!equipmentChanged&&!designChanged)continue;
       const preserve=(!geometryChanged&&!equipmentChanged&&designChanged)||(!before&&!!box.units?.length)||migrating&&(box.doors.length>0||box.unitDividers.length>0)||box.type==='closet'||!!box.linkedToBoxId;

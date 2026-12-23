@@ -5,6 +5,7 @@ export function snapWallEndpoint(raw: { x: number; y: number }, walls: Wall[], r
   let result = { ...raw, corner: false };
   let distance = radius;
   for (const wall of walls) {
+    if(wall.cabinetAxis)continue;
     for (const p of [{ x: wall.x1Cm, y: wall.y1Cm }, { x: wall.x2Cm, y: wall.y2Cm }]) {
       const d = Math.hypot(raw.x - p.x, raw.y - p.y);
       if (d < distance) { distance = d; result = { ...p, corner: true }; }
@@ -27,6 +28,7 @@ export function snapWallDrawingPoint(raw: { x: number; y: number }, walls: Wall[
 }
 
 export function hasWallSegment(walls: Wall[], candidate: Wall) {
+  walls=walls.filter(w=>!w.cabinetAxis);
   const close = (x1: number, y1: number, x2: number, y2: number) => Math.hypot(x1 - x2, y1 - y2) <= 0.5;
   return walls.some(wall => (
     close(wall.x1Cm, wall.y1Cm, candidate.x1Cm, candidate.y1Cm) && close(wall.x2Cm, wall.y2Cm, candidate.x2Cm, candidate.y2Cm)
