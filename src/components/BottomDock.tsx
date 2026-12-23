@@ -25,6 +25,10 @@ import { DiningSeats, FloorFurnitureKind, ToolId } from '../cad/types';
 
 interface BottomDockProps {
   activeTool: ToolId;
+  revisionControl?: React.ReactNode;
+  revisionMenu?: React.ReactNode;
+  doorControl?: React.ReactNode;
+  unitPicker?: React.ReactNode;
   diningSeats: DiningSeats;
   diningShape: 'round' | 'rect';
   onDiningShape: (shape: 'round' | 'rect') => void;
@@ -44,7 +48,7 @@ interface BottomDockProps {
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
-  activeTool,
+  activeTool, revisionControl, revisionMenu, doorControl, unitPicker,
   diningSeats, diningRotation, furnitureKind, diningShape, onDiningShape, onChooseFurniture, onDiningSeats, onRotateDining,
   doorsHidden = false,
   onSelectTool,
@@ -80,6 +84,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       <div className={rowCls}>
         {items([{id:'wall',label:'دیوار',Icon:BrickWall},{id:'opening',label:'بازشو / ستون',Icon:AppWindow},{id:'cab-draw',label:'یونیت‌گذاری',Icon:RectangleHorizontal},{id:'front-cut',label:'مداد تقسیم',Icon:PencilLine},{id:'finish',label:'رنگ',Icon:Palette},{id:'frame',label:'فریم',Icon:Frame}])}
         {onToggleDoorsHidden&&<button type="button" onClick={onToggleDoorsHidden} aria-pressed={doorsHidden} aria-label={doorsHidden?'نمایش درها':'مخفی کردن درها'} title={doorsHidden?'نمایش درها':'مخفی کردن درها'} className={compactIconCls(doorsHidden,'purple')}>{doorsHidden?<EyeOff className="w-4 h-4"/>:<Eye className="w-4 h-4"/>}</button>}
+        {doorControl}
+        <div className="ms-auto shrink-0">{revisionControl}</div>
       </div>
       <div className={rowCls+' bg-slate-50/70'}>
         {items([{id:'fridge',label:'یخچال',Icon:Refrigerator},{id:'sink',label:'سینک',Icon:Droplets},{id:'gas',label:'گاز',Icon:Flame},{id:'appliance',label:'تجهیزات',Icon:WashingMachine}])}
@@ -88,5 +94,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <button type="button" onClick={onToggleUnderLight} disabled={!canToggleUnderLight} aria-pressed={lightsOn} aria-label="نور زیر کابینت" title="نور زیر کابینت" className={compactIconCls(lightsOn,'amber')}><Lightbulb className="w-4 h-4"/></button>
       </div>
     </nav>
+    {unitPicker}
+    {revisionMenu}
   </div>;
 };

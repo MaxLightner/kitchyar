@@ -156,19 +156,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <House className="w-4 h-4" />
               </button>
             )}
-            {onToggleFullscreen && (
-              <button
-                type="button"
-                data-testid="toggle-fullscreen"
-                onClick={onToggleFullscreen}
-                aria-label={isFullscreen ? 'خروج از تمام‌صفحه' : 'ورود به تمام‌صفحه'}
-                title={isFullscreen ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
-                aria-pressed={isFullscreen}
-                className={iconBtn}
-              >
-                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
-            )}
             {onOpenProjects ? (
               <button
                 type="button"
@@ -204,37 +191,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
 
           <button type="button" onClick={downloadDiagnostics} title="دریافت گزارش خطا" aria-label="دریافت گزارش خطا" className={iconBtn}><Download className="w-4 h-4" /></button>
-          {onAuditKitchen && (
-            <button type="button" data-testid="kitchen-audit-button" onClick={onAuditKitchen}
-              aria-label="بررسی خطاهای کابینت" title="بررسی خودکار هم‌پوشانی، فاصله، درب و دستگیره"
-              className={iconBtn}><Bug className="w-4 h-4"/></button>
-          )}
           {onOpenUnitBuilder && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenUnitBuilder} title="بررسی یونیت‌ها" data-testid="open-unit-builder"><Box size={16}/> یونیت بیلدر</button>}
           {onOpenCutMaster && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenCutMaster} title="چیدمان نیمه‌دستی برش" data-testid="open-cut-master"><Scissors size={16}/> کات مستر</button>}
-          {/* تاریخچه تغییرات */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              aria-label="بازگشت"
-              title="بازگشت (Undo)"
-              className={iconBtn}
-            >
-              <Undo2 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onRedo}
-              disabled={!canRedo}
-              aria-label="تکرار"
-              title="تکرار (Redo)"
-              className={iconBtn}
-            >
-              <Redo2 className="w-4 h-4" />
-            </button>
-          </div>
-
           {/* استایل، طراحی هوشمند و تنظیمات */}
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5 shrink-0">
             {onOpenStyles && (
@@ -265,75 +223,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               </button>
             )}
 
-            {onSmartAlternative && <button type="button" data-testid="smart-alternative-btn" onClick={onSmartAlternative}
-              title="جایگزینی طرح تولیدشده توسط سالور؛ قابل بازگشت با Undo"
-              className="h-8 px-2.5 rounded-lg border border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-800 text-[13px] font-bold shrink-0">طرح دیگر</button>}
-            {onSmartUnitize && (
-              <button
-                type="button"
-                data-testid="smart-unitize-btn"
-                onClick={onSmartUnitize}
-                aria-label="یونیت‌بندی هوشمند"
-                title="تشخیص سوپری کنار گاز/یخچال، جفت‌سازی درب‌ها و تنظیم جهت لولا"
-                className="h-8 px-2.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[13px] font-extrabold inline-flex items-center gap-1 shrink-0 transition active:scale-95"
-              >
-                <Columns3 className="w-3.5 h-3.5" />
-                <span>یونیت‌بندی هوشمند</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              aria-label="تنظیمات استاندارد پروژه"
-              title="تنظیمات استاندارد پروژه"
-              className={iconBtn}
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            {onExportProject && (
-              <button
-                type="button"
-                onClick={onExportProject}
-                aria-label="خروجی JSON پروژه"
-                title="خروجی JSON پروژه"
-                className={iconBtn}
-              >
-                <Download className="w-4 h-4 text-indigo-600" />
-              </button>
-            )}
-
-            {onImportProject && (
-              <>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept=".json"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = (evt) => {
-                      const text = evt.target?.result as string;
-                      if (text) onImportProject(text);
-                    };
-                    reader.readAsText(file);
-                    e.target.value = '';
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label="بارگذاری پروژه JSON"
-                  title="بارگذاری پروژه JSON"
-                  className={iconBtn}
-                >
-                  <Upload className="w-4 h-4 text-emerald-600" />
-                </button>
-              </>
-            )}
           </div>
         </div>
 
@@ -395,9 +284,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {(revisionControl || viewMode === '3d' || (viewMode === '2d' && (hasActiveBox || hasSelectedUnit || hasSelectedAppliance))) && (
-        <div className="h-9 bg-slate-50 border-t border-slate-200 flex items-center px-2 gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
-        {revisionControl}
+      {(hasActiveBox || hasSelectedUnit || hasSelectedAppliance) && (
+        <div className="absolute top-full right-2 h-9 max-w-[85vw] rounded-b-lg shadow bg-white/95 border border-slate-200 flex items-center px-2 gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
         {(hasActiveBox || hasSelectedUnit || hasSelectedAppliance) && (
         <div
           data-testid="selection-align-toolbar"
@@ -453,10 +341,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
         )}
-        {viewMode === '3d' && <div ref={cameraToolbarRef} className="ms-auto shrink-0" />}
         </div>
       )}
-      {revisionMenu}
     </header>
   );
 };

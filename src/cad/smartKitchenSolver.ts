@@ -19,7 +19,7 @@ import {
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts } from './unitPlanner';
 import { attachUnitContents, installLiveSeams, liveBayFronts, resolveCabinetUnits, unitToBay } from './liveUnitLayout';
-import { generateKitchenShell, type SmartShellOptions } from './smartKitchenShell';
+import { generateKitchenShell, missingSmartEquipment, type SmartShellOptions } from './smartKitchenShell';
 import {
   BlockedZone,
   CabinetBox,
@@ -335,7 +335,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     // 1) Optimize loose dishwasher/washing positions AND nudge gas/sink to eliminate dead <30cm slivers
     for (const box of wall.boxes) {
       if (box.type !== 'base') continue;
-      if (box.liveUnitLayout) continue;
+      if (box.liveUnitLayout || options.equipment && wall.appliances.some(a=>!a.smartGenerated&&findParentBoxForAppliance(wall,a)?.id===box.id)) continue;
       const opt = optimizeBoxWithAppliances(wall, next.walls, box, next.cornerOwners);
       if (opt.ok) syncedAppliances++;
 
@@ -491,12 +491,15 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
   const firstWall = next.walls.find((w) => w.boxes.some((b) => b.type !== 'fridge')) || next.walls[0];
   const firstBox = firstWall?.boxes.find((b) => b.type !== 'fridge') || firstWall?.boxes[0];
-  const changed = shell.boxesAdded>0 || changedBoxes > 0 || placedDoors > 0 || placedHandles > 0 || syncedAppliances > 0;
+  const changed = shell.appliancesAdded>0 || shell.boxesAdded>0 || changedBoxes > 0 || placedDoors > 0 || placedHandles > 0 || syncedAppliances > 0;
 
-  const summary = shell.boxesAdded ? `طرح ${(next.smartLayoutVariant??0)+1}: ${shell.boxesAdded} باکس، ${shell.appliancesAdded} تجهیز و ${placedDoors} در/کشو ساخته شد` :
+  const missing = missingSmartEquipment(next,options);
+  const labels={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'لباسشویی',dishwasher:'ظرفشویی','builtin-oven':'فر',microwave:'مایکروفر'};
+  const warning = missing.length ? ` — فضای مناسب برای ${missing.map(k=>labels[k]).join('، ')} پیدا نشد` : '';
+  const summary = shell.boxesAdded ? `تکمیل طرح: ${shell.boxesAdded} باکس، ${shell.appliancesAdded} تجهیز و ${placedDoors} در/کشو ساخته شد` :
     placedDoors > 0 || placedHandles > 0
       ? `طراحی هوشمند انجام شد: ${placedDoors} درب/کشو و ${placedHandles} دستگیره چیده و گاز/سینک تنظیم شد`
-      : 'چیدمان هوشمند کابینت‌ها، گاز/هود و دستگیره‌ها به‌روزرسانی شد';
+      : shell.appliancesAdded ? `${shell.appliancesAdded} تجهیز اضافه شد` : 'چیدمان هوشمند کابینت‌ها به‌روزرسانی شد';
 
   return {
     next,
@@ -507,7 +510,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     placedDoors,
     placedHandles,
     syncedAppliances,
-    summary,
+    summary: summary + warning,
   };
 }
 

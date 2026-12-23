@@ -58,3 +58,24 @@ test('L wardrobe has unequal setbacks determined by actual owner depth',()=>{
  assert(r.ok,r.message);const x=r.next.walls.find(w=>w.id===j.wallAId)!.boxes[0],y=r.next.walls.find(w=>w.id===j.wallBId)!.boxes[0];assert.equal(x.depth,48);assert.equal(y.depth,62);assert.equal(y.width,152);
 });
 
+
+test('explicit equipment selection fills existing manual runs without creating unchecked appliances',()=>{
+ const w=createWall('Wall',0,0,360,0,1),b=createEmptyBox('base',0,360);
+ w.boxes=[b];const p=mk([w]);
+ const r=applySmartKitchenDesign(p,{equipment:['sink','gas']});
+ assert(r.changed);assert(r.next.walls[0].boxes.some(x=>x.id===b.id&&x.width===360));
+ assert(r.next.walls[0].appliances.some(a=>a.kind==='sink'));
+ assert(r.next.walls[0].appliances.some(a=>a.kind==='gas'));
+ assert(r.next.walls[0].appliances.every(a=>a.kind==='sink'||a.kind==='gas'));
+ assert.equal(w.appliances.length,0);
+ const before=r.next.walls[0].appliances.map(a=>[a.id,a.offsetX,a.width]);
+ const second=applySmartKitchenDesign(r.next,{equipment:[]});
+ assert.deepEqual(second.next.walls[0].appliances.map(a=>[a.id,a.offsetX,a.width]),before);
+});
+test('wall-only checklist does not add a fridge or machines unless selected',()=>{
+ const w=createWall('Wall',0,0,400,0,1);
+ const r=applySmartKitchenDesign(mk([w]),{equipment:['sink','gas']});
+ assert(r.changed);assert(!r.next.walls[0].boxes.some(b=>b.type==='fridge'));
+ assert(r.next.walls[0].appliances.every(a=>a.kind==='sink'||a.kind==='gas'));
+ assert.equal(r.next.walls[0].appliances.length,2);
+});

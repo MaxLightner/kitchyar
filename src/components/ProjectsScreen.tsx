@@ -13,6 +13,7 @@ interface ProjectsScreenProps {
   onOpenProject: (id: string, mode: '2d' | '3d' | 'ar') => void;
   onCreateProject: (mode: '2d' | '3d' | 'ar', preset?: PresetMode) => void;
   onCreateRevision: (id: string) => void;
+  onSettingsProject: (id:string)=>void;
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string, entireGroup: boolean) => void;
   onExportProjectRecord: (record: SavedProjectRecord) => void;
@@ -76,7 +77,7 @@ function PlanThumbnail({ record }: { record: SavedProjectRecord }) {
 
 export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   projects, activeProjectId, onBackToWelcome, onOpenProject, onCreateProject,
-  onCreateRevision, onRenameProject, onDeleteProject, onExportProjectRecord, onImportProjectFile,
+  onCreateRevision, onSettingsProject, onRenameProject, onDeleteProject, onExportProjectRecord, onImportProjectFile,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -111,6 +112,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           e.currentTarget.closest('details')?.removeAttribute('open');
           setDraftName(rec.name); setEditingId(rec.id);
         }}>تغییر نام</button>
+        <button type="button" className="block w-full text-right p-2 hover:bg-slate-50 rounded" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');onSettingsProject(rec.id);}}>تنظیمات پروژه</button>
         <button type="button" className="block w-full text-right p-2 hover:bg-slate-50 rounded" onClick={e=>{
           e.currentTarget.closest('details')?.removeAttribute('open');
           onExportProjectRecord(rec);

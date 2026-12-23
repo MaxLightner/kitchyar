@@ -710,7 +710,7 @@ function disposeReplacedEquipment(root: THREE.Object3D): void {
 
 export function buildKitchen3DScene(
   project: ProjectState,
-  opts: { doorOpenProgress?: number; hideFloor?: boolean; floorOpacity?: number; tool?: ToolId; onTextureReady?: () => void; deferOcclusion?: boolean; deferEquipment?: boolean } = {}
+  opts: { doorOpenProgress?: number; hideFloor?: boolean; hideBacksplash?: boolean; floorOpacity?: number; tool?: ToolId; onTextureReady?: () => void; deferOcclusion?: boolean; deferEquipment?: boolean } = {}
 ): BuiltKitchenScene {
   const root = new THREE.Group();
   const interactables: THREE.Object3D[] = [];
@@ -951,7 +951,7 @@ export function buildKitchen3DScene(
     const isWallActive = wall.id === project.activeWallId;
 
     const bsSpans=wall.cabinetAxis?[]:computeWallBacksplashSpans(wall,project.walls,project.cornerOwners);
-    const bareBacksplash=project.backsplashFinish==='transparent';
+    const bareBacksplash=opts.hideBacksplash||project.backsplashFinish==='transparent';
     const wallCuts:WallRect[]=[];
     // Extrude wall face with rectangular cutouts for windows & room doors!
     const wallShape = new THREE.Shape();
@@ -1809,7 +1809,7 @@ function buildBox3D(ctx: {
       const realFridge = fitAppliance(makeFridge(box.fridgeModel), {
         // Cabinet depth is not the fridge's physical body depth.
         w: fW, h: fH, d: fridgeDepthCm(box.fridgeModel) * CM,
-      }, normalSign);
+      }, normalSign, 'floor', 'physical');
       const visualDepth = new THREE.Box3().setFromObject(realFridge).getSize(new THREE.Vector3()).z;
       const frontCm = fridgeFrontCm(box.fridgeModel, frameDepth / CM);
       realFridge.position.set(bx + bw / 2, by,

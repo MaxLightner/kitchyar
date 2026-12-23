@@ -59,3 +59,18 @@ test('unframed fridge and independent upper cabinets stay distinct', () => {
 });
 
 test('all three refrigerator models have 10cm clearance despite old cabinet positions',()=>{for(const model of ['fridge-sbs-homebar','fridge-twin-steel','fridge-combi-white'] as const){const f=fridge(model),over=upper(238);alignAboveFridge(wall([f,over]),f);assert.equal(over.elevY,195);assert.equal(f.height,195);}});
+
+test('physical fridge fitting matches catalog envelope even when original model aspect ratio differs',async()=>{
+ const THREE=await import('three');
+ const {fitAppliance}=await import('./applianceModels');
+ for(const sign of [1,-1]){
+  const model=new THREE.Group();
+  const box=new THREE.Mesh(new THREE.BoxGeometry(1.4,2,1));
+  box.position.y=1;model.add(box);
+  const fitted=fitAppliance(model,{w:.95,h:1.85,d:.70},sign,'floor','physical');
+  const bounds=new THREE.Box3().setFromObject(fitted);
+  assert.ok(Math.abs(bounds.max.y-1.85)<1e-6);
+  assert.ok(Math.abs(bounds.min.y)<1e-6);
+  assert.ok(Math.abs(1.95-bounds.max.y-.10)<1e-6);
+ }
+});

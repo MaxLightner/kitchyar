@@ -201,6 +201,9 @@ interface Scene3DCanvasProps {
   onSetHandleStyle?: (s: HandleStyle) => void;
   onSetHandleOrient?: (o: Orientation) => void;
   cameraToolbarHost?: HTMLDivElement | null;
+  doorToolbarHost?: HTMLDivElement | null;
+  hideFloor?: boolean;
+  hideBacksplash?: boolean;
   onSelectWallAndBox: (
     wallId: string,
     boxId: string | null,
@@ -3395,8 +3398,9 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const geometryKey = kitchenGeometryKey(project) + '|' + tool;
-    const structuralKey = kitchenStructuralKey(project) + '|' + tool;
+    const visibilityKey = `|${Boolean(props.hideFloor)}|${Boolean(props.hideBacksplash)}`;
+    const geometryKey = kitchenGeometryKey(project) + '|' + tool + visibilityKey;
+    const structuralKey = kitchenStructuralKey(project) + '|' + tool + visibilityKey;
     const previous = builtRef.current;
     if (previous && structuralKeyRef.current === structuralKey) {
       // A model or metal finish change should only touch the corresponding
@@ -3432,7 +3436,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const replacingExistingScene = Boolean(builtRef.current);
       try {
         built = buildKitchen3DScene(project, {
-          doorOpenProgress: 0, tool, deferOcclusion: true,
+          doorOpenProgress: 0, tool, deferOcclusion: true, hideFloor:props.hideFloor, hideBacksplash:props.hideBacksplash,
           // Lightweight source models do not need to be queued on edits.
           // Queue only the initial kitchen launch; replacements render in one pass.
           deferEquipment: !replacingExistingScene,
@@ -3536,7 +3540,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       cancelled = true;
       releasePending();
     };
-  }, [project, tool]);
+  }, [project, tool, props.hideFloor, props.hideBacksplash]);
 
   // Choosing a handle now previews it on EVERY selected door AND shows interactive
   // handle candidate spot markers on 3D doors just like 2D FrontCanvas.
@@ -3622,44 +3626,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       {/* نوار شناور بالای نمای سه‌بعدی (دوربین، باز شدن درها، انتخاب دیوار) */}
       {props.cameraToolbarHost && createPortal(
         <div data-testid="scene-3d-floating-bar" className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={arState.active}
-            onClick={() => handleSetCamPreset('iso')}
-            className={`h-7 px-2.5 rounded-lg text-[13px] font-bold transition ${
-              camPreset === 'iso'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            سه‌بعدی
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSetCamPreset('front')}
-            disabled={arState.active}
-            className={`h-7 px-2.5 rounded-lg text-[13px] font-bold transition ${
-              camPreset === 'front'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            روبروی دیوار
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSetCamPreset('top')}
-            disabled={arState.active}
-            className={`h-7 px-2.5 rounded-lg text-[13px] font-bold transition ${
-              camPreset === 'top'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            بالا (پلان)
-          </button>
-
-          <div className="w-px h-4 bg-slate-200 mx-0.5" />
           {(['normal', 'wide', 'ultra'] as const).map((mode) => (
             <button key={mode} type="button" data-testid={`3d-fov-${mode}`}
               onClick={() => handleSetWideViewMode(mode)} aria-pressed={wideViewMode === mode}
@@ -3667,37 +3633,21 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
                 ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
             >{mode === 'normal' ? 'عادی' : mode === 'wide' ? 'واید' : 'اولترا'}</button>
           ))}
-          <div className="w-px h-4 bg-slate-200 mx-0.5" />
-
+        </div>, props.cameraToolbarHost,
+      )}
+      {props.doorToolbarHost && createPortal(
           <button
             type="button"
             data-testid="toggle-3d-doors-btn"
             onClick={handleToggleAllDoors}
             aria-pressed={doorsOpen}
             title="باز و بسته کردن درب‌ها در نمای سه‌بعدی"
-            className={`h-7 px-2.5 rounded-lg text-[13px] font-bold inline-flex items-center gap-1 transition ${
-              doorsOpen
-                ? 'bg-amber-500 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
+            aria-label={doorsOpen?'بستن درها':'باز کردن درها'}
+            className={`h-11 w-11 rounded-lg border inline-flex items-center justify-center shrink-0 ${doorsOpen?'bg-amber-500 border-amber-500 text-white':'bg-white border-slate-300 text-slate-700'}`}
           >
-            {doorsOpen ? <DoorOpen className="w-3.5 h-3.5" /> : <DoorClosed className="w-3.5 h-3.5" />}
-            <span>{doorsOpen ? 'درب‌ها باز' : 'درب‌ها بسته'}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="scene3d-zoom-selected"
-            disabled={arEditingBlocked || !props.hasAnySelection}
-            onClick={() => props.onTriggerZoomSelected?.()}
-            title="زوم روی مورد انتخابی (کلید Z)"
-            className="h-7 px-2.5 rounded-lg text-[13px] font-bold inline-flex items-center gap-1 transition text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-            <span>زوم روی انتخاب</span>
-          </button>
-        </div>,
-        props.cameraToolbarHost,
+            {doorsOpen ? <DoorOpen className="w-5 h-5" /> : <DoorClosed className="w-5 h-5" />}
+          </button>,
+        props.doorToolbarHost,
       )}
 
       {/* راهنمای مختصر پایین سه‌بعدی */}

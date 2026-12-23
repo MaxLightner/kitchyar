@@ -3,8 +3,6 @@ import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
 import { fillCabinetGap } from './cad/fillCabinetGap';
 import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
-import { auditKitchen } from './cad/kitchenAudit';
-import { repairKitchenIssues } from './cad/kitchenRepair';
 import type { CabinetLighting } from './cad/types';
 import { SelectionPicker, type OfferSelection, type PickCandidate, type SurfaceSelection } from './components/SelectionPicker';
 import { applyFrontCut, findFrontCut, applyHorizontalPencil, HORIZONTAL_PENCIL_MODES, type HorizontalPencilMode, type FrontCut } from './cad/frontCut';
@@ -122,6 +120,8 @@ import {
 } from './cad/projectStorage';
 import { applyKitchenStylePreset, KitchenStylePreset } from './cad/stylePresets';
 import { applySmartKitchenDesign } from './cad/smartKitchenSolver';
+import type { SmartEquipment } from './cad/smartKitchenShell';
+import { Maximize2, Minimize2, Undo2, Redo2, ZoomIn, Grid3X3, BrickWall, DoorClosed } from 'lucide-react';
 import {
   ApplianceKind,
   BacksplashFinishId,
@@ -356,8 +356,13 @@ export default function App() {
 
   const [newProjectDraft, setNewProjectDraft] = useState<{mode: ViewMode; preset?: PresetMode; name: string; customer: string; customerPhone: string; address: string} | null>(null);
   const [revisionMenuOpen, setRevisionMenuOpen] = useState(false);
+  const [managedSettingsId,setManagedSettingsId]=useState<string|null>(null);
+  const [smartEquipment,setSmartEquipment]=useState<SmartEquipment[]|null>(null);
+  const [smartReport,setSmartReport]=useState<string[]|null>(null);
+  const [doorToolbarHost,setDoorToolbarHost]=useState<HTMLDivElement|null>(null);
+  const [hideFloor,setHideFloor]=useState(false);
+  const [hideBacksplash,setHideBacksplash]=useState(false);
   const [measurementError, setMeasurementError] = useState('');
-  const [auditOpen, setAuditOpen] = useState(false);
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
   const [toolGuideHost, setToolGuideHost] = useState<HTMLDivElement | null>(null);
   const [measurement, setMeasurement] = useState<{
@@ -426,7 +431,6 @@ export default function App() {
       cancelRulerDrag();
     }
   },[getProject,rulerAxis,cancelRulerDrag,publishRulers]);
-  const auditIssues = useMemo(() => auditKitchen(project), [project]);
   const [storageFailure, setStorageFailure] = useState(getStorageFailure);
   useEffect(() => {
     const update = () => setStorageFailure(getStorageFailure());
@@ -2990,8 +2994,8 @@ export default function App() {
     setSettingsOpen(false);
   };
 
-  const handleSaveSettings = (nextSettings: ProjectSettings, applyToExisting: boolean, lights: Record<string, CabinetLighting>, ovens: Record<string, boolean>) => {
-    const next = cloneProject(project);
+  const applySettings = (source:ProjectState,nextSettings: ProjectSettings, applyToExisting: boolean, lights: Record<string, CabinetLighting>, ovens: Record<string, boolean>) => {
+    const next = cloneProject(source);
     next.settings = nextSettings;
     next.walls.forEach(wall => wall.appliances.forEach(app => {
       if (ovens[app.id] !== undefined) app.ovenLightOn = ovens[app.id];
@@ -3002,7 +3006,7 @@ export default function App() {
         box.underCabinetLight = box.lighting.mode === 'linear';
       }
     }));
-    const previous = project.settings ?? DEFAULT_PROJECT_SETTINGS;
+    const previous = source.settings ?? DEFAULT_PROJECT_SETTINGS;
     const resizeWalls = applyToExisting && nextSettings.wallHeightCm !== previous.wallHeightCm;
     if (resizeWalls) {
       next.walls.forEach(wall => {
@@ -3014,10 +3018,11 @@ export default function App() {
         });
       });
     }
-    commitState(next, true);
+    return next;
+  };
+  const handleSaveSettings = (nextSettings:ProjectSettings,applyToExisting:boolean,lights:Record<string,CabinetLighting>,ovens:Record<string,boolean>)=>{
+    commitState(applySettings(project,nextSettings,applyToExisting,lights,ovens),true);
     closeSceneSettings();
-    if (resizeWalls) fitWallToView(next.walls.find(wall => wall.id === next.activeWallId) || next.walls[0] || null);
-    showToast('تنظیمات صحنه ذخیره شد');
   };
 
   const hintText = useMemo(() => {
@@ -3249,23 +3254,34 @@ export default function App() {
     [project, commitState, showToast, applyAll]
   );
 
-  const handleSmartDesign = useCallback((regenerate = false) => {
-    if (project.walls.length === 0) {
-      showToast('ابتدا حداقل یک دیوار یا کابینت رسم کنید');
-      return;
+  const smartEquipmentLabels: Record<SmartEquipment,string>={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'ماشین لباسشویی',dishwasher:'ماشین ظرفشویی','builtin-oven':'فر توکار',microwave:'مایکروفر توکار'};
+  const existingEquipment=(kind:SmartEquipment)=>kind==='fridge'?project.walls.some(w=>w.boxes.some(b=>b.type==='fridge')):project.walls.some(w=>w.appliances.some(e=>e.kind===kind));
+  const openSmartDesign=()=>{
+    if(!project.walls.length){showToast('ابتدا حداقل یک دیوار یا کابینت رسم کنید');return;}
+    const hasEquipment=Object.keys(smartEquipmentLabels).some(k=>existingEquipment(k as SmartEquipment));
+    const length=project.walls.filter(w=>!w.cabinetAxis).reduce((n,w)=>n+w.length,0);
+    setSmartEquipment(hasEquipment?[]:length>=450?['fridge','sink','gas','washing','dishwasher']:['fridge','sink','gas']);
+  };
+  const handleSmartDesign=(equipment:SmartEquipment[])=>{
+    setSmartEquipment(null);
+    const res=applySmartKitchenDesign(project,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel});
+    if(res.changed){
+      if(res.firstWallId)res.next.activeWallId=res.firstWallId;
+      if(res.firstBoxId)res.next.activeBoxId=res.firstBoxId;
+      commitState(res.next,true);
     }
-    if(regenerate && !project.walls.some(w=>w.boxes.some(b=>b.smartGenerated))) {showToast('طرح دیگر برای آشپزخانه‌ای است که از دیوار خالی به‌صورت هوشمند ساخته شده');return;}
-    if(regenerate && project.walls.some(w=>w.boxes.some(b=>b.type!=='fridge'&&!b.smartGenerated&&!b.linkedToBoxId))) {showToast('یونیت‌های دستی موجود حفظ می‌شوند؛ برای جلوگیری از حذف، طرح دیگر روی این پروژه اجرا نشد');return;}
-    const res = applySmartKitchenDesign(project,{regenerate,fridgeModel,fridgeHasFrame,gasWidth,sinkModel});
-    if (!res.changed) {
-      showToast(res.summary);
-      return;
+    const messages:string[]=[];
+    const apps=res.next.walls.flatMap(w=>w.appliances);
+    for(const k of equipment){
+      const placed=k==='fridge'?res.next.walls.some(w=>w.boxes.some(b=>b.type==='fridge')):apps.some(a=>a.kind===k);
+      if(!placed)messages.push('فضای مناسب برای '+smartEquipmentLabels[k]+' پیدا نشد.');
     }
-    if (res.firstWallId) res.next.activeWallId = res.firstWallId;
-    if (res.firstBoxId) res.next.activeBoxId = res.firstBoxId;
-    commitState(res.next, true);
+    const gas=apps.find(a=>a.kind==='gas'&&a.smartGenerated),sink=apps.find(a=>a.kind==='sink'&&a.smartGenerated);
+    if(equipment.includes('gas')&&gas&&gas.width<gasWidth-.1)messages.push('گاز کوچک‌تر '+gas.width+' سانتی‌متری در طرح قرار گرفت.');
+    if(equipment.includes('sink')&&sink&&sink.sinkModel==='steel-1'&&sinkModel!=='steel-1')messages.push('سینک تک‌لگن ۶۰ سانتی‌متری در طرح قرار گرفت.');
+    if(messages.length)setSmartReport(messages);
     showToast(res.summary);
-  }, [project, commitState, showToast,fridgeModel,fridgeHasFrame,gasWidth,sinkModel]);
+  };
 
   const handleSmartUnitize = useCallback(
     (scope: 'box' | 'all' = activeBox ? 'box' : 'all') => {
@@ -3353,6 +3369,7 @@ export default function App() {
   }
 
   if (screen === 'projects') {
+    const managed=projects.find(p=>p.id===managedSettingsId);
     return (
       <>{newProjectModal}<ProjectsScreen
         arAvailable={arAvailable}
@@ -3365,6 +3382,7 @@ export default function App() {
         }}
         onCreateProject={(mode, preset) => handleCreateAndOpenProject(mode, preset)}
         onCreateRevision={createProjectRevision}
+        onSettingsProject={setManagedSettingsId}
         onRenameProject={(id, name) => {
           const next = projects.map((p) => (p.id === id ? { ...p, name, updatedAt: Date.now() } : p));
           setProjects(next);
@@ -3423,11 +3441,25 @@ export default function App() {
             showToast('خطا در خواندن فایل JSON');
           }
         }}
-      /></>
+      />
+      {managed&&<SettingsModal key={managed.id} settings={managed.state.settings??DEFAULT_PROJECT_SETTINGS}
+        cabinetLights={managed.state.walls.flatMap(w=>w.boxes).filter(b=>b.type==='wall'||b.type==='wall-deep')}
+        kitchenLightMode={getKitchenCabinetLightMode(managed.state)}
+        ovens={managed.state.walls.flatMap(w=>w.appliances).filter(e=>e.kind==='builtin-oven'||e.kind==='microwave')}
+        onPreviewHdrRotation={()=>{}} onClose={()=>setManagedSettingsId(null)}
+        onSave={(settings,apply,lights,ovens)=>{
+          const state=normalizeProject(applySettings(managed.state,settings,apply,lights,ovens));
+          const next=projects.map(p=>p.id===managed.id?{...p,state,updatedAt:Date.now()}:p);
+          if(!saveProjectsList(next)){showToast('ذخیره تنظیمات انجام نشد');return;}
+          setProjects(next);
+          if(managed.id===activeProjectId)resetHistory(state);
+          setManagedSettingsId(null);
+        }}/>}
+      </>
     );
   }
 
-  const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || auditOpen);
+  const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null);
   const setBoxAppearance = (patch: { color?: string; texture?: CabinetTextureId } & SurfaceFinishPatch) => {
     if (!activeBox || activeBox.type === 'fridge') return;
     commitState(prev => ({...prev, walls: prev.walls.map(w => ({...w, boxes: w.boxes.map(b => b.type !== 'fridge' && (applyAll || b.id === activeBox.id) ? {...b,...patch} : b)}))}), true);
@@ -3495,14 +3527,6 @@ export default function App() {
       {newProjectModal}
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
       <TopBar
-        revisionControl={activeProjectRecord && <button type="button" data-testid="revision-menu-button" aria-label="ریویژن‌های پروژه" title="ریویژن‌های پروژه" aria-expanded={revisionMenuOpen} className="h-8 shrink-0 rounded-lg border border-indigo-300 bg-white px-2 text-sm font-black text-indigo-700" onClick={()=>setRevisionMenuOpen(v=>!v)}>R{activeProjectRecord.revision||1} ▾</button>}
-        revisionMenu={activeProjectRecord && revisionMenuOpen && <div dir="rtl" className="absolute right-2 top-full z-[90] w-56 max-h-[60dvh] overflow-y-auto rounded-lg border bg-white p-2 shadow-xl">
-          <div className="px-2 py-1 text-sm font-bold break-words">{activeProjectRecord.name}</div>
-          <CustomerPhoneLink phone={activeProjectRecord.customerPhone}/>
-          {projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=>
-            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>p.id===activeProjectId?setRevisionMenuOpen(false):handleLoadRecordIntoEditor(p,viewMode,true)}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
-          <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>createProjectRevision(activeProjectId)}>⑂ ریویژن جدید</button>
-        </div>}
         onOpenUnitBuilder={() => { setApplyAll(false); setWorkshop('units'); }}
         onOpenCutMaster={() => setWorkshop('cut')}
         canUndo={historyIdx > 0}
@@ -3535,9 +3559,7 @@ export default function App() {
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
         onOpenStyles={() => setStyleGalleryOpen(true)}
-        onSmartDesign={() => handleSmartDesign(false)}
-        onSmartAlternative={project.walls.some(w=>w.boxes.some(b=>b.smartGenerated)) ? () => handleSmartDesign(true) : undefined}
-        onSmartUnitize={() => handleSmartUnitize(activeBox ? 'box' : 'all')}
+        onSmartDesign={openSmartDesign}
         onNewProject={() => handleCreateAndOpenProject('2d')}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -3549,9 +3571,6 @@ export default function App() {
           beginTrackedFloorScan();
         }}
         onOpenSettings={() => setSettingsOpen(true)}
-        onAuditKitchen={() => setAuditOpen(true)}
-        onExportProject={handleExportProject}
-        onImportProject={handleImportProject}
         onEqualizeVertical={handleEqualizeVertical}
         onEqualizeHorizontal={handleEqualizeHorizontal}
         onEqualizeDoorsAndFill={handleEqualizeAndFill}
@@ -3561,7 +3580,6 @@ export default function App() {
         canMirrorFront={canMirrorFront}
         onAlignBox={handleAlignBox}
         onMoveUnit={handleMoveUnit}
-        cameraToolbarRef={setCameraToolbarHost}
       />
       </div>
 
@@ -3681,8 +3699,6 @@ export default function App() {
               onApplyHandlesToSelected={() => handleApplyHandlesToDoors('selected')}
               onApplyHandlesToBox={() => handleApplyHandlesToDoors('box')}
               onAutoPlaceHandlesForUnit={handleAutoPlaceHandlesForUnit}
-              onSmartUnitizeBox={() => handleSmartUnitize('box')}
-              onSmartUnitizeAll={() => handleSmartUnitize('all')}
               fridgeModel={fridgeModel}
               onSetFridgeModel={setFridgeModel}
               fridgeHasFrame={fridgeHasFrame}
@@ -3753,7 +3769,6 @@ export default function App() {
               onClearMultiSelection={() => handleSetMultiSelection(undefined)}
               onDeleteCurrentSelection={handleDeleteCurrentSelection}
               onCopySelection={handleCopySelection}
-              onZoomToSelected={handleZoomToSelected}
               hasAnySelection={hasAnySelection}
             />
 
@@ -3761,6 +3776,19 @@ export default function App() {
               ref={workspaceRef}
               className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden relative"
             >
+              <div className="absolute top-2 left-2 z-40 flex gap-1 items-center">
+                <button data-testid="toggle-fullscreen" type="button" aria-label={isFullscreen?'خروج از تمام‌صفحه':'تمام‌صفحه'} title="تمام‌صفحه" onClick={handleToggleFullscreen} className="h-10 w-10 rounded-lg border bg-white/95 shadow flex items-center justify-center">{isFullscreen?<Minimize2 size={20}/>:<Maximize2 size={20}/>}</button>
+                {viewMode==='3d'&&<div ref={setCameraToolbarHost} className="rounded-lg bg-white/95 shadow"/>}
+              </div>
+              <div className="absolute bottom-2 left-2 z-40 flex items-center gap-1">
+                <button type="button" aria-label="بازگشت" title="بازگشت" disabled={historyIdx<=0} onClick={handleUndo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Undo2 size={23}/></button>
+                <button type="button" aria-label="تکرار" title="تکرار" disabled={historyIdx>=history.length-1} onClick={handleRedo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Redo2 size={23}/></button>
+                <button data-testid="rail-zoom-selected" type="button" aria-label="زوم روی انتخاب" title="زوم روی انتخاب" disabled={!hasAnySelection} onClick={handleZoomToSelected} className="h-9 w-9 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><ZoomIn size={18}/></button>
+              </div>
+              {viewMode==='3d'&&<div className="absolute bottom-2 right-2 z-40 flex gap-1">
+                <button type="button" data-testid="toggle-floor-visible" title="نمایش یا مخفی کردن کف" aria-label="مخفی کردن کف" aria-pressed={hideFloor} onClick={()=>setHideFloor(v=>!v)} className={'h-11 w-11 rounded-lg border shadow flex items-center justify-center '+(hideFloor?'bg-indigo-600 text-white':'bg-white/95')}><Grid3X3 size={22}/></button>
+                <button type="button" data-testid="toggle-backsplash-visible" title="نمایش یا مخفی کردن کاشی بین کابینتی" aria-label="مخفی کردن کاشی بین کابینتی" aria-pressed={hideBacksplash} onClick={()=>setHideBacksplash(v=>!v)} className={'h-11 w-11 rounded-lg border shadow flex items-center justify-center '+(hideBacksplash?'bg-indigo-600 text-white':'bg-white/95')}><BrickWall size={22}/></button>
+              </div>}
               {(viewMode === '3d' || floorScanActive) && (
                 <div data-testid="tracked-viewport" style={{ display: viewMode === '3d' ? undefined : 'none' }} className="relative flex-1 min-h-0 w-full overflow-hidden">
                 <Scene3DCanvas
@@ -3776,6 +3804,8 @@ export default function App() {
               onRulerGesture={captureMeasure} rulers={visibleRulers} activeRulerId={activeRulerId} rulerAxis={rulerAxis}
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
+              doorToolbarHost={viewMode==='3d'?doorToolbarHost:null}
+              hideFloor={hideFloor} hideBacksplash={hideBacksplash}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
               onPlaceDining={placeDining} onMoveDining={moveDining}
               onSelectDining={selectDining} onDeleteDining={deleteDining}
@@ -4501,6 +4531,21 @@ export default function App() {
 
       {viewMode !== 'ar' && !dialogOpen && (
         <BottomDock
+        revisionControl={activeProjectRecord && <button type="button" data-testid="revision-menu-button" aria-label="ریویژن‌های پروژه" title="ریویژن‌های پروژه" aria-expanded={revisionMenuOpen} className="h-8 shrink-0 rounded-lg border border-indigo-300 bg-white px-2 text-sm font-black text-indigo-700" onClick={()=>setRevisionMenuOpen(v=>!v)}>R{activeProjectRecord.revision||1} ▾</button>}
+        revisionMenu={activeProjectRecord && revisionMenuOpen && <div dir="rtl" className="absolute left-2 bottom-full mb-1 z-[90] w-56 max-h-[60dvh] overflow-y-auto rounded-lg border bg-white p-2 shadow-xl">
+          <div className="px-2 py-1 text-sm font-bold break-words">{activeProjectRecord.name}</div>
+          <CustomerPhoneLink phone={activeProjectRecord.customerPhone}/>
+          {projects.filter(p=>(p.projectGroupId||p.id)===(activeProjectRecord.projectGroupId||activeProjectRecord.id)).sort((a,b)=>(a.revision||1)-(b.revision||1)).map(p=>
+            <button type="button" key={p.id} className={'block w-full rounded p-2 text-right '+(p.id===activeProjectId?'bg-indigo-100 font-bold':'hover:bg-slate-100')} onClick={()=>p.id===activeProjectId?setRevisionMenuOpen(false):handleLoadRecordIntoEditor(p,viewMode,true)}>R{p.revision||1} {p.id===activeProjectId?' (فعال)':''}</button>)}
+          <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>createProjectRevision(activeProjectId)}>⑂ ریویژن جدید</button>
+        </div>}
+          doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
+          unitPicker={tool==='cab-draw'&&<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-1 inset-x-2 z-50 flex justify-center pointer-events-none">
+            <div className="pointer-events-auto flex flex-wrap justify-center gap-1 rounded-xl border bg-white p-1.5 shadow-xl">
+              {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
+              {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>{setCornerTier(tier);setWorkshop('corner');setTool('select');}} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
+            </div>
+          </div>}
           activeTool={tool}
           diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
           onDiningSeats={setDiningSeats} onRotateDining={rotateDining}
@@ -4520,51 +4565,20 @@ export default function App() {
         />
       )}
 
-      {auditOpen && (
-        <div role="dialog" aria-modal="true" aria-label="بررسی سلامت کابینت‌ها"
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-3" dir="rtl">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-xl max-h-[85dvh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-3 p-4 border-b border-slate-200">
-              <div>
-                <h2 className="font-extrabold text-lg">گزارش بررسی آشپزخانه</h2>
-                <p className="text-sm text-slate-500">{auditIssues.length} مورد قابل بررسی — پیش از اصلاح خودکار پروژه را ذخیره کنید</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {auditIssues.length > 0 && (
-                  <button type="button" data-testid="audit-auto-repair"
-                    onClick={() => {
-                      const res = repairKitchenIssues(project);
-                      if (res.changed) commitState(res.project, true);
-                      setAuditOpen(false);
-                    }}
-                    className="bg-emerald-600 text-white rounded-lg px-3 h-9 font-bold hover:bg-emerald-700">
-                    رفع خودکار ({auditIssues.length})
-                  </button>
-                )}
-                <button type="button" data-testid="audit-close" onClick={()=>setAuditOpen(false)}
-                  className="border border-slate-300 rounded-lg px-3 h-9 font-bold">بستن</button>
-              </div>
-            </div>
-            <div className="overflow-y-auto p-3 space-y-2">
-              {!auditIssues.length && <p className="p-4 text-emerald-700 font-bold">در بررسی هندسه، درب‌ها و دستگیره‌ها مشکل مشخصی پیدا نشد.</p>}
-              {auditIssues.slice(0,100).map((issue,index)=> (
-                <button key={index} type="button" onClick={()=>{
-                  setAuditOpen(false);
-                  setProject(prev=>({...prev,activeWallId:issue.wallId,activeBoxId:issue.boxId??prev.activeBoxId}));
-                  setViewMode('3d');
-                }} className="w-full text-right p-3 rounded-lg border border-slate-200 hover:bg-slate-50">
-                  <span className={`font-extrabold text-xs ${issue.severity==='error'?'text-red-700':'text-amber-700'}`}>
-                    {issue.severity==='error'?'اشکال':'نیازمند بررسی'}
-                  </span>
-                  <p className="mt-1 text-sm text-slate-700">{issue.message}</p>
-                  <span className="text-[11px] text-slate-400">برای دیدن محل کلیک کنید</span>
-                </button>
-              ))}
-            </div>
+      {smartReport&&<div role="dialog" aria-modal="true" aria-label="گزارش تکمیل طرح" dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl space-y-3"><h2 className="font-extrabold">نتیجه تکمیل طرح</h2>{smartReport.map(m=><p key={m} className="text-sm">{m}</p>)}<button type="button" className="w-full h-10 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>setSmartReport(null)}>بستن</button></section></div>}
+      {smartEquipment!==null&&<div role="dialog" aria-modal="true" aria-label="تکمیل هوشمند آشپزخانه" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" dir="rtl">
+        <section className="w-full max-w-md max-h-[85dvh] overflow-auto rounded-xl bg-white shadow-2xl p-4 space-y-3">
+          <h2 className="text-lg font-extrabold">طراحی هوشمند</h2>
+          <p className="text-sm text-slate-600">تجهیزات مورد نیاز را انتخاب کنید. موارد موجود حفظ می‌شوند؛ اگر جا کم باشد مدل کوچک‌تر پیشنهاد و نصب می‌شود یا کمبود فضا اعلام خواهد شد.</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(smartEquipmentLabels) as SmartEquipment[]).map(kind=><label key={kind} className="flex items-center gap-2 rounded-lg border p-3 text-sm font-bold">
+              <input type="checkbox" checked={existingEquipment(kind)||smartEquipment.includes(kind)} disabled={existingEquipment(kind)} onChange={e=>setSmartEquipment(prev=>prev?(e.target.checked?[...prev,kind]:prev.filter(k=>k!==kind)):null)}/>
+              {smartEquipmentLabels[kind]}{existingEquipment(kind)&&<span className="text-xs text-slate-500">(موجود)</span>}
+            </label>)}
           </div>
-        </div>
-      )}
-
+          <div className="flex gap-2"><button type="button" className="flex-1 h-11 rounded-lg border font-bold" onClick={()=>setSmartEquipment(null)}>انصراف</button><button type="button" data-testid="smart-design-confirm" className="flex-1 h-11 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>handleSmartDesign(smartEquipment)}>تکمیل طرح</button></div>
+        </section>
+      </div>}
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}

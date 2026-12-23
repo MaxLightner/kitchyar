@@ -185,7 +185,7 @@ export function makeDishwasher(finish: ApplianceFinish = 'silver'): THREE.Group 
  * The resulting group origin is the center at floor/front depending on align. */
 export function fitAppliance(
   model: THREE.Group, size: { w: number; h: number; d: number },
-  frontFacing: number, align: 'floor' | 'center' = 'floor',
+  frontFacing: number, align: 'floor' | 'center' = 'floor', fit: 'uniform' | 'physical' = 'uniform',
 ): THREE.Group {
   model.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(model);
@@ -202,6 +202,9 @@ export function fitAppliance(
   holder.add(model);
   // Reflect along Z rather than rotating 180° around Y: the right-hand side
   // of a refrigerator must stay on the user's chosen right side.
-  holder.scale.set(scale, scale, frontFacing >= 0 ? scale : -scale);
+  // Fridges have catalogue dimensions that are also manufacturing constraints.
+  // Fit their physical envelope exactly; other appliances retain the original uniform scale.
+  const [sx,sy,sz] = fit==='physical'?[xScale,yScale,zScale]:[scale,scale,scale];
+  holder.scale.set(sx, sy, frontFacing >= 0 ? sz : -sz);
   return holder;
 }
