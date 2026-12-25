@@ -3105,16 +3105,21 @@ function buildDoor3D(ctx: {
     const bandBaseX = tallHinge ? pivotX : dxLeft + dw / 2;
     bandGrp.position.set(bandBaseX, bandCenterY, frontFaceZ);
     makePanelMesh(dw, bandH, tallHinge ? panelOffsetX : 0, 0, bandGrp);
+  // The inner-drawer band follows the handle chosen for its front, not a fixed bar.
+   const picked = box.handles.find(h => h.doorId === door.id);
     const pullMesh = buildHandleMesh(
-      'simple',
+      picked?.style ?? 'simple',
       'horizontal',
-      Math.min(18, Math.max(8, Math.round(dw / CM / 2))),
+      picked?.lengthCm || Math.min(18, Math.max(8, Math.round(dw / CM / 2))),
       dw,
       bandH,
       doorThick,
       normalSign,
       mats.matDarkChrome,
-      mats.matHiddenTrim
+      mats.matHiddenTrim,
+      0.5,
+      0.5,
+      picked?.finish
     );
     pullMesh.position.set(tallHinge ? panelOffsetX : 0, 0, 0);
     pullMesh.traverse((ch) => {
