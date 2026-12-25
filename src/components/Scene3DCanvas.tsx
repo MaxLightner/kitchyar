@@ -1592,7 +1592,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       if (e.button !== 0 || !builtRef.current) return;
       downClientRef.current = { x: e.clientX, y: e.clientY };
-      if (propsRef.current.tool === 'finish') { e.stopImmediatePropagation(); return; }
+      if (propsRef.current.tool === 'finish') return;
       if (propsRef.current.tool === 'wall' || propsRef.current.tool === 'dining' ||
         (propsRef.current.tool === 'select' && propsRef.current.selectionMode === 'single')) return;
 
