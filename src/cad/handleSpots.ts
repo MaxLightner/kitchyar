@@ -1,4 +1,4 @@
-import { defaultHandleLengthCm } from './handleGeometry';
+import { defaultHandleLengthCm, allowedHandleOrient } from './handleGeometry';
 import { APRON_SINK_DEPTH_CM } from './constants';
 import { applyHandlesToBoxDoors, getBoxFrameInsets, getUnitsInBox, uid } from './doorRules';
 import {
@@ -146,7 +146,7 @@ export function applyHandleAtSpot(
     rowIndex,
     xRatio,
     yRatio,
-    orient,
+    orient: allowedHandleOrient(style, orient),
     style,
     lengthCm: defaultHandleLengthCm(style),
   });

@@ -109,7 +109,7 @@ import {
 
 
 function HandleThumbnail({style,orientation='horizontal'}:{style:HandleStyle;orientation?:Orientation}){
-  const thumb=assetThumbnail(style);if(thumb)return <img src={thumb} loading="lazy" alt="" className={'w-14 h-12 object-contain rounded border bg-white '+(orientation==='vertical'?'rotate-90':'')}/>;
+  const thumb=assetThumbnail(style);if(thumb)return <img src={thumb} loading="lazy" alt="" className={'w-24 h-20 object-contain rounded border bg-white '+(orientation==='vertical'?'rotate-90':'')}/>;
   return <span className="relative w-14 h-10 border rounded bg-amber-50 flex items-center justify-center">
     {style==='knob'?<span className="w-4 h-4 rounded-full bg-gradient-to-br from-slate-300 to-slate-800 shadow"/>:style==='handleless'?<span className="text-xs font-bold text-slate-500">مگنت</span>:<span className={'rounded-full bg-gradient-to-b from-slate-300 to-slate-800 shadow '+(orientation==='vertical'?(style==='long-bar'?'w-1.5 h-8':'w-1.5 h-6'):(style==='long-bar'?'w-11 h-1.5':style==='arch'?'w-8 h-2 border-t-2 border-slate-300 rounded-t-full':style==='tab'?'w-5 h-3 rounded-sm':'w-7 h-1.5'))}/>}
   </span>;
@@ -134,7 +134,25 @@ function FloatingChoices({title,onClose,children}:{title:string;onClose:()=>void
     </section>
   </div>,document.body);
 }
-function DoorSettings({door,box,onChange,multiCount,projectFinish}:{door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number;projectFinish:CabinetFinishId}){
+const FINISH_TAGS=['ساده','چوب','سنگ','بتن','ملامینه مات','سوپرمات','هایگلاس'];
+function finishTags(id:CabinetFinishId){
+  const f=id.split('_')[1]??(id.includes('oak')||id==='walnut'?'oak':'');
+  const design=/oak|walnut|wood/.test(f)?'چوب':f==='stone'?'سنگ':f==='concrete'?'بتن':'ساده';
+  return [design,f==='gloss'?'هایگلاس':f==='supermat'?'سوپرمات':'ملامینه مات'];
+}
+/** No active tag shows everything; tags of one row are OR-ed, the two rows are AND-ed. */
+function FinishChoices({current,used,onPick}:{current:CabinetFinishId;used:CabinetFinishId[];onPick:(id:CabinetFinishId)=>void}){
+  const [on,setOn]=useState<string[]>([]);
+  const groups=[FINISH_TAGS.slice(0,4),FINISH_TAGS.slice(4)];
+  const list=CABINET_FINISH_ORDER.filter(id=>groups.every(g=>{const want=g.filter(t=>on.includes(t));return !want.length||finishTags(id).some(t=>want.includes(t));}));
+  const card=(id:CabinetFinishId,key:string)=><button key={key} type="button" onClick={()=>onPick(id)} className={'rounded border p-2 flex flex-col gap-1 text-xs font-bold '+(id===current?'border-indigo-600 bg-indigo-50':'')}><FinishThumbnail finish={id}/>{CABINET_FINISHES[id].label}<span className="text-[10px] text-slate-500">MDF · {finishTags(id)[1]}</span></button>;
+  return <>
+    {used.length>0&&<><strong className="col-span-full text-xs">رنگ‌های این پروژه</strong>{used.map(id=>card(id,'used-'+id))}</>}
+    <div className="col-span-full flex flex-wrap gap-1 border-y py-2">{FINISH_TAGS.map(t=><button key={t} type="button" aria-pressed={on.includes(t)} onClick={()=>setOn(v=>v.includes(t)?v.filter(x=>x!==t):[...v,t])} className="rounded-full border px-3 py-1 text-xs font-bold aria-pressed:bg-indigo-600 aria-pressed:text-white">{t}</button>)}</div>
+    {list.map(id=>card(id,id))}
+  </>;
+}
+function DoorSettings({door,box,onChange,multiCount,projectFinish,usedFinishes}:{usedFinishes:CabinetFinishId[];door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number;projectFinish:CabinetFinishId}){
   const [multi,setMulti]=useState(false);
   const [popup,setPopup]=useState<'handle'|'finish'|'style'|null>(null);
   const handle=frontPanelHandles(box,door)[0];
@@ -159,7 +177,7 @@ function DoorSettings({door,box,onChange,multiCount,projectFinish}:{door:DoorUni
     <div className="font-bold text-slate-600">رنگ و تکسچر</div><button type="button" className={chooser} onClick={()=>setPopup('finish')}><span className="w-14 shrink-0"><FinishThumbnail finish={finish}/></span><span className="flex-1">{CABINET_FINISHES[finish].label}</span><span>▾</span></button>
     <div className="font-bold text-slate-600">مدل در</div><button type="button" className={chooser} onClick={()=>setPopup('style')}><DoorStyleThumbnail style={doorStyle}/><span className="flex-1">{DOOR_STYLE_META[doorStyle].label}</span><span>▾</span></button>
     {popup&&<FloatingChoices title={popup==='handle'?'انتخاب دستگیره':popup==='finish'?'رنگ و تکسچر':'مدل در'} onClose={()=>setPopup(null)}>
-      {popup==='handle'?HANDLE_STYLES.map(h=><button key={h.id} type="button" onClick={()=>pick({style:h.id})} className={'rounded border p-2 flex flex-col items-center gap-2 text-xs font-bold '+(style===h.id?'border-indigo-600 bg-indigo-50':'')}><HandleThumbnail style={h.id}/>{h.id==='handleless'?'مگنتی':h.label}</button>):popup==='finish'?CABINET_FINISH_ORDER.map(fid=><button key={fid} type="button" onClick={()=>pick({finish:fid})} className={'rounded border p-2 flex flex-col gap-2 text-xs font-bold '+(fid===finish?'border-indigo-600 bg-indigo-50':'')}><FinishThumbnail finish={fid}/>{CABINET_FINISHES[fid].label}</button>):DOOR_STYLE_ORDER.map(ds=><button key={ds} type="button" onClick={()=>pick({doorStyle:ds})} className={'rounded border p-2 flex flex-col items-center gap-2 text-xs font-bold '+(ds===doorStyle?'border-indigo-600 bg-indigo-50':'')}><DoorStyleThumbnail style={ds}/>{DOOR_STYLE_META[ds].label}</button>)}
+      {popup==='handle'?HANDLE_STYLES.filter(h=>h.id==='handleless'||assetHandle(h.id)).map(h=><button key={h.id} type="button" onClick={()=>pick({style:h.id})} className={'rounded border p-2 flex flex-col items-center gap-2 text-xs font-bold '+(style===h.id?'border-indigo-600 bg-indigo-50':'')}><HandleThumbnail style={h.id}/>{h.id==='handleless'?'مگنتی':h.label}</button>):popup==='finish'?<FinishChoices current={finish} used={usedFinishes} onPick={fid=>pick({finish:fid})}/>:DOOR_STYLE_ORDER.map(ds=><button key={ds} type="button" onClick={()=>pick({doorStyle:ds})} className={'rounded border p-2 flex flex-col items-center gap-2 text-xs font-bold '+(ds===doorStyle?'border-indigo-600 bg-indigo-50':'')}><DoorStyleThumbnail style={ds}/>{DOOR_STYLE_META[ds].label}</button>)}
     </FloatingChoices>}
   </div>
 }
@@ -206,6 +224,7 @@ interface SideInspectorProps {
   onSelectAllBoxDoors: () => void;
   designStyle?: DesignStyle;
   cabinetFinishBrush: CabinetFinishId;
+  usedFinishes: CabinetFinishId[];
   onSetCabinetFinishBrush: (f: CabinetFinishId) => void;
   backsplashBrush: BacksplashFinishId;
   onSetBacksplashBrush: (f: BacksplashFinishId) => void;
@@ -1432,7 +1451,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         onChange={props.onSetBoxAppearance} />
                     )}
 
-                    {selectedDoor && selectedDoor.kind !== 'fridge' && props.onSetDoorSettings && <DoorSettings key={selectedDoor.id} door={selectedDoor} box={activeBox} multiCount={selectedDoorCount} projectFinish={props.projectCabinetFinish} onChange={props.onSetDoorSettings}/>}
+                    {selectedDoor && selectedDoor.kind !== 'fridge' && props.onSetDoorSettings && <DoorSettings usedFinishes={props.usedFinishes} key={selectedDoor.id} door={selectedDoor} box={activeBox} multiCount={selectedDoorCount} projectFinish={props.projectCabinetFinish} onChange={props.onSetDoorSettings}/>}
 
                     {!selectedDoor && activeBox.type === 'base' &&
                       activeWall?.appliances.some(
@@ -2257,7 +2276,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
         </div>
       )}
       {libraryPopup&&<FloatingChoices title={libraryPopup==='cabinet'?'کتابخانه متریال MDF':libraryPopup==='backsplash'?'کتابخانه کاشی':'کتابخانه صفحه'} onClose={()=>setLibraryPopup(null)}>
-      {(libraryPopup==='cabinet'?mdfIds:libraryPopup==='backsplash'?backsplashIds:countertopIds).map(id=><button type="button" key={id} className="rounded border p-1.5 flex flex-col gap-1 font-bold text-xs" onClick={()=>{if(libraryPopup==='cabinet')props.onSetCabinetFinishBrush(id as CabinetFinishId);else if(libraryPopup==='backsplash'){props.onSetBacksplashBrush(id as BacksplashFinishId);props.onApplyFinish('backsplash',undefined,undefined,id);}else{props.onSetCountertopBrush(id as CountertopFinishId);props.onApplyFinish('countertop',undefined,undefined,id);}setLibraryPopup(null);}}><img loading="lazy" src={assetThumbnail(id)} className="w-full aspect-square rounded object-cover" alt=""/>{assetMaterial(id)?.name}</button>)}
+      {libraryPopup==='cabinet'?<FinishChoices current={props.cabinetFinishBrush} used={props.usedFinishes} onPick={id=>{props.onSetCabinetFinishBrush(id);setLibraryPopup(null);}}/>:(libraryPopup==='backsplash'?backsplashIds:countertopIds).map(id=><button type="button" key={id} className="rounded border p-1.5 flex flex-col gap-1 font-bold text-xs" onClick={()=>{if(libraryPopup==='backsplash'){props.onSetBacksplashBrush(id as BacksplashFinishId);props.onApplyFinish('backsplash',undefined,undefined,id);}else{props.onSetCountertopBrush(id as CountertopFinishId);props.onApplyFinish('countertop',undefined,undefined,id);}setLibraryPopup(null);}}><img loading="lazy" src={assetThumbnail(id)} className="w-full aspect-square rounded object-cover" alt=""/>{assetMaterial(id)?.name}</button>)}
       </FloatingChoices>}
     </aside>
   );

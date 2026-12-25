@@ -2645,12 +2645,7 @@ export default function App() {
     ) => {
       const next = cloneProject(getProject());
       if (target === 'backsplash') {
-        let bsId = (overrideId as BacksplashFinishId) || backsplashBrush;
-        if (!overrideId && (next.backsplashFinish || 'calacatta-marble') === bsId) {
-          const curIdx = Math.max(0, BACKSPLASH_FINISH_ORDER.indexOf(bsId));
-          bsId = BACKSPLASH_FINISH_ORDER[(curIdx + 1) % BACKSPLASH_FINISH_ORDER.length];
-          setBacksplashBrush(bsId);
-        }
+        const bsId = (overrideId as BacksplashFinishId) || backsplashBrush;
         next.backsplashFinish = bsId;
         commitState(next, true);
         showToast(`کاشی بین‌کابینتی: ${BACKSPLASH_FINISHES[bsId].label}`);
@@ -3663,6 +3658,7 @@ export default function App() {
               onSetSelectionMode={handleSetSelectionMode}
               onSelectAllBoxDoors={handleSelectAllBoxDoors}
               designStyle={project.designStyle}
+              usedFinishes={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]}
               cabinetFinishBrush={cabinetFinishBrush}
               onSetCabinetFinishBrush={setCabinetFinishBrush}
               backsplashBrush={backsplashBrush}
@@ -4561,7 +4557,7 @@ export default function App() {
           <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>requestTransition(()=>createProjectRevision(activeProjectId))}>⑂ ریویژن جدید</button>
         </div>}
           doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
-          unitPicker={tool==='cab-draw'&&<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-1 inset-x-2 z-50 flex justify-center pointer-events-none">
+          unitPicker={tool==='cab-draw'&&<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-16 inset-x-2 z-50 flex justify-center pointer-events-none">
             <div className="pointer-events-auto flex flex-wrap justify-center gap-1 rounded-xl border bg-white p-1.5 shadow-xl">
               {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
               {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>requestTransition(()=>{setCornerTier(tier);setWorkshop('corner');setTool('select');})} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}

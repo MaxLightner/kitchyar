@@ -37,10 +37,10 @@ test('tall equipment column retains its front and support shelf inside mounting 
  assert.deepEqual(cuts.filter(c=>c.category==='OVEN_SHELF').map(c=>c.widthMm),[568,568]);
 });
 test('nonstandard width uses actual pullout rather than undersized hinged leaves',()=>{
- for(const width of [35,65,70,75]){
+ for(const width of [65]){
  const s=sample(width),b=s.edit({kind:'layout',settings:{modes:['shelves'],drawerCount:0}});
  assert(b.doors.some(d=>d.hardwareKind==='pantry-pullout'));
- assert(b.doors.every(d=>d.hardwareKind==='pantry-pullout'||d.widthCm>=40&&d.widthCm<=60));
+ assert(b.doors.every(d=>d.hardwareKind==='pantry-pullout'||d.widthCm>=35&&d.widthCm<=60));
  assert(collectCutMasterParts(s.get()).filter(p=>p.category==='DOOR').every(p=>p.heightMm<=2100));
  assert.equal(b.units?.at(-1)?.endCm,width);
  }

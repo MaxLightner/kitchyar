@@ -32,6 +32,21 @@ for(const h of catalog.assets.handles){
     const start=bin+(v.byteOffset||0)+(a.byteOffset||0);
     return {data:b.subarray(start,start+a.count*components*unit).toString('base64'),component:a.componentType};
   }
+  {
+    const floats=id=>{const x=accessor(id);return new Float32Array(new Uint8Array(Buffer.from(x.data,'base64')).buffer)};
+    const p=floats(primitive.attributes.POSITION),ix=accessor(primitive.indices),raw=new Uint8Array(Buffer.from(ix.data,'base64')).buffer;
+    const index=ix.component===5125?new Uint32Array(raw):ix.component===5121?new Uint8Array(raw):new Uint16Array(raw);
+    const ca=Math.cos(.45),sa=Math.sin(.45),cb=Math.cos(-.45),sb=Math.sin(-.45);
+    const v=[];for(let k=0;k<p.length;k+=3){const x=cb*p[k]+sb*p[k+2],z=cb*p[k+2]-sb*p[k];v.push([x,-(ca*p[k+1]-sa*z),sa*p[k+1]+ca*z])}
+    const xs=v.map(q=>q[0]),ys=v.map(q=>q[1]),mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2;
+    const k=90/Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+    const tris=[];for(let t=0;t<index.length;t+=3){const [a,b2,c]=[v[index[t]],v[index[t+1]],v[index[t+2]]];
+      const e=[0,1,2].map(j=>b2[j]-a[j]),f=[0,1,2].map(j=>c[j]-a[j]),n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]];
+      const g=Math.round(55+120*Math.abs(n[2])/(Math.hypot(...n)||1));
+      tris.push([a[2]+b2[2]+c[2],`<path fill="rgb(${g},${g},${g+10})" stroke="rgb(${g},${g},${g+10})" stroke-width=".4" d="M${[a,b2,c].map(q=>((q[0]-mx)*k+50).toFixed(1)+' '+((q[1]-my)*k+50).toFixed(1)).join('L')}Z"/>`])}
+    mkdirSync(join(out,'thumbnails/handles'),{recursive:true});
+    writeFileSync(join(out,'thumbnails/handles',h.id+'.svg'),`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${tris.sort((x,y)=>x[0]-y[0]).map(x=>x[1]).join('')}</svg>`);
+  }
   data[h.id]={position:accessor(primitive.attributes.POSITION).data,normal:accessor(primitive.attributes.NORMAL).data,index:accessor(primitive.indices)};
 }
 if(Object.keys(data).length!==26)throw Error('Missing handle meshes');

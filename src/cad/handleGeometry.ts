@@ -12,6 +12,10 @@ export const HANDLE_STYLES: { id: HandleStyle; label: string }[] = [
   { id: 'handleless', label: 'بدون دستگیره (فشاری)' },
   ...Object.entries(assetHandles).map(([id,h])=>({id:id as LibraryHandleId,label:h.name})),
 ];
+/** Some library handles exist only as horizontal models. */
+export function allowedHandleOrient(style: HandleStyle, orient: Orientation): Orientation {
+  return assetHandle(style)?.vertical === false ? 'horizontal' : orient;
+}
 
 export function defaultHandleLengthCm(style: HandleStyle) {
   const asset=assetHandle(style);if(asset)return asset.lengthCm;

@@ -2,7 +2,7 @@ import { projectedLeaf, frontPanelHandles, hardwareAllowed } from './frontLeafMo
 import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
 import { builtinInstallation, isUpper as isUpperInstallation } from './builtinInstallation';
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
-import { defaultHandleLengthCm } from './handleGeometry';
+import { defaultHandleLengthCm, allowedHandleOrient } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
 import { chooseLiveOffset, isLiveRun, isVoidUnit, adjustableEquipment, equipmentUnitMax, allowanceKey, unitToBay } from './liveUnitLayout';
 import {
@@ -631,7 +631,7 @@ function isStructuralDivider(box: CabinetBox, seamCm: number): boolean {
 
 /**
  * Re-partitions a continuous span `[spanStart, spanEnd]` inside `box` into contiguous hinged doors
- * strictly within `[MIN_DOOR_CM..MAX_DOOR_CM]` (30..60cm), leaving zero dead `<30cm` slivers.
+ * strictly within `[MIN_DOOR_CM..MAX_DOOR_CM]` (30..60cm), leaving zero dead `<35cm` slivers.
  */
 export function equalizeSpanDoors(
   box: CabinetBox,
@@ -646,6 +646,7 @@ export function equalizeSpanDoors(
 
   const bays = splitAtUnitDividers(box, s, e);
   if (bays.length > 1) return bays.flatMap(bay => equalizeSpanDoors(box, bay.startCm, bay.endCm, opts));
+  if (spanW > MAX_DOOR_CM + 0.1 && spanW < 2 * MIN_DOOR_CM - 0.1) return equalizeSpanDoors(box, s, s + MAX_DOOR_CM, opts);
 
   const inside = box.doors
     .filter((d) => {
@@ -715,12 +716,12 @@ function computeShrinkInsertPreview(
   if (newCount * MIN_DOOR_CM > bayWidth + 0.2) {
     return {
       ok: false,
-      reason: 'حداقل عرض هر درب ۳۰cm است؛ امکان افزودن درب جدید نیست',
+      reason: 'حداقل عرض هر درب ۳۵cm است؛ امکان افزودن درب جدید نیست',
       items: [],
     };
   }
 
-  // Keep existing order and steal deficit down to 30cm starting from the clicked/nearest door
+  // Keep existing order and steal deficit down to 35cm starting from the clicked/nearest door
   const widths = bayDoors.map((d) => d.widthCm);
   const existingSum = widths.reduce((a, b) => a + b, 0);
   const freeGap = Math.max(0, +(bayWidth - existingSum).toFixed(1));
@@ -775,7 +776,7 @@ function computeShrinkInsertPreview(
     widthCm: newDoorW,
   });
 
-  // Always close the entire bay when freeGap < MIN_DOOR_CM so no <30cm sliver ever remains
+  // Always close the entire bay when freeGap < MIN_DOOR_CM so no <35cm sliver ever remains
   const used = newEntries.reduce((s, e) => s + e.widthCm, 0);
   const diff = +(bayWidth - used).toFixed(1);
   if (closeFullBay && Math.abs(diff) > 0.05) {
@@ -861,7 +862,7 @@ function computeShrinkInsertManyPreview(
     };
   }
 
-  // Try keeping existing doors near their size (shrinking down to 30cm) when replacing/inserting,
+  // Try keeping existing doors near their size (shrinking down to 35cm) when replacing/inserting,
   // or distribute cleanly across spanW in [30..60cm]
   const eachEq = +(spanW / totalCount).toFixed(1);
   const targetNewEach = Math.max(
@@ -945,9 +946,9 @@ function computeShrinkInsertManyPreview(
 
 /**
  * Computes the live preview (and placement) for the Door Brush!
- * - Respects MIN_DOOR_CM (30) and MAX_DOOR_CM (60)
+ * - Respects MIN_DOOR_CM (35) and MAX_DOOR_CM (60)
  * - Places 60cm doors while room exists; when clicking in tight spaces or full bays,
- *   shrinks neighboring doors in that bay down toward 30cm (refusing if any < 30cm).
+ *   shrinks neighboring doors in that bay down toward 35cm (refusing if any < 35cm).
  * - Horizontal on base/tall/closet -> Drawers (+ auto unit dividers)
  * - Horizontal on wall/wall-deep -> Horizontal Lift doors (+ auto unit dividers matching door width)
  */
@@ -1122,7 +1123,7 @@ export function computeDoorBrushPreview(
       const existingSum = bayDoors.reduce((s, d) => s + d.widthCm, 0);
       const freeGap = Math.max(0, +(bayEnd - bayStart - existingSum).toFixed(1));
 
-      // If near an edge touching a <30cm sliver inside the bay, absorb the sliver by shrinking neighbors instead of halving
+      // If near an edge touching a <35cm sliver inside the bay, absorb the sliver by shrinking neighbors instead of halving
       if ((nearLeftEdge || nearRightEdge) && freeGap >= 1 && freeGap < MIN_DOOR_CM && bayDoors.length > 0) {
         return computeShrinkInsertPreview(bayStart, bayEnd, bayDoors, cursorCmInBox, undefined);
       }
@@ -1143,7 +1144,7 @@ export function computeDoorBrushPreview(
           ],
         };
       }
-      // Otherwise shrink doors in the same unit/bay down to min 30cm to fit a new door!
+      // Otherwise shrink doors in the same unit/bay down to min 35cm to fit a new door!
       return computeShrinkInsertPreview(bayStart, bayEnd, bayDoors, cursorCmInBox, existingDoor);
     }
 
@@ -1189,7 +1190,7 @@ export function computeDoorBrushPreview(
   );
 
   if (!span) {
-    // Check if cursor is in a small (<30cm) sliver next to existing doors inside a bay -> shrink neighbors down to 30cm!
+    // Check if cursor is in a small (<35cm) sliver next to existing doors inside a bay -> shrink neighbors down to 35cm!
     if (orient === 'vertical') {
       const { bayStart, bayEnd } = getBaySpanContainingCursor(box, cursorCmInBox, blockedZones);
       const bayDoors = box.doors
@@ -1218,7 +1219,7 @@ export function computeDoorBrushPreview(
       reason:
         orient === 'vertical' && verticalCount > 1
           ? `برای ${verticalCount} درب، عرض درب یا دهانه باید حداقل ${verticalCount * MIN_DOOR_CM}cm باشد`
-          : 'فضای خالی با عرض حداقل ۳۰cm در این قسمت وجود ندارد',
+          : 'فضای خالی با عرض حداقل ۳۵cm در این قسمت وجود ندارد',
       items: [],
     };
   }
@@ -1259,7 +1260,7 @@ export function computeDoorBrushPreview(
         ? 'عرض درب افقی کابینت هوایی حداقل ۵۰ سانتی‌متر است'
         : orient === 'vertical' && verticalCount > 1
         ? `برای ${verticalCount} درب، عرض درب یا دهانه باید حداقل ${verticalCount * MIN_DOOR_CM}cm باشد`
-        : 'فضای خالی کمتر از ۳۰ سانتی‌متر است',
+        : 'فضای خالی کمتر از ۳۵ سانتی‌متر است',
       items: [],
     };
   }
@@ -1332,7 +1333,7 @@ export function computeDoorBrushPreview(
     };
   }
 
-  // Multi-door placement in empty span — honors desired door width & shrinks adjacent bay doors if span < count * 30
+  // Multi-door placement in empty span — honors desired door width & shrinks adjacent bay doors if span < count * 35
   const count = verticalCount;
   if (freeLen < count * MIN_DOOR_CM) {
     const { bayStart, bayEnd } = getBaySpanContainingCursor(box, cursorCmInBox, blockedZones);
@@ -1503,7 +1504,7 @@ export function applyDoorBrushPreview(
 }
 
 /**
- * Erases a door using the strict 30-60cm merge rule:
+ * Erases a door using the strict 35-60cm merge rule:
  * Merges into an adjacent door ONLY if they touch AND combined width <= 60cm;
  * otherwise leaves the space empty.
  */
@@ -2301,7 +2302,7 @@ export function clearDishRackUnitAboveSink(
  * Places a kitchen appliance onto a base box:
  * - Clicking directly on an existing appliance replaces it cleanly (e.g., sink -> gas)
  * - Clicking elsewhere adds another appliance without overlapping
- * - Dishwasher / washing snaps flush to sink or edges to avoid <30cm dead slivers
+ * - Dishwasher / washing snaps flush to sink or edges to avoid <35cm dead slivers
  */
 function getSinkUpperCabinet(wall: Wall, x: number, width: number) {
   return wall.boxes.filter(box => (box.type === 'wall' || box.type === 'wall-deep') && !box.linkedToBoxId &&
@@ -2631,7 +2632,7 @@ export function placeApplianceWithCabinetRules(
     wall.appliances.find(a=>a.kind==='gas'&&findParentBoxForAppliance(wall,a)?.id===targetBox.id&&a.width>=width&&clickCenter>=a.offsetX&&clickCenter<=a.offsetX+a.width):undefined;
   if(hob)offsetX=hob.offsetX+(hob.width-width)/2;
 
-  // Smart snap for gas / sink when placed AFTER doors: align to adjacent seam/divider (<20cm) to prevent <30cm dead slivers
+  // Smart snap for gas / sink when placed AFTER doors: align to adjacent seam/divider (<20cm) to prevent <35cm dead slivers
   if (!replaced && (kind === 'gas' || kind === 'sink') && targetBox.doors.length > 0) {
     const seamLocals = new Set<number>([
       +(minX - targetBox.offsetX).toFixed(1),
@@ -2803,7 +2804,7 @@ export function placeApplianceWithCabinetRules(
   }
   targetBox.unitDividers.sort((a, b) => a - b);
 
-  // Reform 2: Heal any <30cm sliver or overlapped door hole on the left and right sides of gas/sink
+  // Reform 2: Heal any <35cm sliver or overlapped door hole on the left and right sides of gas/sink
   let insertedAutoPantry = false;
   if (!replaced && (kind === 'gas' || kind === 'sink')) {
     const usableLeft = +(minX - targetBox.offsetX).toFixed(1);
@@ -2845,7 +2846,7 @@ export function placeApplianceWithCabinetRules(
           insertedAutoPantry = true;
           return;
         }
-        // Option C: rebalance contiguous hinged run (or fill hole >=30cm) up to localStart
+        // Option C: rebalance contiguous hinged run (or fill hole >=35cm) up to localStart
         let runStart = gapStart;
         for (let i = leftDoors.length - 1; i >= 0; i--) {
           const d = leftDoors[i];
@@ -2890,7 +2891,7 @@ export function placeApplianceWithCabinetRules(
           insertedAutoPantry = true;
           return;
         }
-        // Option C: rebalance contiguous hinged run (or fill hole >=30cm) from localEnd
+        // Option C: rebalance contiguous hinged run (or fill hole >=35cm) from localEnd
         let runEnd = gapEnd;
         for (let i = 0; i < rightDoors.length; i++) {
           const d = rightDoors[i];
@@ -3009,7 +3010,7 @@ export function placeApplianceWithCabinetRules(
 
 /**
  * Optimizes positions of loose 60cm built-in appliances (dishwasher/washing) inside a base box:
- * anchors them cleanly next to a sink or box edges so leftover empty gaps aren't stuck below 30cm!
+ * anchors them cleanly next to a sink or box edges so leftover empty gaps aren't stuck below 35cm!
  */
 export function optimizeBoxWithAppliances(
   wall: Wall,
@@ -3399,7 +3400,7 @@ export function doesFridgeTouchCabinet(wall: Wall, fridge: CabinetBox): boolean 
 }
 
 /**
- * Resizes a door inside a box while preventing overlap with neighbors and staying in 30..60cm
+ * Resizes a door inside a box while preventing overlap with neighbors and staying in 35..60cm
  */
 export function resizeDoorSafely(
   box: CabinetBox,
@@ -5206,7 +5207,7 @@ export function placeFrameOnBox(
   if (box.width - nextLeft - nextRight < MIN_DOOR_CM) {
     return {
       ok: false,
-      message: 'با این عرض فریم، دهانه داخلی کمتر از ۳۰cm می‌شود',
+      message: 'با این عرض فریم، دهانه داخلی کمتر از ۳۵cm می‌شود',
     };
   }
 
@@ -5683,6 +5684,7 @@ export function applyHandlesToBoxDoors(
   sampleSpot?: { xRatio: number; yRatio: number },
   blockedZones: BlockedZone[] = []
 ): number {
+  orient = allowedHandleOrient(style, orient);
   if (box.type === 'fridge') return 0;
   const targets = box.doors.filter(
     (d) =>
@@ -5743,7 +5745,7 @@ export function applyHandlesToBoxDoors(
         rowIndex: 0,
         xRatio: sampleSpot ? sampleSpot.xRatio : 0.5,
         yRatio: sampleSpot ? sampleSpot.yRatio : 0.86,
-        orient: sampleSpot || style === 'f-profile' ? orient : 'horizontal',
+        orient: allowedHandleOrient(style, sampleSpot || style === 'f-profile' ? orient : 'horizontal'),
         style,
         lengthCm: defaultHandleLengthCm(style),
       });
@@ -5787,7 +5789,7 @@ export function applyHandlesToBoxDoors(
         rowIndex: 0,
         xRatio: xr,
         yRatio: yr,
-        orient: isPantry && !sampleSpot ? 'vertical' : orient,
+        orient: allowedHandleOrient(style, isPantry && !sampleSpot ? 'vertical' : orient),
         style,
         lengthCm: defaultHandleLengthCm(style),
       });
@@ -7501,10 +7503,10 @@ export function equalizeDoorsAndFillGaps(
 }
 
 /**
- * Compacts scattered / disconnected doors inside a box so dead slivers (<30cm) are eliminated
+ * Compacts scattered / disconnected doors inside a box so dead slivers (<35cm) are eliminated
  * and disconnected doors sit cleanly together. Also optimizes movable appliances inside `box`
  * (`dishwasher`/`washing` via `optimizeBoxWithAppliances`, plus shifting `gas`/`sink` to eliminate
- * orphan <30cm slivers when `wall` is provided).
+ * orphan <35cm slivers when `wall` is provided).
  */
 export function compactDisconnectedDoorsInBox(
   box: CabinetBox,
@@ -7525,7 +7527,7 @@ export function compactDisconnectedDoorsInBox(
     const optRes = optimizeBoxWithAppliances(wall, allWalls, box, cornerOwners);
     if (optRes.ok) movedAppliances++;
 
-    // 2) Check if gas or sink sits near usable edge / another appliance leaving an unusable <30cm sliver
+    // 2) Check if gas or sink sits near usable edge / another appliance leaving an unusable <35cm sliver
     const usableBox = getBoxUsableFrontSpan(box, blockedZones);
     const boxGlobalMin = +(box.offsetX + usableBox.startCm).toFixed(1);
     const boxGlobalMax = +(box.offsetX + usableBox.endCm).toFixed(1);
@@ -7547,7 +7549,7 @@ export function compactDisconnectedDoorsInBox(
 
       let targetX: number | null = null;
       if (leftGap > 0.5 && leftGap < MIN_DOOR_CM) {
-        // Close unusable sliver on the left edge if that still leaves >=30cm or 0 on right
+        // Close unusable sliver on the left edge if that still leaves >=35cm or 0 on right
         const nextRightGap = +(rightBound - leftBound).toFixed(1);
         if (nextRightGap === 0 || nextRightGap >= MIN_DOOR_CM) {
           targetX = leftBound;
@@ -7592,7 +7594,7 @@ export function compactDisconnectedDoorsInBox(
 
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
 
-  // 3) Within each open bay, pack non-contiguous doors flush together and eliminate orphan slivers (<30cm)
+  // 3) Within each open bay, pack non-contiguous doors flush together and eliminate orphan slivers (<35cm)
   for (const bay of openBays.flatMap(b => splitAtUnitDividers(box, b.startCm, b.endCm))) {
     const bayDoors = box.doors
       .filter((d) => {

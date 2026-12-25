@@ -12,7 +12,7 @@ import type { FloorFurnitureKind } from '../cad/types';
 import { buildDiningFootprint3D } from '../cad/dining3d';
 import { snapDiningPosition } from '../cad/diningLayout';
 import type { DiningSeats } from '../cad/types';
-import { HANDLE_STYLES } from '../cad/handleGeometry';
+import { HANDLE_STYLES, allowedHandleOrient, defaultHandleLengthCm } from '../cad/handleGeometry';
 import { DoorTapSequence } from '../utils/doorTapSequence';
 import { previewCabinetRow, continueCabinetRow, startCabinetRow, type CabinetRowDraft } from '../cad/cabinetPlacement';
 import { regularLiveBays } from '../cad/liveUnitLayout';
@@ -1431,8 +1431,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           const handleCenterYCm = innerBot + (1 - rowCenterNorm) * innerH;
           const hMesh = buildHandleMesh(
             cur.handleStyle,
-            cur.handleOrient,
-            16,
+            allowedHandleOrient(cur.handleStyle, cur.handleOrient),
+            defaultHandleLengthCm(cur.handleStyle),
             door.widthCm * CM,
             rowH * CM,
             0.02,
