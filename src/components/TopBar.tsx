@@ -284,7 +284,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {(hasActiveBox || hasSelectedUnit || hasSelectedAppliance) && (
+      {/* align tools are hidden for now */}
+      {false && (
         <div className="absolute top-full right-2 h-9 max-w-[85vw] rounded-b-lg shadow bg-white/95 border border-slate-200 flex items-center px-2 gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
         {(hasActiveBox || hasSelectedUnit || hasSelectedAppliance) && (
         <div
