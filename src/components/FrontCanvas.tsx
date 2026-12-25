@@ -5,7 +5,7 @@ import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type 
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { findFrontCut, type FrontCut } from '../cad/frontCut';
-import { HANDLE_STYLES, fitHandleLengthCm } from '../cad/handleGeometry';
+import { HANDLE_STYLES, fitHandleLengthCm, allowedHandleOrient, defaultHandleLengthCm } from '../cad/handleGeometry';
 import { isFrontPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1824,9 +1824,9 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
               rowIndex: sp.rowIndex,
               xRatio: sp.xRatio,
               yRatio: sp.yRatio,
-              orient: handleOrient,
+              orient: allowedHandleOrient(handleStyle, handleOrient),
               style: handleStyle,
-              lengthCm: 16,
+              lengthCm: defaultHandleLengthCm(handleStyle),
             };
             onMutateWall((w) => {
               const b = w.boxes.find((x) => x.id === sp.boxId);
