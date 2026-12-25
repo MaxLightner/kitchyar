@@ -14,10 +14,10 @@ test('five leaves become pair + drawers + pair and conserve size',()=>{
  for(let w=30;w<1200;w+=3.7){const p=planFrontModules(0,w,{allowDrawers:true});assert.ok(p.every(u=>u.leaves.length<=2));if(p.length)assert.ok(Math.abs(p.at(-1)!.endCm-w)<.02);}
 });
 const overlap=(a:StockCuboid,b:StockCuboid)=>[0,1,2].every(i=>Math.min(a[i+3],b[i+3])-Math.max(a[i],b[i])>1e-6);
-test('real 3mm grooves, four inner braces, no material overlaps',()=>{
+test('real 3mm grooves, inner braces, no material overlaps',()=>{
  for(const kind of ['base','wall','tall','closet'] as const){
   const p=buildCarcassParts(kind,90,72,58);
-  assert.equal(p.filter(x=>x.kind==='brace').length,kind==='base'?4:0);
+  assert.equal(p.filter(x=>x.kind==='brace').length,kind==='base'?4:1);
   assert.ok(Math.abs(p.find(x=>x.kind==='fiber')!.stock[5]-p.find(x=>x.kind==='fiber')!.stock[2]-.3)<1e-9);
   const floor=p.find(x=>x.kind==='floor')!;
   assert.ok(Math.abs(floor.stock[3]-floor.stock[0]-86.8)<1e-9);
