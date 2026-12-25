@@ -583,6 +583,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     overContext: boolean;
     contextBox: CabinetBox | null;
     overWallArea: boolean;
+    startTime?: number;
+    moved?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -1119,6 +1121,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         origPan: { ...pan },
         overContext: true,
         contextBox: boxHit?.box || null,
+        startTime: performance.now(),
+        moved: false,
         overWallArea,
       };
     }
@@ -1134,6 +1138,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
 
       const distDelta = Math.abs(dist - touchPinch.current.dist);
+      if (distDelta > 12 || Math.hypot(midX - touchPinch.current.midX, midY - touchPinch.current.midY) > 12) touchPinch.current.moved = true;
       if (distDelta > 22) {
         const ratio = dist / Math.max(10, touchPinch.current.dist);
         const nextS = +Math.max(0.6, Math.min(5.2, touchPinch.current.origScale * ratio)).toFixed(2);
@@ -1142,24 +1147,6 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
           y: touchPinch.current.origPan.y + (midY - touchPinch.current.midY),
         });
       } else {
-        const isCyclableTool = tool !== 'select' && tool !== 'move' && tool !== 'wall' && tool !== 'eraser';
-        const stepDelta = midY - touchPinch.current.lastStepY;
-        touchPinch.current.lastStepY = midY;
-        if (isCyclableTool) {
-          setHoverClientPt({ x: midX, y: midY });
-          const pacedDir = gestureStepperRef.current.consumeTouchDelta(stepDelta);
-          if (pacedDir !== 0) {
-            stepToolOption(
-              pacedDir,
-              touchPinch.current.contextBox,
-              touchPinch.current.overWallArea,
-              false,
-              false,
-              true
-            );
-          }
-          return;
-        }
         onPanChange({
           x: touchPinch.current.origPan.x + (midX - touchPinch.current.midX) * (wall?.flipSide === -1 ? -1 : 1),
           y: touchPinch.current.origPan.y + (midY - touchPinch.current.midY),
@@ -3659,6 +3646,10 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         }}
         onTouchStart={handleTouchStart}
         onTouchEnd={() => {
+          const tp = touchPinch.current;
+          if (tp && !tp.moved && performance.now() - (tp.startTime || 0) < 350 && tool !== 'select' && tool !== 'move' && tool !== 'wall' && tool !== 'eraser') {
+            stepToolOption(1, tp.contextBox, tp.overWallArea, false, false, true);
+          }
           touchPinch.current = null;
           gestureStepperRef.current.resetTouch();
         }}

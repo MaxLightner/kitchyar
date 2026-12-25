@@ -1,3 +1,4 @@
+import {ColorBar} from './components/ColorBar';
 import { updateFrontSettings, type DoorSettingsPatch } from './cad/frontLeafModel';
 import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
 import { fillCabinetGap } from './cad/fillCabinetGap';
@@ -9,6 +10,7 @@ import { applyFrontCut, findFrontCut, applyHorizontalPencil, HORIZONTAL_PENCIL_M
 import { hasWallSegment } from './cad/wallSnap';
 import { NumberPadDialog } from './components/NumberPadDialog';
 import { CustomerPhoneLink } from './components/CustomerPhoneLink';
+import { ApplianceModelBar } from './components/ApplianceModelBar';
 import type { CabinetTextureId, DiningSeats, FloorFurniture, FloorFurnitureKind } from './cad/types';
 import { snapDiningPosition } from './cad/diningLayout';
 import { useProjectHistory } from './hooks/useProjectHistory';
@@ -4557,12 +4559,12 @@ export default function App() {
           <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>requestTransition(()=>createProjectRevision(activeProjectId))}>⑂ ریویژن جدید</button>
         </div>}
           doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
-          unitPicker={tool==='cab-draw'&&<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-16 inset-x-2 z-50 flex justify-center pointer-events-none">
+          unitPicker={tool==='finish'?<ColorBar cabinet={cabinetFinishBrush} used={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]} onCabinet={setCabinetFinishBrush} countertop={project.countertopFinish??countertopBrush} onCountertop={id=>{setCountertopBrush(id);handleApplyFinish('countertop',undefined,undefined,id);}} backsplash={project.backsplashFinish??backsplashBrush} onBacksplash={id=>{setBacksplashBrush(id);handleApplyFinish('backsplash',undefined,undefined,id);}} floor={project.settings?.floorFinish} onFloor={floorFinish=>commitState(prev=>({...prev,settings:{...(prev.settings??DEFAULT_PROJECT_SETTINGS),floorFinish}}),true)} equipment={project.settings?.equipmentFinish??'silver'} onEquipment={handleEquipmentFinish} />:tool==='cab-draw'?<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-16 inset-x-2 z-50 flex justify-center pointer-events-none">
             <div className="pointer-events-auto flex flex-wrap justify-center gap-1 rounded-xl border bg-white p-1.5 shadow-xl">
               {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
               {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>requestTransition(()=>{setCornerTier(tier);setWorkshop('corner');setTool('select');})} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
             </div>
-          </div>}
+          </div>:((selectedAppliance?.kind==='gas'&&selectedAppliancePart!=='hood')||selectedAppliance?.kind==='sink')?<ApplianceModelBar kind={selectedAppliance.kind} currentId={selectedAppliance.kind==='gas'?selectedAppliance.cooktopModel:selectedAppliance.sinkModel} onPickGas={handleSetSelectedCooktopModel} onPickSink={handleChangeSelectedApplianceSinkModel}/>:false}
           activeTool={tool}
           diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
           onDiningSeats={setDiningSeats} onRotateDining={rotateDining}

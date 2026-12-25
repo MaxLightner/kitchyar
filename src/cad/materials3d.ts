@@ -426,7 +426,7 @@ function libraryTexture(path:string,srgb:boolean,onReady?:()=>void){
   if(!t){t=new THREE.TextureLoader().load(assetUrl(path),()=>onReady?.());t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;shareKitchenTexture(t);libraryTextures.set(path,t);}
   return t;
 }
-function libraryMaps(a:AssetMaterial,onReady?:()=>void){
+export function libraryMaps(a:AssetMaterial,onReady?:()=>void){
   return {map:libraryTexture(a.files.albedo,true,onReady),normalMap:libraryTexture(a.files.normal,false,onReady),roughnessMap:libraryTexture(a.files.roughness,false,onReady)};
 }
 export function isSharedKitchenTexture(texture: THREE.Texture) {

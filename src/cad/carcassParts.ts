@@ -43,7 +43,11 @@ export function buildCarcassParts(kind:BoxKind,width:number,height:number,depth:
   if(wall)add('floor','floor',B(t,0,front,width-t,t,depth));
   else add('floor','floor',B(t,0,0,width-t,t,depth),[B(t,t-gd,rear,width-t,t,front)]);
   if(!base)add('roof','roof',B(t,height-t,0,width-t,height,depth),[B(t,height-t,rear,width-t,height-t+gd,front)]);
-  add('fiber','fiber',B(t-gd,wall?0:t-gd,fiberStart,width-t+gd,base?height:height-t+gd,front));
+  // 0.5mm play on every edge so the 3mm back slides into its grooves.
+  const play=.05;
+  add('fiber','fiber',B(t-gd+play,wall?0:t-gd+play,fiberStart,width-t+gd-play,base?height:height-t+gd-play,front));
+  // Wall-fixing rail behind the back panel keeps wall and tall units from tipping.
+  if(!base)add('hang-rail','brace',B(t,height-t-Math.min(8,(height-2*t)/2),0,width-t,height-t,t));
   if(base){
     // Four braces inside the side panels; top rear horizontal is in front of
     // the sliding fiber slot, vertical rear braces flush with back behind fiber.

@@ -448,6 +448,8 @@ export interface ProjectSettings {
   floorRoughness?: number;
   ambientOcclusion?: boolean;
   equipmentFinish?: EquipmentFinish;
+  /** Library tile used on the room floor; empty keeps the built-in pattern. */
+  floorFinish?: BacksplashFinishId;
   defaultHoodKind?: 'chimney' | 'hidden';
   defaultHoodModel?: HoodModel;
 }

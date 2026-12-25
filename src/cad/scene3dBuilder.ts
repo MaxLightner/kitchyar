@@ -1,3 +1,5 @@
+import {assetMaterial} from './assetLibrary';
+import {libraryMaps} from './materials3d';
 import type { LibraryHandleFinishId } from './assetLibrary';
 import {buildLibraryHandle} from './libraryHandleMeshes';
 import { frontPanelHandles } from './frontLeafModel';
@@ -746,7 +748,8 @@ export function buildKitchen3DScene(
 
   // Shared procedural material pack (finishes, gradient+bevel normal doors, tiles, countertops)
   const matPack = createKitchenMaterialPack(project, opts.onTextureReady);
-  const floorTex = createFloorTileTexture();
+  const floorAsset = project.settings?.floorFinish ? assetMaterial(project.settings.floorFinish) : undefined;
+  const floorTex = floorAsset ? libraryMaps(floorAsset, opts.onTextureReady).map : createFloorTileTexture();
   const matFloor = new THREE.MeshPhysicalMaterial({
     map: floorTex,
     ...readSurfaceFinish(project.settings, 3),
@@ -755,6 +758,7 @@ export function buildKitchen3DScene(
     depthWrite: (opts.floorOpacity ?? 1) >= 1,
   });
   matFloor.userData.sceneReflection = true;
+  if (floorAsset) matFloor.userData.assetCoverage = { width: floorAsset.width, height: floorAsset.height };
   const matWall = new THREE.MeshStandardMaterial({
     color: 0xf4f1ec,
     roughness: 0.9,

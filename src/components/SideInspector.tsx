@@ -141,7 +141,7 @@ function finishTags(id:CabinetFinishId){
   return [design,f==='gloss'?'هایگلاس':f==='supermat'?'سوپرمات':'ملامینه مات'];
 }
 /** No active tag shows everything; tags of one row are OR-ed, the two rows are AND-ed. */
-function FinishChoices({current,used,onPick}:{current:CabinetFinishId;used:CabinetFinishId[];onPick:(id:CabinetFinishId)=>void}){
+export function FinishChoices({current,used,onPick}:{current:CabinetFinishId;used:CabinetFinishId[];onPick:(id:CabinetFinishId)=>void}){
   const [on,setOn]=useState<string[]>([]);
   const groups=[FINISH_TAGS.slice(0,4),FINISH_TAGS.slice(4)];
   const list=CABINET_FINISH_ORDER.filter(id=>groups.every(g=>{const want=g.filter(t=>on.includes(t));return !want.length||finishTags(id).some(t=>want.includes(t));}));
