@@ -1,3 +1,4 @@
+import { pickUnitAt } from '../cad/unitDepth';
 import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam,canResizeLiveUnitSeam} from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
@@ -2124,6 +2125,10 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           wallFallback ??= { id: 'wall:' + wall.id, icon: 'box', label: 'دیوار',
             select: () => cur.onSelectWallAndBox(wall.id, null, null) };
         } else if (box) {
+          const dx=wall.x2Cm-wall.x1Cm,dz=wall.y2Cm-wall.y1Cm,len=Math.hypot(dx,dz)||1;
+          const local=((hit.point.x/CM-wall.x1Cm)*dx+(hit.point.z/CM-wall.y1Cm)*dz)/len-box.offsetX;
+          const unit=pickUnitAt(box,wall,local);
+          if(unit)choices.push({id:'unit:'+box.id+':'+unit.startCm,icon:'unit',label:'یونیت',select:()=>cur.onSelectUnit(wall.id,unit)});
           if (d.kind === 'box') choices.push({ id: 'box:' + box.id, icon: box.type === 'fridge' ? 'fridge' : 'box',
             label: box.name, select: () => cur.onSelectWallAndBox(wall.id, box.id, null) });
           else if (d.kind === 'door' && d.doorId && box.type !== 'fridge') {

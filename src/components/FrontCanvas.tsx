@@ -1,3 +1,4 @@
+import { pickUnitAt } from '../cad/unitDepth';
 import {assetHandle,libraryHandleFinishes} from '../cad/assetLibrary';
 import { frontPanelHandles } from '../cad/frontLeafModel';
 import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
@@ -1474,6 +1475,9 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             choices.push({ id: 'door:' + doorId, icon: 'door', label: door?.kind === 'drawer' ? 'کشو' : 'در کابینت',
               select: () => onSelectBoxAndDoor(box.id, doorId) });
           }
+          const frame=getBoxFrameInsets(box),scale=(box.width-frame.left-frame.right)/box.width;
+          const unit=pickUnitAt(box,wall,((pt.x-originX)/s-box.offsetX-frame.left)/Math.max(.01,scale));
+          if(unit&&onSelectUnit)choices.push({id:'unit:'+box.id+':'+unit.startCm,icon:'unit',label:'یونیت',select:()=>onSelectUnit(unit)});
           choices.push({ id: 'box:' + box.id, icon: box.type === 'fridge' ? 'fridge' : 'box', label: box.name,
             select: () => onSelectBoxAndDoor(box.id, null) });
         }

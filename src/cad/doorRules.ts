@@ -3882,6 +3882,50 @@ function tiersCollideForBoxMove(a: CabinetBox, b: CabinetBox): boolean {
  * Computes the free horizontal movement bounds [minX, maxX] for any cabinet/closet/fridge box
  * along a wall without overlapping same-tier boxes, colliding openings, or corner side-profiles.
  */
+/** Transactionally move/resize a tall run and refit adjoining cabinet rows. */
+export function editTallRunSpan(wall:Wall, allWalls:Wall[], box:CabinetBox, start:number, width:number,
+  cornerOwners:Record<string,string>, move=false, columns:RoomColumn[]=[]):boolean {
+  const eps=.05, oldStart=box.offsetX,oldEnd=oldStart+box.width,end=start+width;
+  const delta=move?start-oldStart:0;
+  const overlaps=(a:number,b:number,c:number,d:number)=>a<d-eps&&b>c+eps;
+  const vertical=(b:{elevY:number;height:number})=>overlaps(box.elevY,box.elevY+box.height,b.elevY,b.elevY+b.height);
+  if(box.type!=='tall'||box.cornerAssembly||box.cornerAssemblyOwnerId||!Number.isFinite(start+width)||width<MIN_DOOR_CM-eps||start<0-eps||end>wall.length+eps)return false;
+  if(wall.openings?.some(o=>vertical(o)&&overlaps(start,end,o.offsetX,o.offsetX+o.width)))return false;
+  if(getWallColumnSpans(wall,columns).some(o=>vertical(o)&&overlaps(start,end,o.startCm,o.endCm)))return false;
+  if(getCornerBlockedZonesForWall(wall,allWalls,cornerOwners).some(z=>z.role==='side-profile'&&overlaps(start,end,z.startCm,z.endCm)))return false;
+  const plan=new Map<CabinetBox,{start:number;end:number}>();
+  for(const b of wall.boxes){
+    if(b===box)continue;
+    const left=b.offsetX,right=left+b.width;
+    const touchesLeft=Math.abs(right-oldStart)<.11,touchesRight=Math.abs(left-oldEnd)<.11;
+    const collision=vertical(b)&&overlaps(start,end,left,right);
+    const ordinary=['base','wall','wall-deep'].includes(b.type)&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&!b.linkedToBoxId;
+    const paired=!!b.steppedGroupId&&wall.boxes.some(p=>p.steppedGroupId===b.steppedGroupId&&vertical(p));
+    if(!ordinary||(!vertical(b)&&!paired)) {if(collision)return false;continue;}
+    if(!touchesLeft&&!touchesRight){if(collision)return false;continue;}
+    const s=touchesRight?end:left,e=touchesLeft?start:right;
+    if(e-s<MIN_DOOR_CM-eps)return false;
+    if(wall.openings?.some(o=>overlaps(b.elevY,b.elevY+b.height,o.elevY,o.elevY+o.height)&&overlaps(s,e,o.offsetX,o.offsetX+o.width)))return false;
+    if(getWallColumnSpans(wall,columns).some(o=>overlaps(b.elevY,b.elevY+b.height,o.elevY,o.elevY+o.height)&&overlaps(s,e,o.startCm,o.endCm)))return false;
+    if(wall.appliances.some(a=>findParentBoxForAppliance(wall,a)?.id===b.id&&(()=>{const sp=applianceSupport(a,wall);return sp.start<s-eps||sp.end>e+eps;})()))return false;
+    plan.set(b,{start:s,end:e});
+  }
+  if(wall.appliances.some(a=>a.boxId===box.id&&(a.offsetX+delta<start-eps||a.offsetX+delta+a.width>end+eps)))return false;
+  // Check the resulting row rather than accepting a new collision on its far side.
+  for(const [b,p] of plan)for(const c of wall.boxes){
+    if(c===b||c===box||!overlaps(b.elevY,b.elevY+b.height,c.elevY,c.elevY+c.height))continue;
+    const q=plan.get(c)??{start:c.offsetX,end:c.offsetX+c.width};
+    if(overlaps(p.start,p.end,q.start,q.end)&&!overlaps(b.offsetX,b.offsetX+b.width,c.offsetX,c.offsetX+c.width))return false;
+  }
+  for(const [b,p] of plan){
+    if(Math.abs(b.offsetX-p.start)<eps&&Math.abs(b.offsetX+b.width-p.end)<eps)continue;
+    b.offsetX=+p.start.toFixed(2);b.width=+(p.end-p.start).toFixed(2);b.liveUnitLayout=true;
+  }
+  for(const a of wall.appliances)if(a.boxId===box.id)a.offsetX=+(a.offsetX+delta).toFixed(2);
+  box.offsetX=+start.toFixed(2);box.width=+width.toFixed(2);box.liveUnitLayout=true;
+  return true;
+}
+
 export function getFreeMoveRangeForBox(
   wall: Wall,
   allWalls: Wall[],
@@ -4056,10 +4100,17 @@ export function moveBoxHierarchically(
   boxId: string,
   desiredOffsetX: number,
   cornerOwners: Record<string, string>,
-  opts?: { exact?: boolean }
+  opts?: { exact?: boolean; columns?: RoomColumn[] }
 ): { offsetX: number; minX: number; maxX: number; leftGap: number; rightGap: number } | null {
   const picked = wall.boxes.find((b) => b.id === boxId);
   if (!picked || picked.cornerAssembly||picked.cornerAssemblyOwnerId||!Number.isFinite(desiredOffsetX)) return null;
+  if(picked.type==='tall'){
+    const old=picked.offsetX,minX=0,maxX=wall.length-picked.width;
+    const wanted=Math.max(minX,Math.min(maxX,opts?.exact?desiredOffsetX:Math.round(desiredOffsetX)));
+    const steps=opts?.exact?[wanted]:Array.from({length:Math.ceil(Math.abs(wanted-old))+1},(_,i)=>wanted+(old>wanted?1:-1)*i).filter(x=>x>=Math.min(old,wanted)-.05&&x<=Math.max(old,wanted)+.05);
+    for(const x of [...steps,old])if((!opts?.exact||Math.abs(x-desiredOffsetX)<.05)&&editTallRunSpan(wall,allWalls,picked,x,picked.width,cornerOwners,true,opts?.columns))return {offsetX:picked.offsetX,minX,maxX,leftGap:picked.offsetX,rightGap:maxX-picked.offsetX};
+    return null;
+  }
   const pairedSink = wall.appliances.find(app => app.kind === 'sink' && isDedicatedSinkUpper(picked, app) &&
     getSinkUpperCabinet(wall, app.offsetX, app.width)?.id === picked.id);
   const box = (pairedSink && findParentBoxForAppliance(wall, pairedSink)) ??

@@ -35,6 +35,18 @@ function wallFree(project:ProjectState,wall:Wall,bottom:number,top:number):Span[
   ];
   return subtract([{start:0,end:wall.length}],blocks).filter(s=>s.end-s.start>=30);
 }
+/** Budget appliances against uninterrupted usable worktop, not room perimeter. */
+export function recommendedSmartEquipment(project:ProjectState):SmartEquipment[]{
+  const st=project.settings??DEFAULT_PROJECT_SETTINGS;
+  const spans=project.walls.flatMap(w=>wallFree(project,w,0,st.baseHeightCm).map(s=>s.end-s.start)).filter(n=>n>=90);
+  const longest=Math.max(0,...spans),total=spans.reduce((a,b)=>a+b,0);
+  const out:SmartEquipment[]=['fridge','sink','gas'];
+  if(longest>=360||total>=430)out.push('washing');
+  if(total>=510&&longest>=260)out.push('dishwasher');
+  if(total>=580&&longest>=300)out.push('builtin-oven');
+  if(total>=680&&longest>=360)out.push('microwave');
+  return out;
+}
 function addRun(project:ProjectState,wall:Wall,kind:BoxKind,span:Span,stepped=false):CabinetBox[] {
   const r=resolveCabinetPlacement(project,[{wallId:wall.id,startCm:span.start,widthCm:span.end-span.start}],kind);
   project.cornerOwners=r.owners;
@@ -104,7 +116,19 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
   if(project.walls.some(w=>w.appliances.some(a=>a.kind===kind)))return false;
   const width=kind==='gas'?(options.gasWidth??APPLIANCE_CONFIGS.gas.width):
     kind==='sink'?(SINK_MODELS[options.sinkModel??'steel-2']?.width??APPLIANCE_CONFIGS.sink.width):APPLIANCE_CONFIGS[kind].width;
-  const candidates:Array<{wall:Wall;box:CabinetBox;x:number;score:number}>=[];
+  const candidates:Array<{wall:Wall;box:CabinetBox;x:number;score:number;cornerPenalty:number}>=[];
+  const junctions=detectCornerJunctions(project.walls,project.cornerOwners);
+  const cooking=kind==='sink'||kind==='gas';
+  const cornerPenalty=(wall:Wall,x:number)=>{
+    if(!cooking)return 0;
+    const active=(end:'start'|'end')=>junctions.some(j=>{
+      const own=j.wallAId===wall.id&&j.wallAEnd===end?j.wallBId:j.wallBId===wall.id&&j.wallBEnd===end?j.wallAId:null;
+      return own!==null&&walls.some(w=>w.id===own);
+    });
+    const left=active('start')?Math.max(0,100-x):0;
+    const right=active('end')?Math.max(0,100-(wall.length-x-width)):0;
+    return left+right;
+  };
   for(const wall of walls){
     const zones=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners);
     for(const b of wall.boxes.filter(b=>b.type==='base'&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId)){
@@ -130,7 +154,9 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
           const adjoining=sinkSpan?Math.min(Math.abs(x-sinkSpan.end),Math.abs(x+width-sinkSpan.start)):0;
           const edgeBias=variant%2===0?x-sp.start:sp.end-width-x;
           const otherWork=kind==='gas'&&wall.appliances.some(a=>a.kind==='sink')?20:0;
-          candidates.push({wall,box:b,x:round(x),score:-(sp.end-sp.start)*.1+(window?-100:0)+adjoining*.25+edgeBias*.025+otherWork});
+          const penalty=cornerPenalty(wall,x);
+          const workSides=cooking?Math.max(0,45-(x-sp.start))+Math.max(0,45-(sp.end-x-width)):0;
+          candidates.push({wall,box:b,x:round(x),cornerPenalty:penalty,score:-(sp.end-sp.start)*.15+(window?-45:0)+adjoining*.25+edgeBias*.025+otherWork+workSides*.8+penalty*30});
         }
       }
     }
@@ -141,7 +167,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
     const target=trial.boxes.find(b=>b.id===c.box.id)!;
     const r=placeApplianceWithCabinetRules(trial,project.walls.map(w=>w.id===trial.id?trial:w),kind,target,c.x,project.cornerOwners,project.settings?.defaultHoodKind??'chimney',
       {customWidth:width,sinkModel:kind==='sink'?options.sinkModel??'steel-2':undefined});
-    if(r.ok&&r.appliance&&!r.replaced){r.appliance.smartGenerated=true;if(kind==='gas'&&width<=60)r.appliance.cooktopModel=width<=35?'hob-domino-2':'hob-steel-3';Object.assign(c.wall,trial);return true;}
+    if(r.ok&&r.appliance&&!r.replaced&&cornerPenalty(c.wall,r.appliance.offsetX)<=c.cornerPenalty+.1){r.appliance.smartGenerated=true;if(kind==='gas'&&width<=60)r.appliance.cooktopModel=width<=35?'hob-domino-2':'hob-steel-3';Object.assign(c.wall,trial);return true;}
   }
   return false;
 }
@@ -229,15 +255,23 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
   // Tall storage is optional; reserve worktop first. Built-ins get a single
   // tall column if the room has enough remaining linear length.
   const requested=options.equipment??['fridge','sink','gas','dishwasher','washing'];
-  const reserve=requested.reduce((sum,k)=>sum+(k==='sink'?60:k==='gas'?60:k==='washing'||k==='dishwasher'?60:0),80);
+  const reserve=requested.reduce((sum,k)=>sum+(k==='sink'?(SINK_MODELS[options.sinkModel??'steel-2']?.width??90):k==='gas'?(options.gasWidth??90):k==='washing'||k==='dishwasher'?60:0),120);
   const available=selected.reduce((sum,w)=>sum+wallFree(project,w,0,BOX_PRESETS.tall.height).reduce((n,s)=>n+s.end-s.start,0),0);
   if(options.equipment&&available>=reserve+120&&(requested.includes('builtin-oven')||requested.includes('microwave')||available>=420)){
     const choices=selected.flatMap(w=>wallFree(project,w,0,BOX_PRESETS.tall.height).filter(s=>s.end-s.start>=120).map(s=>({w,s}))).sort((a,b)=>(b.s.end-b.s.start)-(a.s.end-a.s.start));
     const j=detectCornerJunctions(project.walls,project.cornerOwners);
     for(const {w,s} of choices){
       const endBlocked=(end:'start'|'end')=>j.some(x=>(x.wallAId===w.id&&x.wallAEnd===end)||(x.wallBId===w.id&&x.wallBEnd===end));
-      const start=s.start>65||!endBlocked('start')?s.start:s.end<w.length-65||!endBlocked('end')?s.end-60:undefined;
-      if(start!==undefined&&addRun(project,w,'tall',{start,end:start+60}).length)break;
+      // Allocate 60/120/180cm only if at least one practical worktop run remains.
+      const maxTall=Math.min(180,Math.floor((available-reserve)/60)*60,Math.floor((s.end-s.start-120)/60)*60);
+      for(let width=maxTall;width>=60;width-=60){
+        const fromLeft=s.start>65||!endBlocked('start');
+        const fromRight=s.end<w.length-65||!endBlocked('end');
+        if(!fromLeft&&!fromRight)continue;
+        const start=fromLeft?s.start:s.end-width;
+        if(addRun(project,w,'tall',{start,end:start+width}).length){break;}
+      }
+      if(w.boxes.some(b=>b.type==='tall'&&b.smartGenerated))break;
     }
   }
   for(const w of selected){

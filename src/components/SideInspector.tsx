@@ -329,6 +329,7 @@ interface SideInspectorProps {
   onDeleteSelectedFrame?: () => void;
   onDeleteSelectedUnitDivider?: () => void;
   onMoveUnit?: (dir: 'left' | 'right') => void;
+  onSetUnitDepth?: (cm:number)=>void;
   onOptimizeAppliances: () => void;
   onBulkDelete: () => void;
   onBulkSetDoorKind: (kind: DoorKind, ratios?: number[]) => void;
@@ -1315,6 +1316,12 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         {Math.round(selectedUnit.endCm - selectedUnit.startCm)} cm
                       </span>
                     </div>
+                    {activeBox&&props.onSetUnitDepth&&<label className="block text-sm font-bold">عمق یونیت (cm)
+                      <input key={activeBox.id+':'+activeBox.depth} type="number" min={25} max={100} step={0.5} dir="ltr" defaultValue={activeBox.depth}
+                        onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
+                        onBlur={e=>{const n=e.currentTarget.valueAsNumber;if(Number.isFinite(n)&&n!==activeBox.depth)props.onSetUnitDepth?.(n);e.currentTarget.value=String(activeBox.depth);}}
+                        className="mt-1 h-10 w-full rounded border border-purple-300 bg-white px-2"/>
+                    </label>}
                     {props.onMoveUnit && (
                       <div className="grid grid-cols-2 gap-1.5">
                         <button

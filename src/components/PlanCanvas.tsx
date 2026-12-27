@@ -1,3 +1,4 @@
+import { pickUnitAt } from '../cad/unitDepth';
 import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam} from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
@@ -145,6 +146,7 @@ interface PlanCanvasProps {
   openingSwing: DoorSwing;
   hintText: string;
   onSelectWall: (wallId: string, boxId?: string | null) => void;
+  onSelectUnit?: (wallId:string,unit:{boxId:string;startCm:number;endCm:number})=>void;
   onSelectOpening: (wallId: string, openingId: string) => void;
   onSelectColumn?: (columnId: string | null) => void;
   onSelectAppliance?: (wallId: string, appId: string, subPart?: 'gas' | 'hood' | null) => void;
@@ -242,6 +244,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   openingSwing,
   hintText,
   onSelectWall,
+  onSelectUnit,
   onSelectOpening,
   onSelectColumn,
   onSelectAppliance,
@@ -615,6 +618,9 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
           choices.push({ id: 'opening:' + opening.id, icon: 'opening', label: opening.kind === 'window' ? 'پنجره' : 'بازشو',
             select: () => onSelectOpening(wall.id, opening.id) });
         } else if (box) {
+          const pt=clientToCm(e.clientX,e.clientY),v=getWallVectors(wall);
+          const unit=pickUnitAt(box,wall,(pt.x-wall.x1Cm)*v.tx+(pt.y-wall.y1Cm)*v.ty-box.offsetX);
+          if(unit&&onSelectUnit)choices.push({id:'unit:'+box.id+':'+unit.startCm,icon:'unit',label:'یونیت',select:()=>onSelectUnit(wall.id,unit)});
           choices.push({ id: 'box:' + box.id, icon: box.type === 'fridge' ? 'fridge' : 'box', label: box.name,
             select: () => onSelectWall(wall.id, box.id) });
         }

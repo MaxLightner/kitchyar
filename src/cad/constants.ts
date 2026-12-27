@@ -600,7 +600,7 @@ export const BOX_PRESETS: Record<BoxKind, BoxPresetConfig> = {
   },
   tall: {
     name: 'قدی',
-    height: 220, // Matches 145 + 75 wall top!
+    height: 210, // Standard tall body; taller custom bodies use horizontal front seams.
     depth: 60,
     elevY: 0,
     plinth: PLINTH_CM,

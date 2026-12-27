@@ -3,6 +3,18 @@ import test from 'node:test';
 import { createEmptyBox, createWall } from './doorRules';
 import { applySmartKitchenDesign } from './smartKitchenSolver';
 import { ProjectState } from './types';
+import { generateKitchenShell, recommendedSmartEquipment } from './smartKitchenShell';
+
+test('automatic equipment recommendations respect actual length and large kitchens reserve larger tall runs',()=>{
+  const compact=makeProject([createWall('short',0,0,280,0)]);
+  assert.ok(!recommendedSmartEquipment(compact).includes('microwave'));
+  const long=makeProject([createWall('long',0,0,900,0)]);
+  const suggested=recommendedSmartEquipment(long);assert.ok(suggested.includes('microwave'));
+  generateKitchenShell(long,{equipment:suggested});
+  const tall=long.walls[0].boxes.find(b=>b.type==='tall');assert.ok(tall&&tall.width>=120&&tall.height===210);
+  assert.ok(long.walls[0].appliances.some(a=>a.kind==='sink'));
+  assert.ok(long.walls[0].appliances.some(a=>a.kind==='gas'));
+});
 
 function makeProject(walls = [createWall('دیوار ۱', 0, 0, 300, 0, 1)]): ProjectState {
   return {

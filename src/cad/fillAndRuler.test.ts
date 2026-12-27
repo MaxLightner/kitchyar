@@ -5,6 +5,42 @@ import { fillCabinetGap } from './fillCabinetGap';
 import { moveSmartWallNode } from './cornerLogic';
 import { alignRulerPoint, applyRulerDistance, measureDistance, rulerPoint } from './ruler';
 import type { ProjectState } from './types';
+import { editTallRunSpan, moveBoxHierarchically } from './doorRules';
+import { initializeProjectUnits, synchronizeLiveUnitLayouts } from './liveUnitLayout';
+import { changeSelectedUnitDepth, pickUnitAt } from './unitDepth';
+
+test('tall resize via ruler grows from 60 to 150, refits adjoining rows and recalculates units',()=>{
+  const w=createWall('wall',0,0,420,0),tall=createEmptyBox('tall',0,60),base=createEmptyBox('base',60,360),upper=createEmptyBox('wall',60,360);
+  w.boxes=[tall,base,upper];
+  const p=initializeProjectUnits({walls:[w],cornerOwners:{}} as ProjectState);
+  const a=rulerPoint(w,{x:0,y:60,z:0,boxId:tall.id},'horizontal'),b=rulerPoint(w,{x:60,y:60,z:0,boxId:tall.id},'horizontal');
+  const next=applyRulerDistance(p,a,b,150);assert.ok(next);
+  synchronizeLiveUnitLayouts(p,next);
+  const [t,lower,top]=next.walls[0].boxes;
+  assert.equal(t.height,210);assert.equal(t.width,150);assert.equal(lower.offsetX,150);assert.equal(lower.width,270);assert.equal(top.offsetX,150);
+  assert.equal(t.units?.at(-1)?.endCm,150);assert.equal(lower.units?.at(-1)?.endCm,270);
+  assert.equal(w.boxes[0].width,60);
+});
+
+test('moving a tall run refits both neighbors, retains oven, rejects collision with installed equipment',()=>{
+  const w=createWall('wall',0,0,450,0),left=createEmptyBox('base',0,120),tall=createEmptyBox('tall',120,60),right=createEmptyBox('base',180,270);
+  w.boxes=[left,tall,right];w.appliances=[{id:'oven',kind:'builtin-oven',boxId:tall.id,offsetX:120,width:60,elevY:82},{id:'washer',kind:'washing',boxId:right.id,offsetX:330,width:60}];
+  assert.ok(moveBoxHierarchically(w,[w],tall.id,210,{}, {exact:true}));
+  assert.equal(left.width,210);assert.equal(right.offsetX,270);assert.equal(right.width,180);assert.equal(w.appliances[0].offsetX,210);
+  const snapshot=JSON.stringify(w);
+  assert.equal(editTallRunSpan(w,[w],tall,210,160,{}),false);
+  assert.equal(JSON.stringify(w),snapshot);
+});
+
+test('selected independent unit gets real depth without changing neighboring bodies',()=>{
+  const w=createWall('wall',0,0,240,0),box=createEmptyBox('base',0,240);w.boxes=[box];
+  const p=initializeProjectUnits({walls:[w],cornerOwners:{},activeWallId:w.id,activeBoxId:box.id} as ProjectState);
+  const sel=pickUnitAt(box,w,120);assert.ok(sel);p.selectedUnit=sel;
+  const before=structuredClone(p);assert.ok(changeSelectedUnitDepth(p,45));synchronizeLiveUnitLayouts(before,p);
+  assert.equal(w.boxes.find(b=>b.id===p.activeBoxId)?.depth,45);
+  assert.ok(w.boxes.filter(b=>b.id!==p.activeBoxId).every(b=>b.depth===60));
+  assert.equal(w.boxes.reduce((sum,b)=>sum+b.width,0),240);
+});
 
 test('fill extends the existing unit up to a machine without changing the machine or adding a box',()=>{
   const wall=createWall('wall',0,0,200,0);

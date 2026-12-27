@@ -1,6 +1,6 @@
 
 import {getWallVectors,moveSmartWallNode} from './cornerLogic';
-import {getBoxFrameInsets, getDoorFrontPanels, clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled,resizeSteppedUpper} from './doorRules';
+import {getBoxFrameInsets, getDoorFrontPanels, clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled,resizeSteppedUpper,editTallRunSpan} from './doorRules';
 import type {ProjectState,Wall} from './types';
 import { horizontalFrontSeams, resizeHorizontalFrontSeam } from './frontCut';
 export type RulerAxis = 'horizontal' | 'vertical';
@@ -94,6 +94,10 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
        else return null;
      } else if(a.edge!==b.edge&&['left','right'].includes(a.edge||'')&&['left','right'].includes(b.edge||'')){
        if(box.steppedGroupId)return resizeSteppedUpper(w,box,'width',value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right,false,b.edge==='left')?next:null;
+       if(box.type==='tall'){
+         const width=value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right;
+         return editTallRunSpan(w,next.walls,box,b.edge==='left'?box.offsetX+box.width-width:box.offsetX,width,next.cornerOwners,false,next.columns)?next:null;
+       }
        const old=box.offsetX;box.width=value+getBoxFrameInsets(box).left+getBoxFrameInsets(box).right;if(b.edge==='left')box.offsetX+=delta;
        if(value<30||box.offsetX<0||box.offsetX+box.width>w.length||w.boxes.some(other=>other!==box&&other.offsetX<box.offsetX+box.width-.1&&other.offsetX+other.width>box.offsetX+.1&&other.elevY<box.elevY+box.height-.1&&other.elevY+other.height>box.elevY+.1))return null;
        const shift=box.offsetX-old;
@@ -103,7 +107,7 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
        clampBoxInternalsAfterResize(box);
      }else return null;
    }else if(app){const wanted=app.offsetX+delta;const r=moveApplianceHierarchically(w,next.walls,app.id,wanted,next.cornerOwners,{exact:true,refitAdjacentDoors:true});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
-   else if(box){const wanted=box.offsetX+delta;const r=moveBoxHierarchically(w,next.walls,box.id,wanted,next.cornerOwners,{exact:true});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
+   else if(box){const wanted=box.offsetX+delta;const r=moveBoxHierarchically(w,next.walls,box.id,wanted,next.cornerOwners,{exact:true,columns:next.columns});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
    else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);const x=end==='end'?w.x2Cm:w.x1Cm,y=end==='end'?w.y2Cm:w.y1Cm;if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],x+delta*v.tx,y+delta*v.ty,true))return null;}
  }else{
    const point=b.heightSeam?b:a.heightSeam?a:undefined;

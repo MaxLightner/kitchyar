@@ -6,7 +6,7 @@ const icons = {
   box: Box, fridge: Refrigerator, door: DoorClosed, handle: GripVertical,
   sink: Droplets, gas: Flame, hood: PanelTop, washing: WashingMachine, dishwasher: WashingMachine,
   'builtin-oven': CookingPot, microwave: CookingPot, opening: AppWindow, dining: Utensils,
-  surface: Layers, detail: PanelTop,
+  surface: Layers, detail: PanelTop, unit: Layers,
 };
 
 export interface PickCandidate {

@@ -1,3 +1,4 @@
+import { changeSelectedUnitDepth } from './cad/unitDepth';
 import {ColorBar} from './components/ColorBar';
 import { updateFrontSettings, type DoorSettingsPatch } from './cad/frontLeafModel';
 import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
@@ -69,6 +70,7 @@ import {
   getUnitsInBox,
   moveApplianceHierarchically,
   moveBoxHierarchically,
+  editTallRunSpan,
   moveUnitInBoxWithDoorsSync,
   optimizeBoxUnitsSmart,
   optimizeBoxWithAppliances,
@@ -123,7 +125,7 @@ import {
 } from './cad/projectStorage';
 import { applyKitchenStylePreset, KitchenStylePreset } from './cad/stylePresets';
 import { applySmartKitchenDesign } from './cad/smartKitchenSolver';
-import type { SmartEquipment } from './cad/smartKitchenShell';
+import { recommendedSmartEquipment, type SmartEquipment } from './cad/smartKitchenShell';
 import { Maximize2, Minimize2, Undo2, Redo2, ZoomIn, Grid3X3, BrickWall, DoorClosed } from 'lucide-react';
 import {
   ApplianceKind,
@@ -924,6 +926,11 @@ export default function App() {
         const owner = next.walls.find(item => item.boxes.includes(b)) || w;
         const before = { offsetX: b.offsetX, width: b.width, elevY: b.elevY, height: b.height };
         if(b.steppedGroupId){if(!resizeSteppedUpper(owner,b,field,value,keepTop,keepRight))return null;continue;}
+        if(b.type==='tall'&&field==='width'){
+          const width=Math.round(value*10)/10;
+          if(!editTallRunSpan(owner,next.walls,b,keepRight?b.offsetX+b.width-width:b.offsetX,width,next.cornerOwners,false,next.columns))return null;
+          continue;
+        }
         b[field] = Math.round(value * 10) / 10;
         if (field === 'width' && keepRight) b.offsetX = before.offsetX + before.width - b.width;
         if (field === 'width' && isLiveRun(b)) {
@@ -2530,7 +2537,7 @@ export default function App() {
     const base=dragCheckpointRef.current || getProject();
     const next = cloneProject(base);
     const wall = next.walls.find(w => w.id === wallId);
-    if (wall && moveBoxHierarchically(wall, next.walls, boxId, desiredOffsetX, next.cornerOwners)) commitState(next, commit, base);
+    if (wall && moveBoxHierarchically(wall, next.walls, boxId, desiredOffsetX, next.cornerOwners,{columns:next.columns})) commitState(next, commit, base);
   }, [getProject, commitState]);
 
   const handleMoveAppliance = useCallback((
@@ -3288,7 +3295,7 @@ export default function App() {
     if(!project.walls.length){showToast('ابتدا حداقل یک دیوار یا کابینت رسم کنید');return;}
     const hasEquipment=Object.keys(smartEquipmentLabels).some(k=>existingEquipment(k as SmartEquipment));
     const length=project.walls.filter(w=>!w.cabinetAxis).reduce((n,w)=>n+w.length,0);
-    setSmartEquipment(hasEquipment?[]:length>=450?['fridge','sink','gas','washing','dishwasher']:['fridge','sink','gas']);
+    setSmartEquipment(hasEquipment?[]:recommendedSmartEquipment(project));
   });
   const handleSmartDesign=(equipment:SmartEquipment[])=>{
     setSmartEquipment(null);
@@ -3792,6 +3799,11 @@ export default function App() {
               onDeleteSelectedHandle={handleDeleteSelectedHandle}
               onDeleteSelectedFrame={handleDeleteSelectedFrame}
               onDeleteSelectedUnitDivider={handleDeleteSelectedUnitDivider}
+              onSetUnitDepth={cm=>{
+                const next=cloneProject(getProject());
+                if(!changeSelectedUnitDepth(next,cm)){showToast('تغییر عمق این یونیت با تجهیزات یا ساختار متصل امکان‌پذیر نیست.');return;}
+                commitState(next,true);
+              }}
               onMoveUnit={handleMoveUnit}
               onOptimizeAppliances={handleOptimizeAppliances}
               onBulkDelete={handleBulkDelete}
@@ -4141,6 +4153,7 @@ export default function App() {
                   onOpeningKindChange={setOpeningKind}
                   openingSwing={openingSwing}
                   hintText={hintText}
+                  onSelectUnit={(wallId,unit)=>setProject(p=>({...p,activeWallId:wallId,activeBoxId:unit.boxId,selectedUnit:unit,selectedDoorId:null,selectedOpeningId:null,selectedColumnId:null,selectedApplianceId:null,selectedShelfId:null,selectedHandleId:null,selectedFrameId:null,selectedUnitDivider:null,multiSelection:undefined}))}
                   onSelectWall={(wallId, boxId) => {
                     const w = project.walls.find((x) => x.id === wallId) || null;
                     setProject((p) => ({
