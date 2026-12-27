@@ -1,4 +1,5 @@
-import {createEmptyBox,createWall} from './doorRules';
+import {createEmptyBox,createWall,getWallTopAlignmentCm} from './doorRules';
+import { applianceSupport } from './sinkGeometry';
 import { BOX_PRESETS, DEFAULT_PROJECT_SETTINGS } from './constants';
 import { analyzeCornerJunction, computeMultiWallSweep, detectCornerJunctions, getBoxTier, type SweepSegment } from './cornerLogic';
 import type { BoxKind, ProjectState, Wall } from './types';
@@ -84,7 +85,19 @@ export function resolveCabinetPlacement(
 
         if (otherCornerBox) {
           owners[j.key] = otherWall.id;
-          if (otherCornerBox.liveUnitLayout && kind!=='fridge') continue;
+          if (otherCornerBox.liveUnitLayout && kind!=='fridge') {
+            // If the previous row already contains equipment in the required
+            // access frontage, give the new, unobstructed row ownership.
+            const distance=otherEnd==='start'?otherCornerBox.offsetX:otherWall.length-otherCornerBox.offsetX-otherCornerBox.width;
+            const needs=depthSetback+45-distance;
+            const blocked=otherWall.appliances.some(a=>{
+              const span=applianceSupport(a,otherWall);
+              return span.start<otherCornerBox.offsetX+otherCornerBox.width-.05&&span.end>otherCornerBox.offsetX+.05&&
+                (otherEnd==='start'?span.start<depthSetback+45-.05:span.end>otherWall.length-depthSetback-45+.05);
+            });
+            if((blocked||otherCornerBox.width<needs-.05)&&seg.widthCm>=otherCornerBox.depth+45-.05)owners[j.key]=w.id;
+            continue;
+          }
           if (myEnd === 'start' && seg.startCm < depthSetback) {
             const delta = depthSetback - seg.startCm;
             seg.startCm = depthSetback;
@@ -133,7 +146,7 @@ export function resolveCabinetPlacement(
     }
     for (const op of w.openings || []) {
       const opTop = op.elevY + op.height;
-      const boxTop = candElevY + candH;
+      const boxTop = kind==='tall'?getWallTopAlignmentCm(w,walls,settings):candElevY+candH;
       if (candElevY < opTop - 1 && boxTop > op.elevY + 1) {
         blockedSpans.push({ start: op.offsetX, end: op.offsetX + op.width });
         blockedByOpening = true;
@@ -247,8 +260,7 @@ export function createFreestandingRun(project:Pick<ProjectState,'walls'|'setting
   const box=createEmptyBox(kind,0,g.width,{settings:project.settings});
   box.liveUnitLayout=true;box.manualCornerSide=corner;
   if(kind==='tall'){
-    const tops=project.walls.flatMap(w=>w.boxes.filter(b=>b.type==='wall'||b.type==='wall-deep').map(b=>b.elevY+b.height));
-    if(tops.length)box.height=Math.min(axis.height,Math.max(...tops));
+    box.height=getWallTopAlignmentCm(axis,project.walls,project.settings);
   }
   axis.boxes=[box];return axis;
 }

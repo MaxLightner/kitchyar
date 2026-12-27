@@ -600,7 +600,7 @@ export const BOX_PRESETS: Record<BoxKind, BoxPresetConfig> = {
   },
   tall: {
     name: 'قدی',
-    height: 210, // Standard tall body; taller custom bodies use horizontal front seams.
+    height: 220, // Default to the standard upper-cabinet top; leaf height is limited separately.
     depth: 60,
     elevY: 0,
     plinth: PLINTH_CM,

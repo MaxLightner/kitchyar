@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEmptyBox, createWall } from './doorRules';
+import { createEmptyBox, createWall, getBoxEquipmentFrontSpan, getWallTopAlignmentCm, placeFridgeOnWall, placeApplianceWithCabinetRules } from './doorRules';
 import { applySmartKitchenDesign } from './smartKitchenSolver';
+import { getCornerBlockedZonesForWall } from './cornerLogic';
+import { initializeProjectUnits } from './liveUnitLayout';
+import { resolveCabinetPlacement } from './cabinetPlacement';
 import { ProjectState } from './types';
 import { generateKitchenShell, recommendedSmartEquipment } from './smartKitchenShell';
 
@@ -11,7 +14,7 @@ test('automatic equipment recommendations respect actual length and large kitche
   const long=makeProject([createWall('long',0,0,900,0)]);
   const suggested=recommendedSmartEquipment(long);assert.ok(suggested.includes('microwave'));
   generateKitchenShell(long,{equipment:suggested});
-  const tall=long.walls[0].boxes.find(b=>b.type==='tall');assert.ok(tall&&tall.width>=120&&tall.height===210);
+  const tall=long.walls[0].boxes.find(b=>b.type==='tall');assert.ok(tall&&tall.width>=120&&tall.height===220);
   assert.ok(long.walls[0].appliances.some(a=>a.kind==='sink'));
   assert.ok(long.walls[0].appliances.some(a=>a.kind==='gas'));
 });
@@ -153,3 +156,53 @@ test('applySmartKitchenDesign splits 75cm lift doors <=60cm, shelves wall/base u
   assert.ok(Math.abs(regBaseShelves[0].yRatio - 0.5) < 0.02);
 });
 
+
+test('tall and fridge upper follow regular or stepped upper top, not unrelated tall or fridge bodies',()=>{
+  const w=createWall('A',0,0,600,0,1,320);
+  const upper=createEmptyBox('wall',200,250);upper.height=90;
+  const tall=createEmptyBox('tall',450,100);tall.height=300;
+  w.boxes=[upper,tall];
+  assert.equal(getWallTopAlignmentCm(w,[w]),235);
+  assert.equal(placeFridgeOnWall(w,[w],'fridge-sbs-homebar',0,{}).ok,true);
+  const f=w.boxes.find(b=>b.type==='fridge')!,over=w.boxes.find(b=>b.linkedToBoxId===f.id)!;
+  assert.equal(over.elevY,195);
+  assert.equal(over.elevY+over.height,235);
+  const normal=createWall('default',0,0,400,0,1,320);
+  assert.ok(placeFridgeOnWall(normal,[normal],'fridge-sbs-homebar',0,{}).ok);
+  const normalUpper=normal.boxes.find(b=>b.linkedToBoxId)!;
+  assert.equal(normalUpper.elevY+normalUpper.height,220);
+  assert.equal(normalUpper.height,25);
+  const next=makeProject([createWall('long',0,0,900,0)]);
+  generateKitchenShell(next,{equipment:['fridge','sink','gas','builtin-oven'],stepped:true});
+  const boxes=next.walls[0].boxes;
+  assert.equal(boxes.find(b=>b.type==='tall')?.height,245);
+  const above=boxes.find(b=>b.linkedToBoxId)!;
+  assert.equal(above.elevY+above.height,245);
+});
+
+test('smart L kitchen retains a real accessible corner with equipment outside access zone',()=>{
+  const a=createWall('A',0,0,400,0,1,320),b=createWall('B',400,0,400,320,1,320);
+  const p=makeProject([a,b]);
+  const result=applySmartKitchenDesign(p,{equipment:['fridge','sink','gas','washing','dishwasher']}).next;
+  const corners=result.walls.flatMap(w=>w.boxes.filter(b=>b.type==='base').flatMap(b=>b.units??[])).filter(u=>u.kind==='corner');
+  assert.ok(corners.some(u=>u.corner&&u.frontIds.length>0),'A lower corner needs an accessible manufactured unit');
+  assert.ok(result.walls.some(w=>w.boxes.filter(b=>b.type==='base').some(b=>b.units?.some(u=>u.kind==='corner-void'))));
+});
+
+test('manual adjacent live rows create a real corner; equipment insertion cannot erase access',()=>{
+  const a=createWall('A',0,0,300,0,1,320),b=createWall('B',300,0,300,300,1,320);
+  const p=makeProject([a,b]),first=createEmptyBox('base',0,300);
+  first.liveUnitLayout=true;a.boxes=[first];
+  const placement=resolveCabinetPlacement(p,[{wallId:b.id,startCm:0,widthCm:300}],'base');
+  p.cornerOwners=placement.owners;
+  const second=createEmptyBox('base',placement.segments[0].startCm,placement.segments[0].widthCm);second.liveUnitLayout=true;b.boxes=[second];
+  initializeProjectUnits(p);
+  const cornerWall=p.walls.find(w=>w.boxes.some(box=>box.units?.some(u=>u.kind==='corner'&&u.corner)))!;
+  assert.ok(cornerWall);
+  const cornerBox=cornerWall.boxes[0],zones=getCornerBlockedZonesForWall(cornerWall,p.walls,p.cornerOwners);
+  const span=getBoxEquipmentFrontSpan(cornerBox,zones);
+  const r=placeApplianceWithCabinetRules(cornerWall,p.walls,'washing',cornerBox,cornerBox.width-60,p.cornerOwners,'chimney');
+  assert.ok(r.ok&&r.appliance);
+  assert.ok(r.appliance.offsetX>=cornerBox.offsetX+span.startCm-.05);
+  assert.ok(r.appliance.offsetX+r.appliance.width<=cornerBox.offsetX+span.endCm+.05);
+});

@@ -17,7 +17,7 @@ test('tall resize via ruler grows from 60 to 150, refits adjoining rows and reca
   const next=applyRulerDistance(p,a,b,150);assert.ok(next);
   synchronizeLiveUnitLayouts(p,next);
   const [t,lower,top]=next.walls[0].boxes;
-  assert.equal(t.height,210);assert.equal(t.width,150);assert.equal(lower.offsetX,150);assert.equal(lower.width,270);assert.equal(top.offsetX,150);
+  assert.equal(t.height,220);assert.equal(t.width,150);assert.equal(lower.offsetX,150);assert.equal(lower.width,270);assert.equal(top.offsetX,150);
   assert.equal(t.units?.at(-1)?.endCm,150);assert.equal(lower.units?.at(-1)?.endCm,270);
   assert.equal(w.boxes[0].width,60);
 });

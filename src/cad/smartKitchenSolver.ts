@@ -7,6 +7,7 @@ import {
   ensureHorizontalDoorsAboveSink,
   findParentBoxForAppliance,
   getBoxUsableFrontSpan,
+  getBoxEquipmentFrontSpan,
   getWallHorizontalDrawerRatios,
   moveApplianceHierarchically,
   optimizeBoxWithAppliances,
@@ -337,11 +338,13 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
       for(const box of wall.boxes.filter(b=>b.type==='base'&&b.liveUnitLayout)){
         for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&(a.kind==='washing'||a.kind==='dishwasher'))){
           const original=app.offsetX;
-          const cost=(w:Wall,b:CabinetBox,x:number)=>planLiveUnitBays(b,w,zones).reduce((n,bay)=>n+(bay.kind==='filler'?150+(bay.end-bay.start)*4:bay.kind==='pantry'?20:0),0)+Math.abs(x-original)*.15;
+          const usable=getBoxEquipmentFrontSpan(box,zones);
+          const cost=(w:Wall,b:CabinetBox,x:number)=>planLiveUnitBays(b,w,zones).reduce((n,bay)=>n+(bay.kind==='corner'&&!bay.corner?100000:bay.kind==='filler'?150+(bay.end-bay.start)*4:bay.kind==='pantry'?20:0),0)+Math.abs(x-original)*.15;
           let best=original,bestCost=cost(wall,box,original);
           const candidates=[box.offsetX,box.offsetX+box.width-app.width];
           for(let offset=-30;offset<=30;offset++)candidates.push(original+offset);
           for(const x of candidates){
+            if(x<box.offsetX+usable.startCm-.05||x+app.width>box.offsetX+usable.endCm+.05)continue;
             const trial=structuredClone(wall),b=trial.boxes.find(q=>q.id===box.id)!;
             const move=moveApplianceHierarchically(trial,next.walls.map(w=>w.id===wall.id?trial:w),app.id,x,next.cornerOwners,{exact:true});
             if(!move||Math.abs(move.offsetX-x)>.05)continue;
@@ -420,6 +423,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
           added+=fronts.length;
         }
         box.doors.sort((a,b)=>a.startCm-b.startCm);
+        if(box.smartGenerated)for(const door of box.doors)door.doorStyle=targetDoorStyle;
         placedDoors+=added;
         const handles=installMissingSmartHandles(box,targetHandleStyle);
         placedHandles+=handles;

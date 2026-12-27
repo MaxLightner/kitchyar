@@ -114,13 +114,19 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
   let {startCm: from, endCm: to} = getBoxUsableFrontSpan(box, zones);
   const tier=box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower';
   const owned=(s:number,e:number)=>zones.find(z=>(!z.boxId||z.boxId===box.id)&&z.tier===tier&&z.role==='blind-behind'&&z.cornerGeometry==='right-angle'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm));
-  const raw=equipmentBays(box,wall,from,to);
   const leftOwner=from>EPS?owned(0,from):undefined,rightOwner=to<box.width-EPS?owned(to,box.width):undefined;
+  // A manually declared blind corner is retained even after adding equipment
+  // elsewhere in the run, not only while the cabinet is empty.
+  const manual=!!box.manualCornerSide&&!leftOwner&&!rightOwner&&from<=EPS&&to>=box.width-EPS&&box.width>=box.depth+45-EPS;
+  const manualLeft=manual&&box.manualCornerSide==='left',manualRight=manual&&box.manualCornerSide==='right';
+  if(manualLeft)from=box.depth;
+  if(manualRight)to=box.width-box.depth;
+  const raw=equipmentBays(box,wall,from,to);
   const leftBlind=from,rightBlind=box.width-to;
-  const leftAccess=leftOwner?Math.min(45,Math.max(0,(raw[0]?.start??to)-from)):0;
-  from=round(from+(leftAccess>=40+CORNER_FILLER_CM?leftAccess:0));
-  const rightAccess=rightOwner?Math.min(45,Math.max(0,to-(raw.at(-1)?.end??from))):0;
-  to=round(to-(rightAccess>=40+CORNER_FILLER_CM?rightAccess:0));
+  const leftAccess=leftOwner||manualLeft?Math.min(45,Math.max(0,(raw[0]?.start??to)-from)):0;
+  from=round(from+(leftAccess>=40+CORNER_FILLER_CM-EPS?leftAccess:0));
+  const rightAccess=rightOwner||manualRight?Math.min(45,Math.max(0,to-Math.max(from,raw.at(-1)?.end??from))):0;
+  to=round(to-(rightAccess>=40+CORNER_FILLER_CM-EPS?rightAccess:0));
   if(box.manualCornerSide&&!leftOwner&&!rightOwner&&from<=EPS&&to>=box.width-EPS&&raw.length===0){
     const blind=Math.min(box.depth,Math.max(0,box.width-45));
         if(blind>=15&&box.width-blind>=40){
@@ -154,7 +160,7 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
   }
   const result: LiveBay[] = [];
   const cornerKind=(s:number,e:number):Kind=>zones.some(z=>(!z.boxId||z.boxId===box.id)&&z.tier===(box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower')&&z.role==='side-profile'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm))?'corner-void':'corner';
-  if(from>EPS)result.push({start:0,end:from,kind:cornerKind(0,from),corner:leftOwner&&from-leftBlind>=40?{blindCm:leftBlind,blindSide:'left',key:leftOwner.cornerKey}:undefined});
+  if(from>EPS)result.push({start:0,end:from,kind:cornerKind(0,from),corner:(leftOwner||manualLeft)&&from-leftBlind>=40?{blindCm:leftBlind,blindSide:'left',key:leftOwner?.cornerKey}:undefined});
   for (let i = 0; i <= fixed.length; i++) {
     const left = fixed[i-1], right = fixed[i];
     const start = left?.end ?? from, end = right?.start ?? to, gap = end-start;
@@ -173,7 +179,7 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
     }
     if (right) result.push(right);
   }
-  if(to<box.width-EPS)result.push({start:to,end:box.width,kind:cornerKind(to,box.width),corner:rightOwner&&box.width-to-rightBlind>=40?{blindCm:rightBlind,blindSide:'right',key:rightOwner.cornerKey}:undefined});
+  if(to<box.width-EPS)result.push({start:to,end:box.width,kind:cornerKind(to,box.width),corner:(rightOwner||manualRight)&&box.width-to-rightBlind>=40?{blindCm:rightBlind,blindSide:'right',key:rightOwner?.cornerKey}:undefined});
   return result;
 }
 
@@ -411,7 +417,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
         if(found)a.boxId=found.id;
       }
     }
-    const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,b.fridgeSurroundInsetCm,b.manualCornerSide,getBoxUsableFrontSpan(b,z),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
+    const geo=(b:CabinetBox,w:Wall,z:BlockedZone[])=>JSON.stringify([b.offsetX,b.width,b.depth,b.elevY,b.height,b.plinth,b.countertopCm,b.fridgeSurroundInsetCm,b.manualCornerSide,getBoxUsableFrontSpan(b,z),z.filter(q=>(!q.boxId||q.boxId===b.id)&&q.startCm<b.offsetX+b.width&&q.endCm>b.offsetX).map(q=>[q.cornerKey,q.role,q.tier,q.startCm,q.endCm,q.cornerGeometry]),isUpper(b)?w.boxes.filter(isUpper).map(c=>[c.id,c.offsetX,c.width,c.elevY,c.height]):null]);
     const equipment=(b:CabinetBox,w:Wall)=>JSON.stringify(w.appliances.filter(a=>isUpper(b)?a.kind==='gas'||a.kind==='sink'||a.boxId===b.id:a.boxId===b.id).map(a=>[a.id,a.kind,a.offsetX,a.width,a.sinkModel,a.hoodKind,a.elevY]));
     const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves,b.equipmentUnitAllowances,b.unitEditRevision,b.wardrobePlan,b.wardrobeRods,b.constructionMode,b.maxHingedDoorCm]);
     for(const box of wall.boxes){

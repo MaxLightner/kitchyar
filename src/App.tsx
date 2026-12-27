@@ -54,6 +54,7 @@ import {
   getBoxFrameInsets,
   compactDisconnectedDoorsInBox,
   createEmptyBox,
+  getWallTopAlignmentCm,
   createSteppedUpperBoxes,
   resizeSteppedUpper,
   steppedPair,
@@ -1108,14 +1109,12 @@ export default function App() {
       const box = createEmptyBox(kind, segment.startCm, segment.widthCm, { settings: next.settings });
       if(isLiveRun(box))box.liveUnitLayout=true;
       box.manualCornerSide=drawCornerSide;
-      if (kind === 'wall' || kind === 'tall') {
-        const suitable = (b: CabinetBox) => kind === 'tall' ? b.type === 'wall' || b.type === 'wall-deep' : b.type === kind;
-        const local = wall.boxes.filter(suitable).sort((a,b) => Math.abs(a.offsetX-box.offsetX)-Math.abs(b.offsetX-box.offsetX));
-        const ref = local[0] || next.walls.flatMap(w => w.boxes).find(suitable);
-        if (ref) {
-          if (kind === 'tall') box.height = Math.min(wall.height, ref.elevY + ref.height);
-          else if (ref.elevY + ref.height <= wall.height) { box.elevY = ref.elevY; box.height = ref.height; }
-        }
+      if (kind==='tall') box.height=getWallTopAlignmentCm(wall,next.walls,next.settings);
+      if (kind==='wall') {
+        const suitable=(b:CabinetBox)=>b.type==='wall'&&!b.linkedToBoxId;
+        const local=wall.boxes.filter(suitable).sort((a,b)=>Math.abs(a.offsetX-box.offsetX)-Math.abs(b.offsetX-box.offsetX));
+        const ref=local[0]||next.walls.flatMap(w=>w.boxes).find(suitable);
+        if(ref&&ref.elevY+ref.height<=wall.height){box.elevY=ref.elevY;box.height=ref.height;}
       }
       wall.boxes.push(box);
       if (kind === 'tall') carveBoxesForPlacedBox(wall, box);
@@ -1674,12 +1673,12 @@ export default function App() {
       const existing = w.boxes.find(box => box.linkedToBoxId === fridge.id);
       if (!enabled) { w.boxes = w.boxes.filter(box => box.linkedToBoxId !== fridge.id); return; }
       if (existing) { alignAboveFridge(w, fridge); return; }
-      const top = Math.min(w.height, Math.max(fridge.height + 30,
-        (project.settings?.wallCabElevCm ?? 145) + (project.settings?.wallCabHeightCm ?? 75)));
+      const top=getWallTopAlignmentCm(w,project.walls,project.settings);
+      if(top-fridge.height<20-.05){showToast('زیر خط بالای کابینت هوایی فضای کافی برای کابینت بالای یخچال نیست');return;}
       const over = createEmptyBox('wall-deep', fridge.offsetX, fridge.width, { settings: project.settings });
       over.name = 'بالای یخچال';
       over.elevY = fridge.height;
-      over.height = Math.max(30, top - fridge.height);
+      over.height = top - fridge.height;
       over.depth = fridge.overFridgeDepthMode === 'flush' ? fridgeFrontDepth(fridge) : 60;
       over.linkedToBoxId = fridge.id;
       over.doors = [{ id: uid('door'), startCm: 0, widthCm: over.width, kind: 'lift', drawerRatios: [] }];

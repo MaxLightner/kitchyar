@@ -129,6 +129,8 @@ export function createEmptyBox(
     if (opts?.twoDepthWallLower) height = WALL_DOUBLE_LOWER_H_CM;
     else if (st) height = st.wallCabHeightCm;
     if (st) elevY = st.wallCabElevCm;
+  } else if (kind === 'tall') {
+    height = (st?.wallCabElevCm ?? BOX_PRESETS.wall.elevY) + (st?.wallCabHeightCm ?? BOX_PRESETS.wall.height);
   } else if (kind === 'fridge') {
     const fm = FRIDGE_MODELS[opts?.fridgeModel || 'fridge-sbs-homebar'];
     height = fm.height + FRIDGE_TOP_GAP_CM;
@@ -271,6 +273,25 @@ export function getBoxUsableFrontSpan(
 
   if (endCm < startCm) return { startCm: 0, endCm: box.width };
   return { startCm: +startCm.toFixed(1), endCm: +endCm.toFixed(1) };
+}
+
+/** Unlike the visible front span, equipment cannot occupy a blind corner's
+ * 40cm access door plus its 5cm anti-collision filler. */
+export function getBoxEquipmentFrontSpan(box: CabinetBox, zones: BlockedZone[] = []): {startCm:number;endCm:number} {
+  const {startCm,endCm}=getBoxUsableFrontSpan(box,zones);
+  const tier=box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower';
+  const owned=(a:number,b:number)=>zones.some(z=>z.tier===tier&&(!z.boxId||z.boxId===box.id)&&
+    z.role==='blind-behind'&&z.cornerGeometry==='right-angle'&&
+    box.offsetX+a<z.endCm-.05&&box.offsetX+b>z.startCm+.05);
+  const access=40+CORNER_FILLER_CM;
+  if(box.manualCornerSide&&startCm<=.05&&endCm>=box.width-.05&&box.width>=box.depth+45-.05){
+    const reserved=box.depth+45;
+    return box.manualCornerSide==='left'?{startCm:reserved,endCm}:{startCm,endCm:endCm-reserved};
+  }
+  return {
+    startCm:startCm+(startCm>.05&&owned(0,startCm)?access:0),
+    endCm:endCm-(endCm<box.width-.05&&owned(endCm,box.width)?access:0)
+  };
 }
 
 /**
@@ -2540,6 +2561,11 @@ export function placeApplianceWithCabinetRules(
     }
   }
 
+  if (!cornerSide&&isLiveRun(targetBox)) {
+    const span=getBoxEquipmentFrontSpan(targetBox,blocked);
+    minX=Math.max(minX,targetBox.offsetX+span.startCm);
+    maxX=Math.min(maxX,targetBox.offsetX+span.endCm-width);
+  }
   if (maxX < minX) {
     return {
       ok: false,
@@ -3322,6 +3348,8 @@ export function placeFridgeOnWall(
     };
   }
 
+  // Read the authored upper line before carving away any overlapping boxes.
+  const topAlign = getWallTopAlignmentCm(wall,allWalls,settings);
   // Carve / split ANY overlapping cabinets across all tiers (base, wall, wall-deep, tall, closet)!
   let carved = false;
   const nextBoxes: CabinetBox[] = [];
@@ -3350,8 +3378,10 @@ export function placeFridgeOnWall(
   });
   wall.boxes.push(fridge);
 
-  const topAlign = Math.max(fridge.height + 30, getWallTopAlignmentCm(wall));
-  const overH = Math.max(30, topAlign - fridge.height);
+  const overH = topAlign - fridge.height;
+  if(overH<20-.05){
+    return {ok:true,fridgeId:fridge.id,carved,message:'یخچال درج شد؛ ارتفاع آزاد زیر خط بالای کابینت برای کابینت بالای یخچال کافی نیست'};
+  }
   const over = createEmptyBox('wall-deep', offsetX, width, { settings });
   over.name = 'بالای یخچال';
   over.elevY = fridge.height;
@@ -3382,12 +3412,12 @@ export function placeFridgeOnWall(
  * Checks if a fridge box has adjacent cabinets on either side so it gets enclosure frames,
  * and ensures an over-fridge horizontal cabinet aligns with the wall cabinet top!
  */
-export function getWallTopAlignmentCm(wall: Wall): number {
-  const wallCabs = wall.boxes.filter(
-    (b) => b.type === 'wall' || b.type === 'wall-deep' || b.type === 'tall'
-  );
-  if (!wallCabs.length) return WALL_LOWER_ELEV_CM + BOX_PRESETS.wall.height; // 220cm
-  return Math.max(...wallCabs.map((b) => b.elevY + b.height));
+export function getWallTopAlignmentCm(wall: Wall, allWalls:readonly Wall[]=[wall], settings?:ProjectSettings): number {
+  // Fridge-linked tops and tall bodies are followers, not upper references.
+  const tops=(w:Wall)=>w.boxes.filter(b=>!b.linkedToBoxId&&(b.type==='wall'||b.type==='wall-deep')).map(b=>b.elevY+b.height);
+  const local=tops(wall), elsewhere=allWalls.filter(w=>w.id!==wall.id).flatMap(tops);
+  const fallback=(settings?.wallCabElevCm??BOX_PRESETS.wall.elevY)+(settings?.wallCabHeightCm??BOX_PRESETS.wall.height);
+  return Math.min(wall.height,local.length?Math.max(...local):elsewhere.length?Math.max(...elsewhere):fallback);
 }
 
 export function doesFridgeTouchCabinet(wall: Wall, fridge: CabinetBox): boolean {
@@ -4309,6 +4339,12 @@ export function getFreeMoveRangeForAppliance(
     }
   }
 
+  if(parentBox&&isLiveRun(parentBox)&&!app.cornerSide){
+    const span=getBoxEquipmentFrontSpan(parentBox,blocked),support=applianceSupport(app,wall);
+    minX=Math.max(minX,parentBox.offsetX+span.startCm-(support.start-app.offsetX));
+    maxX=Math.min(maxX,parentBox.offsetX+span.endCm-(support.end-app.offsetX));
+    snapTargets.push(minX,maxX);
+  }
   const upper = app.kind === 'sink' ? getSinkUpperCabinet(wall, app.offsetX, app.width) : undefined;
   if (upper) {
     const range = isDedicatedSinkUpper(upper, app)
@@ -4846,13 +4882,14 @@ export function updateFridgeBoxModelAndSize(
         Math.abs(other.offsetX - oldStart) <= 2 &&
         Math.abs(other.width - oldW) <= 2)
   );
-  const topAlign = Math.max(fridge.height + 30, getWallTopAlignmentCm(wall));
+  // Preserve a manually chosen top on refrigerator model changes.
+  const topAlign = linkedOvers.length?Math.max(...linkedOvers.map(b=>b.elevY+b.height)):getWallTopAlignmentCm(wall,allWalls);
   for (const over of linkedOvers) {
     over.linkedToBoxId = fridge.id;
     over.offsetX = nextOffsetX;
     over.width = targetW;
     over.elevY = fridge.height;
-    over.height = Math.max(30, topAlign - fridge.height);
+    over.height = Math.max(20, topAlign - fridge.height);
     over.depth = fridge.overFridgeDepthMode === 'flush'
       ? (fridge.fridgeConcealed ? fridge.depth :
         (fridge.fridgeFrameDepthCm === 80 ? 80 : 60) + 15)

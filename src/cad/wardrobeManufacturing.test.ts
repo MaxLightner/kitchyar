@@ -68,3 +68,11 @@ test('blind corner has a separate unit, real front and four owned shelves',()=>{
  assert(buildUnitCarcasses(box,w).some(c=>c.unit.id===u.id&&c.parts.some(p=>p.id==='corner-blind-front')));
 });
 
+
+test('a custom 300cm tall kitchen body never manufactures a door above 210cm',()=>{
+ const w=createWall('A',0,0,450,0,1,340),b=createEmptyBox('tall',0,100),base=createEmptyBox('base',100,200);
+ b.height=300;b.maxHingedDoorCm=220;b.doors=[{id:'d1',kind:'door',startCm:0,widthCm:50,drawerRatios:[]},{id:'d2',kind:'door',startCm:50,widthCm:50,drawerRatios:[]}];w.boxes=[b,base];
+ const p=initializeProjectUnits({walls:[w],cornerOwners:{}} as ProjectState);
+ const doors=collectCutMasterParts(p).filter(c=>c.category==='DOOR'&&c.boxId===b.id);
+ assert(doors.length>=4);assert(doors.every(c=>c.heightMm<=2100));
+});

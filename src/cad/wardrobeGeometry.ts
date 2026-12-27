@@ -4,7 +4,7 @@ import type { CabinetBox, Wall } from './types';
 export const isTallRun = (box: CabinetBox) => box.type === 'closet' || box.type === 'tall';
 export const isSharedWardrobe = (box: CabinetBox) => isTallRun(box) &&
   (box.constructionMode === 'shared' || (box.type === 'closet' && box.constructionMode !== 'independent'));
-export const maxHingedDoorCm = (box: CabinetBox) => Math.max(120, Math.min(220, box.maxHingedDoorCm ?? 210));
+export const maxHingedDoorCm = (box: CabinetBox) => Math.max(120, Math.min(210, box.maxHingedDoorCm ?? 210));
 const solid = (kind: string) => !['machine','hood','corner','corner-void','filler'].includes(kind);
 // A shared partition is centred on the logical seam, not two adjacent boards.
 export function sharedWardrobeSeam(box: CabinetBox, at: number): boolean {
