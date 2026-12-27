@@ -93,7 +93,7 @@ test('drawer pencil range changes multiple columns and tall drawers stay below d
 test('pencil leaves retain separate handles, finishes and physical cut parts',()=>{
  const {p,w}=example();const b=createEmptyBox('tall',0,100);b.height=260;w.boxes.push(b);initializeProjectUnits(p);
  const before=structuredClone(p);assert(applyHorizontalPencil(w,b,25,25,140,'free')>0);synchronizeLiveUnitLayouts(before,p);
- const parent=b.doors[0];const panels=getDoorFrontPanels(b,parent,w);assert.equal(panels.length,2);
+ const parent=b.doors[0];const panels=getDoorFrontPanels(b,parent,w);assert.equal(panels.length,3,'automatic tall division plus manual cut must both remain');
  const [a,c]=panels.map(v=>v.door);assert.notEqual(a.id,c.id);
  const old=structuredClone(p);assert(updateFrontSettings(b,parent,a,{x:.15,y:.85,style:'knob',finish:'walnut'})===true);
  synchronizeLiveUnitLayouts(old,p);

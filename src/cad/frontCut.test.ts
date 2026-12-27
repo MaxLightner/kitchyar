@@ -93,3 +93,27 @@ test('manual tall divisions retain automatic seams and can be resized without ch
   assert.ok(horizontalFrontSeams(wall,box).some(s=>Math.abs(s.y-150)<.1));
   assert.equal(box.height,260);
 });
+
+test('bifold joins the two existing horizontal fronts, without splitting a leaf again',async()=>{
+ const { updateFrontSettings }=await import('./frontLeafModel');
+ const { getDoorFrontPanels }=await import('./doorRules');
+ const wall=createWall('wall',0,0,300,0,1),box=createEmptyBox('wall',0,80);
+ wall.boxes.push(box);box.doors=[{id:'rack',kind:'lift',startCm:0,widthCm:80,drawerRatios:[.45]}];
+ const parent=box.doors[0],leaf=getDoorFrontPanels(box,parent,wall)[0].door;
+ assert.ok(updateFrontSettings(box,parent,leaf,{hardware:'lift-bifold'}));
+ assert.equal(parent.hardwareKind,'lift-bifold');assert.deepEqual(parent.drawerRatios,[.45]);
+ assert.equal(getDoorFrontPanels(box,parent,wall).length,1);
+});
+test('ruler measures a physical pencil seam and changes it rather than the cabinet height',async()=>{
+ const {rulerPoint,rulerEditable,applyRulerDistance}=await import('./ruler');
+ const {wall,box}=cabinet();box.height=200;box.doors[0].widthCm=50;
+ assert.ok(applyHorizontalPencil(wall,box,40,40,100,'free'));
+ const {getDoorFrontPanels}=await import('./doorRules');const physical=getDoorFrontPanels(box,box.doors[0],wall)[0].door;
+ const a=rulerPoint(wall,{x:40,y:box.elevY+box.height,z:0,wallId:wall.id,boxId:box.id,doorId:physical.id},'vertical');
+ const b=rulerPoint(wall,{x:40,y:100,z:0,wallId:wall.id,boxId:box.id,doorId:physical.id},'vertical');
+ assert.ok(b.heightSeam);assert.ok(rulerEditable(a,b));
+ const project={walls:[wall],cornerOwners:{},activeWallId:wall.id,activeBoxId:box.id,selectedDoorId:null,doorsLocked:false};
+ const next=applyRulerDistance(project,a,b,90);
+ assert.ok(next);assert.equal(next.walls[0].boxes[0].height,200);
+ assert.ok(horizontalFrontSeams(next.walls[0],next.walls[0].boxes[0]).some(s=>Math.abs(s.y-(a.y-90))<.1));
+});

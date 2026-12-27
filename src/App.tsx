@@ -4129,7 +4129,6 @@ export default function App() {
                   tool={tool}
                   drawBoxKind={drawBoxKind}
                   onDrawBoxKindChange={setDrawBoxKind}
-                 onDrawCabinet={(wallId,startCm,widthCm)=>handleCreateBoxesFromSweep([{wallId,startCm,widthCm}],drawBoxKind)}
                   fridgeModel={fridgeModel}
                   onFridgeModelChange={setFridgeModel}
                   sinkModel={sinkModel}
@@ -4357,6 +4356,7 @@ export default function App() {
                 tool={tool}
                 drawBoxKind={drawBoxKind}
                 onDrawBoxKindChange={setDrawBoxKind}
+                 onDrawCabinet={(wallId,startCm,widthCm)=>handleCreateBoxesFromSweep([{wallId,startCm,widthCm}],drawBoxKind)}
                 doorsHidden={Boolean(project.doorsHidden)}
                 doorOrient={doorOrient}
                 onDoorOrientChange={handleSetDoorOrientWithClamp}
