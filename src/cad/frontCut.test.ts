@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyHandlesToBoxDoors, canDoorOpenIn3D, createEmptyBox, createWall } from './doorRules';
-import { applyFrontCut, findFrontCut } from './frontCut';
+import { applyFrontCut, findFrontCut, applyHorizontalPencil, horizontalFrontSeams, resizeHorizontalFrontSeam } from './frontCut';
 import { fitHandleLengthCm } from './handleGeometry';
 import { applyKitchenStylePreset } from './stylePresets';
 import type { ProjectState } from './types';
@@ -76,4 +76,20 @@ test('the style gallery applies sheen and handles with cabinet model transfer of
   assert.equal(result.next.settings?.cabinetRoughness, 0.56);
   assert.equal(result.next.settings?.countertopRoughness, 0.26);
   assert.equal(result.next.settings?.backsplashRoughness, 0.53);
+});
+
+test('manual tall divisions retain automatic seams and can be resized without changing carcass height',()=>{
+  const {wall,box}=cabinet();box.height=260;box.doors[0].widthCm=50;
+  const base=createEmptyBox('base',110,60);base.height=90;
+  const upper=createEmptyBox('wall',110,60);upper.elevY=145;upper.height=75;
+  wall.boxes.push(base,upper);
+  const existing=horizontalFrontSeams(wall,box).map(s=>s.y);
+  assert.ok(existing.length>0);
+  assert.ok(applyHorizontalPencil(wall,box,42,42,145,'free')>0);
+  const seams=horizontalFrontSeams(wall,box);
+  const manual=seams.find(s=>Math.abs(s.y-145)<.1);assert.ok(manual);
+  for(const y of existing)assert.ok(seams.some(s=>Math.abs(s.y-y)<.1));
+  assert.ok(resizeHorizontalFrontSeam(wall,box,manual.doorId,manual.y,150));
+  assert.ok(horizontalFrontSeams(wall,box).some(s=>Math.abs(s.y-150)<.1));
+  assert.equal(box.height,260);
 });

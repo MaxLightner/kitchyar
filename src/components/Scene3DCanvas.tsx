@@ -7,7 +7,7 @@ import { nextDiningSeats } from '../cad/diningLayout';
 import { createKitchenReflections } from '../cad/kitchenReflections';
 import type { CabinetBox } from '../cad/types';
 import type { OfferSelection, PickCandidate } from './SelectionPicker';
-import { findFrontCut, type FrontCut } from '../cad/frontCut';
+import { findFrontCut, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
 import type { FloorFurnitureKind } from '../cad/types';
 import { buildDiningFootprint3D } from '../cad/dining3d';
 import { snapDiningPosition } from '../cad/diningLayout';
@@ -132,6 +132,7 @@ interface Scene3DCanvasProps {
   onBeginDrag: () => void;
   onCancelDrag: () => void;
   onFinishDrag: () => void;
+  onResizeFrontSeam?: (wallId:string,boxId:string,doorId:string,fromY:number,toY:number,commit:boolean)=>void;
   /** Keep the entire 3D editor mounted during scanning, without painting its
    * virtual WebGL canvas over the real camera passthrough. */
   arEnabled?: boolean;
@@ -1014,7 +1015,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     };
 
     let furnitureGhostKey = '';
-    const updateGhostAndHover = (clientX: number, clientY: number) => {
+    const updateGhostAndHover = (clientX: number, clientY: number, lockedCutY?:number) => {
       const curTool = propsRef.current.tool;
       if (curTool === 'wall') {
         handleSpotsRef.current?.setHoveredSpot(null);
@@ -1229,7 +1230,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (cur.tool === 'front-cut') {
         const box = wall.boxes.find(item => item.id === data.boxId);
         const zones = getCornerBlockedZonesForWall(wall, cur.project.walls, cur.project.cornerOwners);
-        const cut = box && findFrontCut(wall, box, cur.frontCutOrient, scratchRel.dot(tr.tangent) / CM, hitYCm, zones);
+        const cut = box && findFrontCut(wall, box, cur.frontCutOrient, scratchRel.dot(tr.tangent) / CM, lockedCutY??hitYCm, zones);
         targetStatus = cut ? 'valid' : 'neutral';
         if (box && cut && cur.onFrontCutPreview?.(wall.id,box.id,cut)!==false && !cur.stagedFrontCut) {
           const vertical = cut.orientation === 'vertical';
@@ -1504,6 +1505,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
 
 
     let dragPointerId: number | null = null;
+    let heightSeamDrag:{seam:HeightSeam;wallId:string;projectionY:number;target:number}|null=null;
     const beginModelDrag = (pointerId: number) => {
       dragPointerId = pointerId;
       propsRef.current.onBeginDrag();
@@ -1512,7 +1514,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const pointerId = dragPointerId;
       if (pointerId === null) return;
       dragPointerId = null;
-      drag3DRef.current = null;
+      drag3DRef.current = null;heightSeamDrag=null;
       propsRef.current.onCancelDrag();
       if (dom.hasPointerCapture(pointerId)) dom.releasePointerCapture(pointerId);
     };
@@ -1578,12 +1580,12 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       if (e.pointerType === 'touch' && propsRef.current.tool !== 'select' && propsRef.current.tool !== 'move') {
         if(arSession.editingBlocked||propsRef.current.dialogOpen)return;
-        e.preventDefault();e.stopImmediatePropagation();
+        // Let OrbitControls receive the same touch. Only a short single tap
+        // applies the current tool; dragging/pinching never paints or places.
         if(placementPointer!==null){placementCancelled=true;downClientRef.current=null;return;}
         placementPointer=e.pointerId;placementCancelled=false;
-        controls.enabled=false;downClientRef.current={x:e.clientX,y:e.clientY};
+        downClientRef.current={x:e.clientX,y:e.clientY};
         updateGhostAndHover(e.clientX,e.clientY);
-        try{renderer.domElement.setPointerCapture(e.pointerId);}catch{}
         return;
       }
       if (e.button === 2) {
@@ -1657,6 +1659,12 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (!wall) return;
 
       const wallProj = projectPointerOntoWall(data.wallId, e.clientX, e.clientY);
+      if(moveActive&&data.boxId&&wallProj&&cur.onResizeFrontSeam&&data.kind!=='appliance'){
+        const box=wall.boxes.find(b=>b.id===data.boxId);
+        const seam=box&&nearestHorizontalFrontSeam(wall,box,wallProj.xCm,topHit.point.y/CM,4);
+        if(seam){controls.enabled=false;e.stopImmediatePropagation();try{dom.setPointerCapture(e.pointerId);}catch{}
+          beginModelDrag(e.pointerId);heightSeamDrag={seam,wallId:wall.id,projectionY:wallProj.yCm,target:seam.y};return;}
+      }
 
       if (data.kind === 'appliance' && data.appId && (cur.tool === 'select' || moveActive)) {
         const app = wall.appliances.find((a) => a.id === data.appId);
@@ -1870,6 +1878,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     const onPointerMove = (e: PointerEvent) => {
       if(propsRef.current.viewportActive===false)return;
       if(arSession.pointerMove(e) || arSession.editingBlocked) return;
+      if(pencilPress?.id===e.pointerId){updateGhostAndHover(e.clientX,e.clientY-(e.pointerType==='touch'?48:0),pencilPress.y);return;}
+      if(heightSeamDrag&&dragPointerId===e.pointerId){const d=heightSeamDrag,p=projectPointerOntoWall(d.wallId,e.clientX,e.clientY);if(p){d.target=d.seam.y+p.yCm-d.projectionY;propsRef.current.onResizeFrontSeam?.(d.wallId,d.seam.boxId,d.seam.doorId,d.seam.y,d.target,false);}return;}
       if(rulerPointer===e.pointerId){propsRef.current.onRulerGesture?.(rulerRaw(e.clientX,e.clientY),'move');return;}
       const diningDrag = drag3DRef.current;
       if (diningDrag?.kind === 'move-dining' && diningDrag.primaryTouch) {
@@ -1889,7 +1899,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
       if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
       if(e.pointerType==='touch'&&placementPointer!==null){
-        if(e.pointerId===placementPointer&&!placementCancelled)updateGhostAndHover(e.clientX,e.clientY);
+        if(e.pointerId===placementPointer&&!placementCancelled){const start=downClientRef.current;if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>8){placementCancelled=true;setHoverPreview(null);}else updateGhostAndHover(e.clientX,e.clientY);}
         return;
       }
       const dr = drag3DRef.current;
@@ -2153,6 +2163,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if(heightSeamDrag&&dragPointerId===e.pointerId){const d=heightSeamDrag;heightSeamDrag=null;dragPointerId=null;downClientRef.current=null;controls.enabled=!arSession.active;if(dom.hasPointerCapture(e.pointerId))dom.releasePointerCapture(e.pointerId);propsRef.current.onResizeFrontSeam?.(d.wallId,d.seam.boxId,d.seam.doorId,d.seam.y,d.target,true);propsRef.current.onFinishDrag();return;}
       if(pencilPress?.id===e.pointerId){const start=pencilPress;pencilPress=null;controls.enabled=!arSession.active;try{if(dom.hasPointerCapture(e.pointerId))dom.releasePointerCapture(e.pointerId);}catch{}
         const {topData,topPoint}=raycastWithHandleSpots(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));const tr=builtRef.current?.wallTransforms.get(start.wallId);
         if(propsRef.current.tool==='front-cut'&&tr){const end=topPoint&&topData?.wallId===start.wallId?scratchRel.copy(topPoint).sub(tr.origin).dot(tr.tangent)/CM:start.x;propsRef.current.onFrontCutRange?.(start.wallId,start.x,end,start.y);}return;
@@ -2180,7 +2191,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         if(e.pointerId!==placementPointer)return;
         placementPointer=null;
         if(placementCancelled||propsRef.current.dialogOpen){placementCancelled=false;downClientRef.current=null;controls.enabled=!arSession.active;return;}
-        downClientRef.current={x:actionX,y:actionY};
+        // Retain the original press coordinates for tap/drag discrimination.
       } else if(e.pointerType==='touch'&&propsRef.current.tool!=='select'&&propsRef.current.tool!=='move')return;
 
       const dr = drag3DRef.current;
@@ -2188,7 +2199,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const isTap = e.button === 0 && !!press && Math.hypot(actionX - press.x, actionY - press.y) <= 8;
       drag3DRef.current = null;
       dragPointerId = null;
-      controls.enabled = !arSession.active && propsRef.current.tool !== 'wall' && propsRef.current.tool !== 'cab-draw';
+      controls.enabled = !arSession.active;
       try {
         if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
       } catch {}
@@ -3140,7 +3151,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       rightDownClientRef.current = null;
       if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
       const currentTool = propsRef.current.tool;
-      controls.enabled = !arSession.active && currentTool !== 'wall' && currentTool !== 'cab-draw';
+      controls.enabled = !arSession.active;
       requestRender();
     };
     window.addEventListener('pointerup', onPointerUp);
@@ -3284,7 +3295,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     // segments, not a camera orbit. The pointer preview stays attached to the
     // cursor before the first click and while waiting for the second.
     if (controlsRef.current) {
-      controlsRef.current.enabled = !arSessionRef.current?.active && !arEditingBlocked && tool !== 'wall' && tool !== 'cab-draw';
+      controlsRef.current.enabled = !arSessionRef.current?.active && !arEditingBlocked;
     }
 
     pendingFreeRun.current=null;

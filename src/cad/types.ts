@@ -469,6 +469,7 @@ export interface ArCalibrationState {
 
 export interface ProjectState {
   walls: Wall[];
+  measureRulers?: import('./ruler').MeasureRuler[];
   columns?: RoomColumn[];
   diningSets?: FloorFurniture[];
   selectedDiningId?: string | null;

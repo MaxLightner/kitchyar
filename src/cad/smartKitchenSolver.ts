@@ -18,7 +18,7 @@ import {
 } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts } from './unitPlanner';
-import { attachUnitContents, installLiveSeams, liveBayFronts, resolveCabinetUnits, unitToBay } from './liveUnitLayout';
+import { attachUnitContents, installLiveSeams, liveBayFronts, resolveCabinetUnits, unitToBay, planLiveUnitBays, synchronizeLiveUnitLayouts } from './liveUnitLayout';
 import { generateKitchenShell, missingSmartEquipment, type SmartShellOptions } from './smartKitchenShell';
 import {
   BlockedZone,
@@ -328,6 +328,33 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
   let syncedAppliances = 0;
 
   const columns = next.columns || [];
+  // Live layouts are not passed through legacy door-moving logic. Evaluate the
+  // actual derived bays, then reflow once before generating fronts.
+  const hasLive=next.walls.some(w=>w.boxes.some(b=>b.liveUnitLayout));
+  if(hasLive){
+    for(const wall of next.walls){
+      const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
+      for(const box of wall.boxes.filter(b=>b.type==='base'&&b.liveUnitLayout)){
+        for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&(a.kind==='washing'||a.kind==='dishwasher'))){
+          const original=app.offsetX;
+          const cost=(w:Wall,b:CabinetBox,x:number)=>planLiveUnitBays(b,w,zones).reduce((n,bay)=>n+(bay.kind==='filler'?150+(bay.end-bay.start)*4:bay.kind==='pantry'?20:0),0)+Math.abs(x-original)*.15;
+          let best=original,bestCost=cost(wall,box,original);
+          const candidates=[box.offsetX,box.offsetX+box.width-app.width];
+          for(let offset=-30;offset<=30;offset++)candidates.push(original+offset);
+          for(const x of candidates){
+            const trial=structuredClone(wall),b=trial.boxes.find(q=>q.id===box.id)!;
+            const move=moveApplianceHierarchically(trial,next.walls.map(w=>w.id===wall.id?trial:w),app.id,x,next.cornerOwners,{exact:true});
+            if(!move||Math.abs(move.offsetX-x)>.05)continue;
+            const score=cost(trial,b,x);
+            if(score<bestCost-.01){best=x;bestCost=score;}
+          }
+          if(Math.abs(best-original)>.05){app.offsetX=best;syncedAppliances++;}
+        }
+      }
+    }
+    // Synchronize from the original project, not from provisional auto seams.
+    synchronizeLiveUnitLayouts(project,next,project);
+  }
 
   for (const wall of next.walls) {
     const blockedZones = getCornerBlockedZonesForWall(wall, next.walls, next.cornerOwners);

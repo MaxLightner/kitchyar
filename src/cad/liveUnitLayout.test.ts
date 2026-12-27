@@ -187,3 +187,34 @@ test('a moving cooktop does not decorate neighboring bare carcasses from its old
     assert.ok(box.doors.every(d=>['gas','pantry'].includes(box.units!.find(u=>u.id===d.unitId)!.kind)));
   }
 });
+
+test('installed washing and dishwasher move under the sink tray and replace a generated pantry',async()=>{
+  const {moveApplianceHierarchically,placeApplianceWithCabinetRules}=await import('./doorRules');
+  const {applianceSupport}=await import('./sinkGeometry');
+  for(const kind of ['washing','dishwasher'] as const){
+    const p=make(250);activate(p);let w=p.walls[0],b=w.boxes[0];
+    const sink={id:'tray-sink',kind:'sink' as const,boxId:b.id,offsetX:0,width:106,sinkModel:'steel-tray-right' as const};
+    const before=clone(p);w.appliances.push(sink);
+    const bowl=applianceSupport(sink,w);
+    w.appliances.push({id:'machine',kind,boxId:b.id,offsetX:bowl.end+25,width:60});
+    synchronizeLiveUnitLayouts(before,p);
+    let designed=applySmartKitchenDesign(p).next;w=designed.walls[0];b=w.boxes[0];
+    const pantry=b.units!.find(u=>u.kind==='pantry'&&u.endCm<=bowl.end+26);
+    assert.ok(pantry,'expected initial pantry between bowl and machine');
+    const previous=clone(designed),target=+(bowl.end+1).toFixed(1);
+    const result=moveApplianceHierarchically(w,designed.walls,'machine',target,designed.cornerOwners,{exact:true,refitAdjacentDoors:true});
+    assert.ok(result);assert.ok(Math.abs(result.offsetX-target)<.11);
+    synchronizeLiveUnitLayouts(previous,designed);
+    const machine=b.units!.find(u=>u.kind==='machine')!;
+    assert.equal(machine.widthCm,60);
+    assert.ok(machine.startCm<sink.width);
+    assert.ok(!b.doors.some(d=>d.startCm<machine.endCm-.05&&d.startCm+d.widthCm>machine.startCm+.05));
+    assert.ok(!b.units!.some(u=>u.id===pantry.id&&u.kind==='pantry'&&u.endCm<=machine.startCm+.05));
+    assert.ok(w.appliances.some(a=>a.id===sink.id));
+  }
+});
+test('upper live bays never generate a pantry pullout',()=>{
+  const w=createWall('wall',0,0,250,0,1),b=createEmptyBox('wall',0,30);
+  w.boxes.push(b);const bays=planLiveUnitBays(b,w);
+  assert.ok(bays.every(x=>x.kind!=='pantry'));
+});

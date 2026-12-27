@@ -2,6 +2,7 @@ import {ColorBar} from './components/ColorBar';
 import { updateFrontSettings, type DoorSettingsPatch } from './cad/frontLeafModel';
 import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
 import { fillCabinetGap } from './cad/fillCabinetGap';
+import { resizeHorizontalFrontSeam } from './cad/frontCut';
 import {measureDistance,rulerEditable,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
 import type { CabinetLighting } from './cad/types';
@@ -344,14 +345,16 @@ export default function App() {
   const [cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'>('base');
   const [workshop, setWorkshop] = useState<'units' | 'corner' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
   useEffect(()=>{sessionStorage.removeItem('kitchyar-resume-cut');},[]);
-  const [rulers, setRulers] = useState<MeasureRuler[]>([]);
-  const rulersRef = useRef<MeasureRuler[]>([]);
+  const { project, committedProject, hasDraft, hasPendingDraft, canUndo, canRedo, confirmDraft, cancelDraft, commitCalibration, getCommittedProject, setProject, commitState, resetHistory, travelHistory, getProject, completeWallDraft } = useProjectHistory(initialProject);
+  const rulers=project.measureRulers??[];
+  const rulersRef = useRef<MeasureRuler[]>(rulers);
+  rulersRef.current=rulers;
   const [activeRulerId, setActiveRulerId] = useState<string|null>(null);
   const [draftRuler, setDraftRuler] = useState<MeasureRuler|null>(null);
   const rulerDrag = useRef<{id:string; axis:RulerAxis; fixed:MeasurePoint; node:0|1; original?:MeasureRuler; candidate:MeasurePoint|null} | null>(null);
   const rulerSerial = useRef(0);
   const forceNewRuler = useRef(false);
-  const publishRulers = useCallback((next:MeasureRuler[])=>{rulersRef.current=next;setRulers(next);},[]);
+  const publishRulers = useCallback((next:MeasureRuler[])=>{rulersRef.current=next;commitState(prev=>({...prev,measureRulers:next}),true);confirmDraft();},[commitState,confirmDraft]);
   const cancelRulerDrag = useCallback(()=>{rulerDrag.current=null;setDraftRuler(null);},[]);
   const clearRulers = useCallback(()=>{forceNewRuler.current=false;cancelRulerDrag();publishRulers([]);setActiveRulerId(null);},[cancelRulerDrag,publishRulers]);
   const [rulerAxis,setRulerAxis]=useState<RulerAxis>('horizontal');
@@ -374,7 +377,6 @@ export default function App() {
     onApplied?: (next: ProjectState) => void;
   } | null>(null);
 
-  const { project, committedProject, hasDraft, hasPendingDraft, canUndo, canRedo, confirmDraft, cancelDraft, commitCalibration, getCommittedProject, setProject, commitState, resetHistory, travelHistory, getProject } = useProjectHistory(initialProject);
   const activeRuler = rulers.find(r=>r.id===activeRulerId);
   const visibleRulers = draftRuler ? [...rulers.filter(r=>r.id!==draftRuler.id),draftRuler] : rulers;
   const captureMeasure: RulerGesture = useCallback((raw,phase,hit)=>{
@@ -395,7 +397,7 @@ export default function App() {
       const p=rulerPoint(wall,raw,rulerAxis);
       if(!p.edge)return;
       forceNewRuler.current=false;
-      const id='ruler-'+(++rulerSerial.current);
+      const id='ruler-'+Date.now()+'-'+(++rulerSerial.current);
       rulerDrag.current={id,axis:rulerAxis,fixed:p,node:1,candidate:null};
       setActiveRulerId(id);setDraftRuler({id,axis:rulerAxis,points:[p,p]});
       return;
@@ -446,13 +448,15 @@ export default function App() {
   const [pendingTransition,setPendingTransition]=useState<(()=>void)|null>(null);
   const [placementResetSeq,setPlacementResetSeq]=useState(0);
   const finishEdit=useCallback((accept:boolean)=>{
-    if(accept){
+    if(tool==='wall'){
+      completeWallDraft(accept);setTool('select');
+    }else if(accept){
       confirmDraft();
       const saved=getCommittedProject();
       if(activeProjectId)setProjects(previous=>{const rec=previous.find(p=>p.id===activeProjectId);return rec?upsertProjectRecord(previous,rec.id,rec.name,saved,viewMode):previous;});
     }else cancelDraft();
     setPlacementResetSeq(n=>n+1);
-  },[confirmDraft,cancelDraft,getCommittedProject,activeProjectId,viewMode]);
+  },[confirmDraft,cancelDraft,completeWallDraft,tool,getCommittedProject,activeProjectId,viewMode]);
   const requestTransition=useCallback((action:()=>void)=>{
     if(hasPendingDraft())setPendingTransition(()=>action);else action();
   },[hasPendingDraft]);
@@ -973,6 +977,19 @@ export default function App() {
     if (Math.abs(elev - box.elevY) > 0.05) editCabinetDimension(wallId, boxId, 'elevY', elev, commit, true);
     else editCabinetDimension(wallId, boxId, 'height', height, commit);
   }, [editCabinetDimension, getProject]);
+
+  const resizeFrontSeamFromHandle=useCallback((wallId:string,boxId:string,doorId:string,fromY:number,toY:number,commit:boolean)=>{
+    const base=dragCheckpointRef.current||getProject();
+    const resolve=(y:number)=>{
+      const next=cloneProject(base),w=next.walls.find(w=>w.id===wallId),b=w?.boxes.find(b=>b.id===boxId);
+      return w&&b&&resizeHorizontalFrontSeam(w,b,doorId,fromY,y)?next:null;
+    };
+    const w=base.walls.find(w=>w.id===wallId),box=w?.boxes.find(b=>b.id===boxId);if(!box)return;
+    const value=+toY.toFixed(1),next=resolve(value);
+    if(!commit){if(next)commitState(next,false,base);return;}
+    if(Math.abs(value-fromY)<.1){commitState(base,false,base);return;}
+    setMeasurement({label:'ارتفاع خط تقسیم از کف',initial:next?value:fromY,min:0,max:w!.height,base,resolve});
+  },[getProject,commitState]);
 
   const resizeCabinetFromHandle = useCallback((
     wallId: string, boxId: string, side: 'left' | 'right' | 'top' | 'bottom',
@@ -3160,7 +3177,7 @@ export default function App() {
       if (preserveView && floorScanActive) normalized.arCalibration = getProject().arCalibration ?? normalized.arCalibration;
       dragBaseRef.current = null;
       setRevisionMenuOpen(false);
-      clearRulers();
+      cancelRulerDrag();setActiveRulerId(null);
       setMeasurement(null);
       setActiveProjectId(rec.id);
       persistActiveProjectId(rec.id);
@@ -3267,19 +3284,22 @@ export default function App() {
 
   const smartEquipmentLabels: Record<SmartEquipment,string>={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'ماشین لباسشویی',dishwasher:'ماشین ظرفشویی','builtin-oven':'فر توکار',microwave:'مایکروفر توکار'};
   const existingEquipment=(kind:SmartEquipment)=>kind==='fridge'?project.walls.some(w=>w.boxes.some(b=>b.type==='fridge')):project.walls.some(w=>w.appliances.some(e=>e.kind===kind));
-  const openSmartDesign=()=>{
+  const openSmartDesign=()=>requestTransition(()=>{
     if(!project.walls.length){showToast('ابتدا حداقل یک دیوار یا کابینت رسم کنید');return;}
     const hasEquipment=Object.keys(smartEquipmentLabels).some(k=>existingEquipment(k as SmartEquipment));
     const length=project.walls.filter(w=>!w.cabinetAxis).reduce((n,w)=>n+w.length,0);
     setSmartEquipment(hasEquipment?[]:length>=450?['fridge','sink','gas','washing','dishwasher']:['fridge','sink','gas']);
-  };
+  });
   const handleSmartDesign=(equipment:SmartEquipment[])=>{
     setSmartEquipment(null);
-    const res=applySmartKitchenDesign(project,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel});
+    const source=getProject();
+    const res=applySmartKitchenDesign(source,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel});
     if(res.changed){
       if(res.firstWallId)res.next.activeWallId=res.firstWallId;
       if(res.firstBoxId)res.next.activeBoxId=res.firstBoxId;
-      commitState(res.next,true);
+      commitState(res.next,true,source);
+      // The explicit smart-design confirmation is a separate completed action.
+      confirmDraft();
     }
     const messages:string[]=[];
     const apps=res.next.walls.flatMap(w=>w.appliances);
@@ -3674,7 +3694,7 @@ export default function App() {
               drawBoxKind={drawBoxKind}
               onSelectDrawBoxKind={setDrawBoxKind}
               drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
-              onOpenCornerBuilder={tier=>requestTransition(()=>{setCornerTier(tier);setWorkshop('corner');})}
+              onOpenCornerBuilder={tier=>{setDrawBoxKind(tier);setDrawCornerSide('left');setTool('cab-draw');}}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -3793,8 +3813,8 @@ export default function App() {
                 {viewMode==='3d'&&<div ref={setCameraToolbarHost} className="rounded-lg bg-white/95 shadow"/>}
               </div>
               {!workshop && (hasDraft || (tool!=='select'&&tool!=='move'&&tool!=='measure')) && <div data-testid="edit-transaction" dir="rtl" className="absolute bottom-2 left-1/2 -translate-x-1/2 z-[70] flex gap-2 rounded-xl bg-white/95 border shadow-lg p-1.5">
-                <button data-testid="edit-confirm" type="button" disabled={!hasDraft} className="h-11 px-5 rounded-lg bg-emerald-700 text-white font-bold disabled:opacity-40" onClick={()=>finishEdit(true)}>تأیید</button>
-                <button data-testid="edit-cancel" type="button" className="h-11 px-5 rounded-lg border font-bold" onClick={()=>finishEdit(false)}>لغو</button>
+                <button data-testid="edit-confirm" type="button" disabled={!hasDraft&&tool!=='wall'} className="h-11 px-5 rounded-lg bg-emerald-700 text-white font-bold disabled:opacity-40" onClick={()=>finishEdit(true)}>{tool==='wall'?'پایان ترسیم':'تأیید'}</button>
+                <button data-testid="edit-cancel" type="button" className="h-11 px-5 rounded-lg border font-bold" onClick={()=>finishEdit(false)}>{tool==='wall'?'برگشت':'لغو'}</button>
               </div>}
               <div className="absolute bottom-2 left-2 z-40 flex items-center gap-1">
                 <button type="button" aria-label="بازگشت" title="بازگشت" disabled={!canUndo} onClick={handleUndo} className="h-11 w-11 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><Undo2 size={23}/></button>
@@ -3827,6 +3847,7 @@ export default function App() {
               onPlaceDining={placeDining} onMoveDining={moveDining}
               onSelectDining={selectDining} onDeleteDining={deleteDining}
               onResizeCabinet={resizeCabinetFromHandle}
+               onResizeFrontSeam={resizeFrontSeamFromHandle}
               onMoveShelf={moveShelfPrecisely}
               onBeginDrag={handleBeginDrag}
               onCancelDrag={handleCancelDrag}
@@ -4108,6 +4129,7 @@ export default function App() {
                   tool={tool}
                   drawBoxKind={drawBoxKind}
                   onDrawBoxKindChange={setDrawBoxKind}
+                 onDrawCabinet={(wallId,startCm,widthCm)=>handleCreateBoxesFromSweep([{wallId,startCm,widthCm}],drawBoxKind)}
                   fridgeModel={fridgeModel}
                   onFridgeModelChange={setFridgeModel}
                   sinkModel={sinkModel}
@@ -4310,6 +4332,7 @@ export default function App() {
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
                 onConfirmOpeningMove={openingId => activeWall && handleMoveOpening(activeWall.id, openingId, -1, true)}
                 onResizeCabinet={(boxId, side, dx, dy, commit) => activeWall && resizeCabinetFromHandle(activeWall.id, boxId, side, dx, dy, commit)}
+                 onResizeFrontSeam={resizeFrontSeamFromHandle}
                 onMoveShelf={(boxId, shelfId, dx, dy, commit) => activeWall && moveShelfPrecisely(activeWall.id, boxId, shelfId, dx, dy, commit)}
                 onBeginDrag={handleBeginDrag}
                 onCancelDrag={handleCancelDrag}
@@ -4561,8 +4584,9 @@ export default function App() {
           doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
           unitPicker={tool==='finish'?<ColorBar cabinet={cabinetFinishBrush} used={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]} onCabinet={setCabinetFinishBrush} countertop={project.countertopFinish??countertopBrush} onCountertop={id=>{setCountertopBrush(id);handleApplyFinish('countertop',undefined,undefined,id);}} backsplash={project.backsplashFinish??backsplashBrush} onBacksplash={id=>{setBacksplashBrush(id);handleApplyFinish('backsplash',undefined,undefined,id);}} floor={project.settings?.floorFinish} onFloor={floorFinish=>commitState(prev=>({...prev,settings:{...(prev.settings??DEFAULT_PROJECT_SETTINGS),floorFinish}}),true)} equipment={project.settings?.equipmentFinish??'silver'} onEquipment={handleEquipmentFinish} />:tool==='cab-draw'?<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-16 inset-x-2 z-50 flex justify-center pointer-events-none">
             <div className="pointer-events-auto flex flex-wrap justify-center gap-1 rounded-xl border bg-white p-1.5 shadow-xl">
-              {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
-              {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>requestTransition(()=>{setCornerTier(tier);setWorkshop('corner');setTool('select');})} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
+              {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind&&!drawCornerSide?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
+              {drawCornerSide&&<button type="button" onClick={()=>setDrawCornerSide(side=>side==='left'?'right':'left')} className="rounded-lg border px-3 py-2 text-sm font-bold bg-indigo-50">جهت کنج: {drawCornerSide==='left'?'چپ':'راست'}</button>}
+              {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>{setDrawBoxKind(tier);setDrawCornerSide('left');}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawCornerSide&&drawBoxKind===tier?'bg-indigo-600 text-white':'bg-white')}>{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
             </div>
           </div>:((selectedAppliance?.kind==='gas'&&selectedAppliancePart!=='hood')||selectedAppliance?.kind==='sink')?<ApplianceModelBar kind={selectedAppliance.kind} currentId={selectedAppliance.kind==='gas'?selectedAppliance.cooktopModel:selectedAppliance.sinkModel} onPickGas={handleSetSelectedCooktopModel} onPickSink={handleChangeSelectedApplianceSinkModel}/>:false}
           activeTool={tool}
@@ -4612,8 +4636,10 @@ export default function App() {
           let applied=old;
           setMeasurementError('');setMeasurement({label:'فاصله',initial:old,min:0,max:10000,base,resolve:v=>{applied=v;return applyRulerDistance(base,a,b,v);},onApplied:()=>{
             const ratio=old>0?applied/old:1;
-            const point={...b,x:a.x+(b.x-a.x)*ratio,y:a.y+(b.y-a.y)*ratio,z:a.z+(b.z-a.z)*ratio,localX:a.localX!==undefined&&b.localX!==undefined?a.localX+(b.localX-a.localX)*ratio:b.localX};
-            publishRulers(rulersRef.current.map(r=>r.id===id?{...r,points:[a,point]}:r));
+            const moving=a.heightSeam&&!b.heightSeam?a:b,fixed=moving===a?b:a;
+            const y=fixed.y+(moving.y-fixed.y)*ratio;
+            const point={...moving,x:fixed.x+(moving.x-fixed.x)*ratio,y,z:fixed.z+(moving.z-fixed.z)*ratio,localX:fixed.localX!==undefined&&moving.localX!==undefined?fixed.localX+(moving.localX-fixed.localX)*ratio:moving.localX,heightSeam:moving.heightSeam?{...moving.heightSeam,y}:undefined};
+            publishRulers(rulersRef.current.map(r=>r.id===id?{...r,points:moving===a?[point,b]:[a,point]}:r));
             showToast('اندازه اعمال شد');
           }});
         }}>تغییر</button>

@@ -1,4 +1,4 @@
-import { canDoorOpenIn3D, getBoxFrameInsets, uid } from './doorRules';
+import { canDoorOpenIn3D, getBoxFrameInsets, getDoorFrontPanels, uid } from './doorRules';
 import { resolveCabinetUnits, liveBayFronts, unitToBay, isVoidUnit } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, DoorUnit, Orientation, Wall } from './types';
 
@@ -115,6 +115,45 @@ export const HORIZONTAL_PENCIL_MODES = [
   {id:'stepped3',label:'سه کشو نامتقارن',lines:[22,54]},
   {id:'equal4',label:'چهار کشو',lines:[25,50,75]},
 ] as const;
+// Materialize the existing physical divisions before authoring a new one.
+export function materializeTallSeams(wall:Wall,box:CabinetBox,door:DoorUnit):boolean{
+  if(!['tall','closet'].includes(box.type)||door.kind!=='door'||door.hardwareKind==='pantry-pullout'||door.drawerBand||door.lowerDrawers)return false;
+  if(wall.appliances.some(a=>a.boxId===box.id&&a.offsetX<box.offsetX+door.startCm+door.widthCm-.05&&a.offsetX+a.width>box.offsetX+door.startCm+.05))return false;
+  const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
+  const panels=getDoorFrontPanels(box,door,wall).sort((a,b)=>a.trimTop-b.trimTop);
+  if(panels.length<2||h<=0)return false;
+  door.drawerRatios=panels.slice(1).map(p=>p.trimTop/h);
+  door.frontLeafIds=panels.map(p=>p.door.id);
+  door.kind='lift';door.frontCutHinges=true;door.tallDoorSplit=false;
+  return true;
+}
+export type HeightSeam={boxId:string;doorId:string;y:number;x1:number;x2:number};
+export function horizontalFrontSeams(wall:Wall,box:CabinetBox):HeightSeam[]{
+  if(box.type==='fridge'||box.cornerAssembly||box.cornerAssemblyOwnerId)return [];
+  const f=getBoxFrameInsets(box),top=box.elevY+box.height-box.countertopCm-f.top,h=top-(box.elevY+box.plinth+f.bottom);
+  const scale=(box.width-f.left-f.right)/box.width,left=box.offsetX+f.left;
+  return box.doors.flatMap(source=>{
+    if(source.hardwareKind==='lift-bifold'||source.hardwareKind==='pantry-pullout'||source.lowerDrawers||source.drawerBand)return [];
+    const door=structuredClone(source);
+    materializeTallSeams(wall,box,door);
+    if(door.kind!=='lift'&&door.kind!=='drawer')return [];
+    return door.drawerRatios.map(r=>({boxId:box.id,doorId:source.id,y:top-r*h,x1:left+door.startCm*scale,x2:left+(door.startCm+door.widthCm)*scale}));
+  });
+}
+export function nearestHorizontalFrontSeam(wall:Wall,box:CabinetBox,x:number,y:number,tolerance=4):HeightSeam|undefined{
+  return horizontalFrontSeams(wall,box).filter(s=>x>=s.x1-.1&&x<=s.x2+.1&&Math.abs(s.y-y)<=tolerance).sort((a,b)=>Math.abs(a.y-y)-Math.abs(b.y-y))[0];
+}
+export function resizeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string,fromY:number,toY:number):boolean{
+  const source=box.doors.find(d=>d.id===doorId);if(!source||!Number.isFinite(toY))return false;
+  const door=structuredClone(source);materializeTallSeams(wall,box,door);
+  if(door.hardwareKind==='lift-bifold'||door.hardwareKind==='pantry-pullout'||door.lowerDrawers||door.drawerBand||(door.kind!=='lift'&&door.kind!=='drawer'))return false;
+  const f=getBoxFrameInsets(box),top=box.elevY+box.height-box.countertopCm-f.top,h=top-box.elevY-box.plinth-f.bottom;
+  const idx=door.drawerRatios.findIndex(r=>Math.abs(top-r*h-fromY)<.1);if(idx<0||h<24)return false;
+  const ratio=(top-toY)/h,lo=door.drawerRatios[idx-1]??0,hi=door.drawerRatios[idx+1]??1;
+  const min=12/h;
+  if(ratio<lo+min-.0001||ratio>hi-min+.0001)return false;
+  door.drawerRatios[idx]=ratio;Object.assign(source,door);return true;
+}
 export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:number,y:number,mode:HorizontalPencilMode,blocked:BlockedZone[]=[]):number{
   if(box.type==='fridge'||box.cornerAssembly||box.cornerAssemblyOwnerId)return 0;
   const inset=getBoxFrameInsets(box),left=box.offsetX+inset.left;
@@ -159,8 +198,12 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
         }
       }
       const x=left+(d.startCm+d.widthCm/2)*scale;
-      const cut=findFrontCut(wall,box,'horizontal',x,y,blocked);
+      const working=tall?structuredClone(box):box;
+      const wd=working.doors.find(v=>v.id===d.id)!;
+      if(tall)materializeTallSeams(wall,working,wd);
+      const cut=findFrontCut(wall,working,'horizontal',x,y,blocked);
       if(!cut)continue;
+      if(tall)Object.assign(d,wd);
       applyFrontCut(box,cut);
       const result=box.doors.find(v=>v.id===d.id);
       if(result){if(upper)result.frontCutHinges=false;if(tall)result.tallDoorSplit=false;}

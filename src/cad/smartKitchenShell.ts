@@ -3,6 +3,7 @@ import { resolveCabinetPlacement } from './cabinetPlacement';
 import { detectCornerJunctions, getCornerBlockedZonesForWall } from './cornerLogic';
 import { createEmptyBox, createSteppedUpperBoxes, getBoxUsableFrontSpan, placeApplianceWithCabinetRules, placeFridgeOnWall } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
+import { applianceSupport } from './sinkGeometry';
 import type { ApplianceKind, BoxKind, CabinetBox, FridgeModel, ProjectState, SinkModel, Wall } from './types';
 
 export type SmartEquipment = 'fridge' | ApplianceKind;
@@ -110,7 +111,10 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
       const u=getBoxUsableFrontSpan(b,zones);
       const spans=subtract([{start:b.offsetX+u.startCm,end:b.offsetX+u.endCm}],wall.appliances.map(a=>{
         const clearance=(kind==='gas'&&a.kind==='sink'||kind==='sink'&&a.kind==='gas')?30:0;
-        return {start:a.offsetX-clearance,end:a.offsetX+a.width+clearance};
+        const machine=kind==='washing'||kind==='dishwasher';
+        const span=machine&&a.kind==='sink'?applianceSupport(a,wall):{start:a.offsetX,end:a.offsetX+a.width};
+        const bowlClearance=machine&&a.kind==='sink'?1:clearance;
+        return {start:span.start-bowlClearance,end:span.end+bowlClearance};
       }));
       for(const sp of spans){
         if(sp.end-sp.start<width-.1)continue;
@@ -122,7 +126,8 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
         for(const x of positions){
           const window=kind==='sink'?(wall.openings??[]).find(o=>o.kind==='window'&&o.elevY>=b.height&&x+width/2>=o.offsetX&&x+width/2<=o.offsetX+o.width):undefined;
           const sink=kind==='dishwasher'?wall.appliances.find(a=>a.kind==='sink'):undefined;
-          const adjoining=sink?Math.min(Math.abs(x-sink.offsetX-sink.width),Math.abs(x+width-sink.offsetX)):0;
+          const sinkSpan=sink?applianceSupport(sink,wall):undefined;
+          const adjoining=sinkSpan?Math.min(Math.abs(x-sinkSpan.end),Math.abs(x+width-sinkSpan.start)):0;
           const edgeBias=variant%2===0?x-sp.start:sp.end-width-x;
           const otherWork=kind==='gas'&&wall.appliances.some(a=>a.kind==='sink')?20:0;
           candidates.push({wall,box:b,x:round(x),score:-(sp.end-sp.start)*.1+(window?-100:0)+adjoining*.25+edgeBias*.025+otherWork});

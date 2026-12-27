@@ -33,6 +33,14 @@ export function frontPanelHandles(box:CabinetBox,door:DoorUnit):HandleItem[]{
 }
 export function updateFrontSettings(box:CabinetBox,parent:DoorUnit,front:DoorUnit,patch:DoorSettingsPatch):boolean{
   if(['fridge','open','rail'].includes(front.kind))return false;
+  if(patch.hardware==='lift-bifold'&&front.frontLeafParentId){
+    // Join the two already-authored horizontal leaves; never divide one of
+    // those leaves again. A larger stack has no unambiguous two-leaf group.
+    if(!upper(box)||parent.kind!=='lift'||parent.drawerRatios.length!==1||!hardwareAllowed(box,parent,'lift-bifold'))return false;
+    parent.hardwareKind='lift-bifold';parent.frontCutHinges=false;parent.hingeSide=undefined;
+    parent.frontLeafSettings=undefined;parent.frontLeafIds=undefined;
+    return true;
+  }
   if(patch.hardware&&!hardwareAllowed(box,front,patch.hardware))return false;
   const leaf=!!front.frontLeafParentId;
   const old=frontPanelHandles(box,front)[0];

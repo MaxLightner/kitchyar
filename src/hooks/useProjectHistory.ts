@@ -40,6 +40,10 @@ export function cancelEditorDraft(prev:EditorState):EditorState {
   if(!prev.draft.length)return prev;
   return {...prev,project:parse(snapshot(prev.committedProject)),draft:[],draftIdx:0};
 }
+export function finishWallDraft(prev:EditorState,accept:boolean):EditorState {
+  // One recorded wall per measurement; retain the earlier segments of the chain.
+  return confirmEditorDraft(accept?prev:travelEditorDraft(prev,-1));
+}
 export function travelEditorDraft(prev:EditorState,direction:-1|1):EditorState {
   const idx=prev.draftIdx+direction;
   if(idx<0||idx>=prev.draft.length)return prev;
@@ -59,6 +63,7 @@ export function useProjectHistory(initialProject: ProjectState) {
   const resetHistory=useCallback((project:ProjectState)=>publish(createEditorHistory(project)),[publish]);
   const confirmDraft=useCallback(()=>publish(confirmEditorDraft(current.current)),[publish]);
   const cancelDraft=useCallback(()=>publish(cancelEditorDraft(current.current)),[publish]);
+  const completeWallDraft=useCallback((accept:boolean)=>publish(finishWallDraft(current.current,accept)),[publish]);
   const travelHistory=useCallback((direction:-1|1,normalize:(p:ProjectState)=>ProjectState)=>{
     const prev=current.current;
     if(prev.draft.length){
@@ -82,5 +87,5 @@ export function useProjectHistory(initialProject: ProjectState) {
   const getCommittedProject=useCallback(()=>current.current.committedProject,[]);
   const hasPendingDraft=useCallback(()=>current.current.draft.length>0,[]);
   const hasDraft=state.draft.length>0;
-  return {...state,hasDraft,hasPendingDraft,canUndo:hasDraft?state.draftIdx>0:state.historyIdx>0,canRedo:hasDraft?state.draftIdx<state.draft.length-1:state.historyIdx<state.history.length-1,setProject,commitState,resetHistory,travelHistory,getProject,getCommittedProject,confirmDraft,cancelDraft,commitCalibration};
+  return {...state,hasDraft,hasPendingDraft,canUndo:hasDraft?state.draftIdx>0:state.historyIdx>0,canRedo:hasDraft?state.draftIdx<state.draft.length-1:state.historyIdx<state.history.length-1,setProject,commitState,resetHistory,travelHistory,getProject,getCommittedProject,confirmDraft,cancelDraft,completeWallDraft,commitCalibration};
 }

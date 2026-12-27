@@ -2,12 +2,14 @@
 import {getWallVectors,moveSmartWallNode} from './cornerLogic';
 import {getBoxFrameInsets, getDoorFrontPanels, clampBoxInternalsAfterResize,moveBoxHierarchically,moveApplianceHierarchically,resizeDoorSeamCoupled,resizeSteppedUpper} from './doorRules';
 import type {ProjectState,Wall} from './types';
+import { horizontalFrontSeams, resizeHorizontalFrontSeam } from './frontCut';
 export type RulerAxis = 'horizontal' | 'vertical';
 export interface MeasurePoint {
   x: number; y: number; z: number;
   wallId?: string; boxId?: string; doorId?: string; appId?: string; localX?: number;
   edge?: 'left' | 'right' | 'top' | 'bottom';
   plan?: boolean; wallSurface?: boolean;
+  heightSeam?: {doorId:string;y:number};
 }
 export const measureDistance = (a: MeasurePoint, b: MeasurePoint) => Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
 
@@ -18,7 +20,7 @@ export function rulerPoint(wall: Wall | undefined, p: MeasurePoint, axis: RulerA
   const u = dx*v.tx + dz*v.ty, depth = dx*v.nx + dz*v.ny;
   const box = wall.boxes.find(b => b.id === p.boxId);
   const app = wall.appliances.find(a => a.id === p.appId);
-  const door = box?.doors.find(d => d.id === p.doorId);
+  const door = box?.doors.find(d => d.id === p.doorId || getDoorFrontPanels(box,d,wall).some(panel=>panel.door.id===p.doorId));
   const frame = box ? getBoxFrameInsets(box) : {left:0,right:0,top:0,bottom:0};
   const scale = box ? (box.width-frame.left-frame.right)/box.width : 1;
   const boxLeft = (box?.offsetX ?? 0)+frame.left;
@@ -44,8 +46,11 @@ export function rulerPoint(wall: Wall | undefined, p: MeasurePoint, axis: RulerA
   const bottom = app?.elevY ?? (box ? box.elevY+box.plinth+frame.bottom+(panel?.trimBottom ?? 0) : 0);
   const top = app?.elevY !== undefined ? bottom+(app.kind==='microwave'?38:60)
     : box ? box.elevY+box.height-box.countertopCm-frame.top-(panel?.trimTop ?? 0) : wall.height;
-  const edge = Math.abs(p.y-bottom) <= Math.abs(p.y-top) ? 'bottom' : 'top';
-  return {...p, wallId:wall.id, edge, localX:u, y:edge === 'bottom' ? bottom : top};
+  const seams=box?horizontalFrontSeams(wall,box).filter(s=>u>=s.x1-.1&&u<=s.x2+.1&&(!door||s.doorId===door.id)):[];
+  const choices=[{y:bottom,edge:'bottom' as const},{y:top,edge:'top' as const},...seams.map(s=>({y:s.y,edge:'top' as const}))];
+  const closest=choices.sort((a,b)=>Math.abs(a.y-p.y)-Math.abs(b.y-p.y))[0];
+  const seam=seams.find(s=>Math.abs(s.y-closest.y)<.05);
+  return {...p, wallId:wall.id,doorId:door?.id??p.doorId, edge:closest.edge, localX:u, y:closest.y,heightSeam:seam?{doorId:seam.doorId,y:seam.y}:undefined};
 }
 
 export function alignRulerPoint(wall: Wall, a: MeasurePoint, b: MeasurePoint, axis: RulerAxis) {
@@ -62,6 +67,7 @@ export function alignRulerPoint(wall: Wall, a: MeasurePoint, b: MeasurePoint, ax
 export function rulerEditable(a: MeasurePoint,b: MeasurePoint) {
   if (!a.wallId || a.wallId!==b.wallId || !a.edge || !b.edge || measureDistance(a,b)<0.05) return false;
   const vertical = a.edge==='top' || a.edge==='bottom';
+  if (vertical && (a.heightSeam||b.heightSeam)) return true;
   if (vertical) return !!a.boxId && a.boxId===b.boxId && !a.appId && !b.appId &&
     !a.doorId && !b.doorId && a.edge!==b.edge && (!a.plan || a.edge==='bottom');
   if (a.boxId && a.boxId===b.boxId && !a.appId && !b.appId) {
@@ -100,7 +106,9 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
    else if(box){const wanted=box.offsetX+delta;const r=moveBoxHierarchically(w,next.walls,box.id,wanted,next.cornerOwners,{exact:true});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
    else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);const x=end==='end'?w.x2Cm:w.x1Cm,y=end==='end'?w.y2Cm:w.y1Cm;if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],x+delta*v.tx,y+delta*v.ty,true))return null;}
  }else{
-   if(!box||a.boxId!==b.boxId||value<25)return null;
+   const point=b.heightSeam?b:a.heightSeam?a:undefined;
+    if(point?.heightSeam){const other=point===b?a:b;const owner=w.boxes.find(b=>b.id===point.boxId);const y=other.y+(point.y>=other.y?value:-value);return owner&&resizeHorizontalFrontSeam(w,owner,point.heightSeam.doorId,point.heightSeam.y,y)?next:null;}
+    if(!box||a.boxId!==b.boxId||value<25)return null;
    if(a.plan){box.depth=value;return next;}
    const frame=getBoxFrameInsets(box);
    if(box.steppedGroupId){

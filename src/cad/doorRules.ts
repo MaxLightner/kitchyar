@@ -2395,7 +2395,7 @@ function protectedSinkSpans(wall: Wall, blocked: BlockedZone[]): ApplianceSpan[]
     const box = findParentBoxForAppliance(wall, sink);
     const support=applianceSupport(sink,wall);
     const mid=(support.start+support.end)/2-(box?.offsetX??0);
-    const unit = box?.unitDividers.length && !box.liveUnitLayout ? getUnitsInBox(box, blocked).find(u => mid >= u.startCm && mid <= u.endCm) : undefined;
+    const unit = !support.hasTray && box?.unitDividers.length && !box.liveUnitLayout ? getUnitsInBox(box, blocked).find(u => mid >= u.startCm && mid <= u.endCm) : undefined;
     const start=unit&&box?Math.min(support.start,box.offsetX+unit.startCm):support.start;
     const end=unit&&box?Math.max(support.end,box.offsetX+unit.endCm):support.end;
     return [start - SINK_UNIT_CLEARANCE_CM, end + SINK_UNIT_CLEARANCE_CM];
@@ -4284,6 +4284,9 @@ export function getFreeMoveRangeForAppliance(
       const oE = other.elevY ?? (other.kind === 'microwave' ? 146 : 82);
       if (!(myE < oE + oH - 2 && myE + myH > oE + 2)) continue;
     }
+    // A machine can cross the countertop-only tray; the bowl clearance is enforced
+    // by protectedSinkSpans below, independently of old unit/door seams.
+    if ((app.kind === 'washing' || app.kind === 'dishwasher') && other.kind === 'sink') continue;
     const otherCenter = other.offsetX + other.width / 2;
     if (otherCenter <= appCenter) {
       const edge = other.offsetX + other.width;
@@ -4407,7 +4410,8 @@ export function moveApplianceHierarchically(
 
   if (app.kind === 'dishwasher' || app.kind === 'washing') {
     const protectedSpans = protectedSinkSpans(wall, getCornerBlockedZonesForWall(wall, allWalls, cornerOwners));
-    const safe = nearestClearApplianceOffset(target, minX, maxX, app.width, protectedSpans);
+    const occupied: ApplianceSpan[] = [...protectedSpans, ...wall.appliances.filter(other => other.id !== app.id && other.kind !== 'sink' && other.kind !== 'microwave' && (!parentBox || findParentBoxForAppliance(wall, other)?.id === parentBox.id)).map(other => [other.offsetX, other.offsetX + other.width] as ApplianceSpan)];
+    const safe = nearestClearApplianceOffset(target, minX, maxX, app.width, occupied);
     if (safe === undefined) return null;
     target = safe;
   }

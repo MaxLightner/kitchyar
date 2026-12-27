@@ -4,7 +4,7 @@ import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
 import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
-import { findFrontCut, type FrontCut } from '../cad/frontCut';
+import { findFrontCut, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
 import { HANDLE_STYLES, fitHandleLengthCm, allowedHandleOrient, defaultHandleLengthCm } from '../cad/handleGeometry';
 import { isFrontPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -122,6 +122,7 @@ interface FrontCanvasProps {
   onBeginDrag: () => void;
   onCancelDrag: () => void;
   onFinishDrag: () => void;
+  onResizeFrontSeam?: (wallId:string,boxId:string,doorId:string,fromY:number,toY:number,commit:boolean)=>void;
   onConfirmOpeningMove: (openingId: string) => void;
   onResizeCabinet: (boxId: string, side: 'left'|'right'|'top'|'bottom', dx: number, dy: number, commit: boolean) => void;
   onMoveShelf: (boxId: string, shelfId: string, dx: number, dy: number, commit: boolean) => void;
@@ -158,6 +159,7 @@ interface FrontCanvasProps {
   onFrontCutPreview?: (wallId:string,boxId:string,cut:FrontCut)=>boolean;
   drawBoxKind?: BoxKind;
   onDrawBoxKindChange?: (k: BoxKind) => void;
+  onDrawCabinet?: (wallId:string,startCm:number,widthCm:number)=>boolean;
   doorsHidden?: boolean;
   doorOrient: Orientation;
   onDoorOrientChange: (o: Orientation) => void;
@@ -379,7 +381,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   offerSelection,
   onBeginDrag,
   onCancelDrag,
-  onFinishDrag,
+  onFinishDrag, onResizeFrontSeam,
   onConfirmOpeningMove,
   onResizeCabinet,
   onMoveShelf,
@@ -405,7 +407,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   tool,
   frontCutOrient, onFrontCutOrient, onFrontCut, onFrontCutRange, onFillGap, stagedFrontCut, onFrontCutPreview, onRulerGesture, rulers, activeRulerId,
   drawBoxKind = 'base',
-  onDrawBoxKindChange,
+  onDrawBoxKindChange, onDrawCabinet,
   doorsHidden = false,
   doorOrient,
   onDoorOrientChange,
@@ -1346,6 +1348,11 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     };
   };
 
+  const heightSeamPointer=useRef<{id:number;seam:HeightSeam;wallId:string;target:number}|null>(null);
+  const cabinetPointer=useRef<{id:number;x:number}|null>(null);
+  const [cabinetPreview,setCabinetPreview]=useState<{start:number;end:number}|null>(null);
+  const cabinetAnchor=useRef<number|null>(null);
+  useEffect(()=>{cabinetPointer.current=null;cabinetAnchor.current=null;setCabinetPreview(null);},[tool,wall?.id,drawBoxKind,placementResetSeq]);
   const pencilPointer=useRef<{id:number;x:number;y:number}|null>(null);
   const rulerPointer = useRef<number|null>(null);
   const rulerRaw = (e: React.PointerEvent<SVGSVGElement>): MeasurePoint|null => {
@@ -1356,6 +1363,17 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
     return {x:wall.x1Cm+Math.cos(angle)*x,y,z:wall.y1Cm+Math.sin(angle)*x,wallId:wall.id,boxId:hit?.box.id,doorId:target?.closest('[data-door-id]')?.getAttribute('data-door-id')||undefined,appId:target?.closest('[data-app-id]')?.getAttribute('data-app-id')||undefined,wallSurface:!!target?.closest('[data-ruler-wall]')};
   };
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(tool==='move'&&e.button===0&&wall&&onResizeFrontSeam){
+      const pt=clientToSvg(e.clientX,e.clientY),hit=hitTestBox(pt);
+      const seam=hit&&nearestHorizontalFrontSeam(wall,hit.box,(pt.x-originX)/s,(floorY-pt.y)/s,Math.max(2,8/s));
+      if(seam){e.preventDefault();e.stopPropagation();onBeginDrag();heightSeamPointer.current={id:e.pointerId,seam,wallId:wall.id,target:seam.y};e.currentTarget.setPointerCapture(e.pointerId);return;}
+    }
+    if(tool==='cab-draw'&&e.button===0&&wall&&onDrawCabinet){
+      e.preventDefault();e.stopPropagation();
+      if(cabinetPointer.current)return;
+      const pt=clientToSvg(e.clientX,e.clientY),x=(pt.x-originX)/s;
+      cabinetPointer.current={id:e.pointerId,x};setCabinetPreview({start:cabinetAnchor.current??x,end:x});e.currentTarget.setPointerCapture(e.pointerId);return;
+    }
     if(tool==='front-cut'&&e.button===0&&wall&&onFrontCutRange){
       if(pencilPointer.current){pencilPointer.current=null;return;}
       e.preventDefault();e.stopPropagation();const pt=clientToSvg(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));
@@ -2434,6 +2452,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(heightSeamPointer.current?.id===e.pointerId){const d=heightSeamPointer.current;const y=(floorY-clientToSvg(e.clientX,e.clientY).y)/s;d.target=y;onResizeFrontSeam?.(d.wallId,d.seam.boxId,d.seam.doorId,d.seam.y,y,false);return;}
+    if(cabinetPointer.current?.id===e.pointerId){const pt=clientToSvg(e.clientX,e.clientY);setCabinetPreview({start:cabinetAnchor.current??cabinetPointer.current.x,end:(pt.x-originX)/s});return;}
     if(pencilPointer.current?.id===e.pointerId){setCursorPt(clientToSvg(e.clientX,e.clientY-(e.pointerType==='touch'?48:0)));return;}
     if(rulerPointer.current===e.pointerId){onRulerGesture?.(rulerRaw(e),'move');return;}
     if (e.pointerType === 'touch' && activePointersRef.current.size > 1) return;
@@ -2849,6 +2869,16 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if(heightSeamPointer.current?.id===e.pointerId){const d=heightSeamPointer.current;heightSeamPointer.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);onResizeFrontSeam?.(d.wallId,d.seam.boxId,d.seam.doorId,d.seam.y,d.target,true);onFinishDrag();return;}
+    if(cabinetPointer.current?.id===e.pointerId){
+      const start=cabinetAnchor.current??cabinetPointer.current.x;cabinetPointer.current=null;
+      const end=(clientToSvg(e.clientX,e.clientY).x-originX)/s;
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+      if(Math.abs(end-start)<1&&cabinetAnchor.current===null){cabinetAnchor.current=start;setCabinetPreview({start,end});return;}
+      if(wall&&Math.abs(end-start)>=30&&onDrawCabinet?.(wall.id,Math.min(start,end),Math.abs(end-start))){cabinetAnchor.current=null;setCabinetPreview(null);}
+      else {cabinetAnchor.current=null;setCabinetPreview(null);onToast('حداقل ۳۰ سانتی‌متر فضای آزاد برای ترسیم یونیت لازم است');}
+      return;
+    }
     if(pencilPointer.current?.id===e.pointerId){const start=pencilPointer.current;pencilPointer.current=null;const pt=clientToSvg(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);if(wall&&tool==='front-cut')onFrontCutRange?.(wall.id,start.x,(pt.x-originX)/s,start.y);return;}
     if(rulerPointer.current===e.pointerId){
       rulerPointer.current=null;
@@ -3667,6 +3697,8 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={(e) => {
+          if(heightSeamPointer.current?.id===e.pointerId){heightSeamPointer.current=null;onCancelDrag();return;}
+          if(cabinetPointer.current?.id===e.pointerId){cabinetPointer.current=null;cabinetAnchor.current=null;setCabinetPreview(null);return;}
           if(pencilPointer.current?.id===e.pointerId){pencilPointer.current=null;return;}
           if(rulerPointer.current===e.pointerId){rulerPointer.current=null;onRulerGesture?.(null,'cancel');return;}
           activePointersRef.current.delete(e.pointerId);
@@ -6005,6 +6037,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={10} fill={color} stroke="white" strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
           </g>;
         })}
+      {cabinetPreview&&tool==='cab-draw'&&<g pointerEvents="none"><line x1={originX+cabinetPreview.start*s} x2={originX+cabinetPreview.end*s} y1={floorY-45*s} y2={floorY-45*s} stroke="#4f46e5" strokeWidth={5}/><text x={originX+(cabinetPreview.start+cabinetPreview.end)*s/2} y={floorY-45*s-8} textAnchor="middle" fill="#4f46e5" fontSize={14}>{Math.abs(cabinetPreview.end-cabinetPreview.start).toFixed(1)} cm</text></g>}
       </svg>
       {(tool === 'handle') && (
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-30 flex gap-2 whitespace-nowrap rounded-xl border bg-white p-1.5 shadow">
