@@ -44,13 +44,14 @@ test('washer is a void from floor through carcass; both adjoining units have sid
   assert.ok(after.walls[0].boxes[0].doors.every(d=>d.startCm+d.widthCm<=100.05||d.startCm>=159.95));
   const cut=collectCutMasterParts(after);assert.ok(!cut.some(x=>x.unitId===b.units?.find(u=>u.kind==='machine')?.id));
 });
-test('wall sink unit owns bowl footprint only; no double rack on stepped upper',()=>{
+test('wall sink rack is 80cm where possible; no double rack on stepped upper',()=>{
   const p=make(300),w=p.walls[0],b=w.boxes[0];
   const lower=createEmptyBox('wall',0,300),upper=createEmptyBox('wall-deep',0,300);
   lower.elevY=145;upper.elevY=205;w.boxes.push(lower,upper);
   w.appliances=[{id:'sink',kind:'sink',offsetX:70,width:132,boxId:b.id,sinkModel:'steel-tray-right'}];
   initializeProjectUnits(p);
   assert.equal(lower.units?.filter(u=>u.kind==='dish-rack').length,1);
+  assert.equal(lower.units?.find(u=>u.kind==='dish-rack')?.widthCm,80);
   assert.equal(upper.units?.filter(u=>u.kind==='dish-rack').length,0);
   const designed=applySmartKitchenDesign(p).next;
   for(const box of designed.walls[0].boxes)for(const d of box.doors)assert.ok(box.units?.some(u=>d.startCm>=u.startCm-.05&&d.startCm+d.widthCm<=u.endCm+.05));

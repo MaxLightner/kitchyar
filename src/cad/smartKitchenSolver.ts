@@ -24,7 +24,7 @@ import {
 } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts } from './unitPlanner';
-import { attachUnitContents, installLiveSeams, liveBayFronts, resolveCabinetUnits, unitToBay, planLiveUnitBays, synchronizeLiveUnitLayouts } from './liveUnitLayout';
+import { attachUnitContents, installLiveSeams, liveBayFronts, frontsCoverSpan, isVoidUnit, resolveCabinetUnits, unitToBay, planLiveUnitBays, synchronizeLiveUnitLayouts } from './liveUnitLayout';
 import { generateKitchenShell, missingSmartEquipment, type SmartShellOptions } from './smartKitchenShell';
 import {
   BlockedZone,
@@ -453,8 +453,14 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
         let added=0;
         for(const bay of bays) {
-          if(box.doors.some(d=>d.startCm<bay.end-.05&&d.startCm+d.widthCm>bay.start+.05))continue;
-          const fronts=liveBayFronts(bay,targetDoorStyle,box);
+          const existing=box.doors.filter(d=>d.startCm<bay.end-.05&&d.startCm+d.widthCm>bay.start+.05);
+          if(existing.length){
+            if(box.wardrobePlan||box.linkedToBoxId||bay.kind==='corner'||bay.kind==='oven'||isVoidUnit(bay)||frontsCoverSpan(existing,bay.start,bay.end))continue;
+            const ids=new Set(existing.map(d=>d.id));
+            box.doors=box.doors.filter(d=>!ids.has(d.id));box.handles=box.handles.filter(h=>!ids.has(h.doorId));
+          }
+          const fronts=liveBayFronts(bay,existing[0]?.doorStyle??targetDoorStyle,box);
+          if(existing[0]?.finish)for(const d of fronts)d.finish=existing[0].finish;
           box.doors.push(...fronts);
           added+=fronts.length;
         }

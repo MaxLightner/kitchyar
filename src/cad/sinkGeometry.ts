@@ -67,3 +67,36 @@ export function sinkMachineConflict(machine:Pick<ApplianceItem,'offsetX'|'width'
   const bowl=applianceSupport(sink,wall);
   return machine.offsetX<bowl.end+clearance-.005&&machine.offsetX+machine.width>bowl.start-clearance+.005;
 }
+
+/** The worktop deck determines the preferred carcass; bowl support remains a
+ * separate physical collision constraint. Only installed laundry equipment
+ * occupying a tray may reduce the sink's cabinet footprint. */
+export function sinkCabinetSpan(sink:ApplianceItem,wall:Wall,box:CabinetBox){
+  const bowl=applianceSupport(sink,wall);
+  let start=Math.max(sink.offsetX,box.offsetX),end=Math.min(sink.offsetX+sink.width,box.offsetX+box.width);
+  for(const a of wall.appliances){
+    if(!isLaundryMachine(a)||a.boxId!==box.id||!overlapsSinkDeck(a,sink)||sinkMachineConflict(a,sink,wall))continue;
+    if(a.offsetX+a.width<=bowl.start)start=Math.max(start,a.offsetX+a.width);
+    if(a.offsetX>=bowl.end)end=Math.min(end,a.offsetX);
+  }
+  return {start,end,hasTray:bowl.hasTray};
+}
+
+/** A dish rack is a separate upper cabinet, ideally 80cm, above the bowl.
+ * Choose the lowest usable tier and do not cross another appliance opening. */
+export function sinkRackSpan(sink:ApplianceItem,wall:Wall){
+  const bowl=applianceSupport(sink,wall),center=(bowl.start+bowl.end)/2;
+  const uppers=wall.boxes.filter(b=>['wall','wall-deep'].includes(b.type)&&!b.linkedToBoxId&&Math.min(b.offsetX+b.width,bowl.end)-Math.max(b.offsetX,bowl.start)>=Math.min(40,bowl.end-bowl.start)-.05).sort((a,b)=>a.elevY-b.elevY);
+  for(const box of uppers){
+    let free=[{start:box.offsetX,end:box.offsetX+box.width}];
+    for(const a of wall.appliances.filter(a=>a.kind==='gas'||a.kind==='microwave'&&a.boxId===box.id)){
+      free=free.flatMap(f=>a.offsetX>=f.end||a.offsetX+a.width<=f.start?[f]:[{start:f.start,end:Math.min(f.end,a.offsetX)},{start:Math.max(f.start,a.offsetX+a.width),end:f.end}].filter(q=>q.end-q.start>=50));
+    }
+    const choices=free.filter(f=>f.end-f.start>=50&&Math.min(f.end,bowl.end)-Math.max(f.start,bowl.start)>=Math.min(40,bowl.end-bowl.start)-.05).flatMap(f=>{
+      const width=Math.min(80,f.end-f.start),desired=Math.min(f.end-width,Math.max(f.start,center-width/2));
+      return [desired,f.start,f.end-width].map(start=>({boxId:box.id,start,end:start+width,hasTray:false,score:Math.abs(start+width/2-center)+[start-f.start,f.end-start-width].reduce((n,g)=>n+(g>.05&&g<35?50:0),0)+(80-width)*2}));
+    }).sort((a,b)=>a.score-b.score);
+    if(choices.length)return choices[0];
+  }
+  return undefined;
+}

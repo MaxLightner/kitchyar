@@ -188,7 +188,7 @@ test('a moving cooktop does not decorate neighboring bare carcasses from its old
   }
 });
 
-test('installed washing and dishwasher move under the sink tray and replace a generated pantry',async()=>{
+test('installed washing and dishwasher reduce the sink footprint only under the tray',async()=>{
   const {moveApplianceHierarchically,placeApplianceWithCabinetRules}=await import('./doorRules');
   const {applianceSupport}=await import('./sinkGeometry');
   for(const kind of ['washing','dishwasher'] as const){
@@ -199,8 +199,8 @@ test('installed washing and dishwasher move under the sink tray and replace a ge
     w.appliances.push({id:'machine',kind,boxId:b.id,offsetX:bowl.end+25,width:60});
     synchronizeLiveUnitLayouts(before,p);
     let designed=applySmartKitchenDesign(p).next;w=designed.walls[0];b=w.boxes[0];
-    const pantry=b.units!.find(u=>u.kind==='pantry'&&u.endCm<=bowl.end+26);
-    assert.ok(pantry,'expected initial pantry between bowl and machine');
+    const initial=b.units!.find(u=>u.kind==='sink')!;
+    assert.ok(initial.endCm>=Math.min(sink.width,bowl.end+25)-.05);
     const previous=clone(designed),target=+(bowl.end+1).toFixed(1);
     const result=moveApplianceHierarchically(w,designed.walls,'machine',target,designed.cornerOwners,{exact:true,refitAdjacentDoors:true});
     assert.ok(result);assert.ok(Math.abs(result.offsetX-target)<.11);
@@ -209,7 +209,7 @@ test('installed washing and dishwasher move under the sink tray and replace a ge
     assert.equal(machine.widthCm,60);
     assert.ok(machine.startCm<sink.width);
     assert.ok(!b.doors.some(d=>d.startCm<machine.endCm-.05&&d.startCm+d.widthCm>machine.startCm+.05));
-    assert.ok(!b.units!.some(u=>u.id===pantry.id&&u.kind==='pantry'&&u.endCm<=machine.startCm+.05));
+    assert.equal(b.units!.find(u=>u.kind==='sink')?.endCm,machine.startCm);
     assert.ok(w.appliances.some(a=>a.id===sink.id));
   }
 });
@@ -232,4 +232,71 @@ test('sink movement cannot clip the bowl through a machine, even when the tray m
  const moved=moveApplianceHierarchically(wall,[wall],sink.id,attempted.offsetX,{}, {exact:true});
  assert.equal(sinkMachineConflict(machine,sink,wall),false);
  if(moved)assert.notEqual(moved.offsetX,attempted.offsetX);
+});
+
+test('110cm tray sink gets two 55cm doors, full coverage, and an 80cm rack',async()=>{
+  const {computeDoorBrushPreview,applyDoorBrushPreview,resizeDoorSafely}=await import('./doorRules');
+  const {initializeProjectUnits,frontsCoverSpan}=await import('./liveUnitLayout');
+  const {applianceSupport}=await import('./sinkGeometry');
+  const p=make(330),w=p.walls[0],b=w.boxes[0],upper=createEmptyBox('wall',0,330);
+  upper.elevY=150;w.boxes.push(upper);
+  const sink={id:'sink110',kind:'sink' as const,boxId:b.id,offsetX:100,width:110,sinkModel:'sink-double-flat-chrome' as const};
+  w.appliances.push(sink);initializeProjectUnits(p);
+  assert.ok(applianceSupport(sink,w).end-applianceSupport(sink,w).start<110);
+  const u=b.units!.find(u=>u.kind==='sink')!;
+  assert.deepEqual([u.startCm,u.endCm],[100,210]);
+  assert.equal(upper.units!.find(u=>u.kind==='dish-rack')?.widthCm,80);
+  const preview=computeDoorBrushPreview(b,160,'vertical',1,0,0,[],35);
+  assert.ok(preview.ok,preview.reason);assert.deepEqual(preview.items.map(d=>d.widthCm),[55,55]);
+  assert.deepEqual(preview.items.map(d=>d.hingeSide),['left','right']);
+  const before=clone(p);assert.ok(applyDoorBrushPreview(b,160,preview).ok);
+  synchronizeLiveUnitLayouts(before,p);
+  let doors=b.doors.filter(d=>d.unitId===u.id);
+  assert.ok(frontsCoverSpan(doors,100,210));assert.equal(doors.length,2);
+  assert.equal(computeDoorBrushPreview(b,160,'horizontal',1,0,0,[]).ok,false);
+  resizeDoorSafely(b,doors[0].id,50,[]);
+  assert.ok(frontsCoverSpan(doors,100,210));
+  resizeDoorSafely(b,doors[1].id,40,[]);
+  assert.ok(frontsCoverSpan(doors,100,210));
+  const designed=applySmartKitchenDesign(p).next;
+  const db=designed.walls[0].boxes[0],du=db.units!.find(u=>u.kind==='sink')!;
+  assert.ok(frontsCoverSpan(db.doors.filter(d=>d.unitId===du.id),100,210));
+});
+test('both tray orientations reserve the whole sink deck until a machine actually occupies it',async()=>{
+  const {applianceSupport,sinkMachineConflict}=await import('./sinkGeometry');
+  for(const model of ['steel-tray-left','steel-tray-right'] as const){
+    const p=make(330),w=p.walls[0],b=w.boxes[0],sink={id:'sink',kind:'sink' as const,boxId:b.id,offsetX:100,width:110,sinkModel:model};
+    w.appliances=[sink];const full=planLiveUnitBays(b,w).find(u=>u.kind==='sink')!;
+    assert.deepEqual([full.start,full.end],[100,210]);
+    const bowl=applianceSupport(sink,w);
+    const machine={id:'wm',kind:'washing' as const,boxId:b.id,offsetX:model==='steel-tray-left'?bowl.start-61:bowl.end+1,width:60};
+    assert.equal(sinkMachineConflict(machine,sink,w),false);w.appliances.push(machine);
+    const bays=planLiveUnitBays(b,w),reduced=bays.find(u=>u.kind==='sink')!,m=bays.find(u=>u.kind==='machine')!;
+    assert.ok(reduced.end-reduced.start<110);
+    assert.ok(reduced.start<=bowl.start+.05&&reduced.end>=bowl.end-.05);
+    assert.ok(m.end<=reduced.start+.05||m.start>=reduced.end-.05);
+    w.appliances=[sink];assert.equal(planLiveUnitBays(b,w).find(u=>u.kind==='sink')!.end,210);
+  }
+});
+test('reload repairs a legacy sink with two stranded 35cm doors',async()=>{
+  const {initializeProjectUnits,frontsCoverSpan}=await import('./liveUnitLayout');
+  const p=make(330),w=p.walls[0],b=w.boxes[0];
+  w.appliances=[{id:'sink',kind:'sink',boxId:b.id,offsetX:100,width:110,sinkModel:'sink-double-flat-chrome'}];
+  initializeProjectUnits(p);
+  const u=b.units!.find(u=>u.kind==='sink')!;
+  b.unitLayoutVersion=2;
+  b.doors=[{id:'bad1',kind:'door',unitId:u.id,startCm:110,widthCm:35,drawerRatios:[]},{id:'bad2',kind:'door',unitId:u.id,startCm:145,widthCm:35,drawerRatios:[]}];
+  initializeProjectUnits(p);
+  const restored=b.units!.find(u=>u.kind==='sink')!;
+  const doors=b.doors.filter(d=>d.unitId===restored.id);
+  assert.deepEqual(doors.map(d=>d.widthCm),[55,55]);assert.ok(frontsCoverSpan(doors,100,210));
+  assert.equal(w.appliances[0].offsetX,100);
+});
+test('ordinary live brush covers the complete body rather than the requested partial leaf width',async()=>{
+  const {computeDoorBrushPreview,applyDoorBrushPreview}=await import('./doorRules');
+  const {frontsCoverSpan}=await import('./liveUnitLayout');
+  const p=make(110);activate(p);const b=p.walls[0].boxes[0];
+  const preview=computeDoorBrushPreview(b,90,'vertical',1,0,0,[],35);
+  assert.ok(preview.ok,preview.reason);assert.ok(applyDoorBrushPreview(b,90,preview).ok);
+  assert.deepEqual(b.doors.map(d=>d.widthCm),[55,55]);assert.ok(frontsCoverSpan(b.doors,0,110));
 });

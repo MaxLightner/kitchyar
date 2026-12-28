@@ -4,7 +4,7 @@ import { builtinInstallation, isUpper as isUpperInstallation } from './builtinIn
 import { sinkSupport, applianceSupport, trayDeckSupported, isLaundryMachine, sinkMachineConflict } from './sinkGeometry';
 import { defaultHandleLengthCm, allowedHandleOrient } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
-import { chooseLiveOffset, isLiveRun, isVoidUnit, adjustableEquipment, equipmentUnitMax, allowanceKey, unitToBay } from './liveUnitLayout';
+import { chooseLiveOffset, isLiveRun, isVoidUnit, adjustableEquipment, equipmentUnitMax, allowanceKey, unitToBay, liveBayFronts } from './liveUnitLayout';
 import {
   APPLIANCE_CONFIGS,
   BOX_PRESETS,
@@ -313,12 +313,15 @@ export interface DoorPreviewResult {
   reason?: string;
   compartment?: { key: string; doorId?: string };
   replaceSpan?: { startCm: number; endCm: number };
+  canonicalUnitId?: string;
   items: Array<{
     startCm: number;
     widthCm: number;
     kind: DoorKind;
     drawerRatios: number[];
     drawerBand?: { position: 'top' | 'bottom'; ratio: number };
+    hingeSide?: DoorUnit['hingeSide'];
+    hardwareKind?: HardwareKind;
   }>;
 }
 
@@ -1044,6 +1047,38 @@ export function computeDoorBrushPreview(
     }
   }
 
+  // A live carcass owns its complete frontage. The brush cannot leave an
+  // independently placed leaf stranded inside the body.
+  const unit=box.liveUnitLayout&&!box.wardrobePlan&&!box.linkedToBoxId&&box.units?.find(u=>cursorCmInBox>=u.startCm-.001&&(cursorCmInBox<u.endCm||u.endCm===box.width&&cursorCmInBox<=u.endCm));
+  if(unit&&!isVoidUnit(unit)&&unit.kind!=='corner'&&unit.kind!=='oven'){
+    const w=unit.endCm-unit.startCm, start=unit.startCm;
+    const upper=box.type==='wall'||box.type==='wall-deep';
+    const fail=(reason:string):DoorPreviewResult=>({ok:false,reason,items:[]});
+    const result=(items:DoorPreviewResult['items']):DoorPreviewResult=>({ok:true,items,canonicalUnitId:unit.id,replaceSpan:{startCm:start,endCm:unit.endCm}});
+    if(unit.kind==='sink'){
+      if(orient==='horizontal')return fail('زیر سینک باید در لولایی داشته باشد');
+      return result(liveBayFronts(unitToBay(unit),box.preferredDoorStyle,box));
+    }
+    if(unit.kind==='pantry'||unit.kind==='gas')return result(liveBayFronts(unitToBay(unit),box.preferredDoorStyle,box));
+    if(orient==='horizontal'){
+      if(upper){
+        if(w<MIN_LIFT_DOOR_CM-.05||w>MAX_LIFT_DOOR_CM+.05)return fail('عرض یونیت برای در جکی مناسب نیست');
+        return result([{startCm:start,widthCm:w,kind:'lift',drawerRatios:getWallHorizontalDrawerRatios(box)}]);
+      }
+      const pat=DRAWER_PATTERNS[drawerPatternIdx%DRAWER_PATTERNS.length];
+      if(w<DRAWER_MIN_CM-.05||w>DRAWER_MAX_CM+.05)return fail('عرض یونیت برای کشو مناسب نیست');
+      if(!pat.drawerBand)return result([{startCm:start,widthCm:w,kind:'drawer',drawerRatios:[...pat.ratios]}]);
+    }
+    const min=Math.ceil((w-.05)/MAX_DOOR_CM),max=Math.floor((w+.05)/MIN_DOOR_CM);
+    if(max<min||max<1)return fail('عرض این یونیت برای در لولایی مناسب نیست؛ عرض بدنه را اصلاح کنید');
+    const count=Math.max(min,Math.min(max,verticalCount));
+    const band=orient==='horizontal'?DRAWER_PATTERNS[drawerPatternIdx%DRAWER_PATTERNS.length].drawerBand:undefined;
+    return result(Array.from({length:count},(_,i)=>{
+      const a=+(start+w*i/count).toFixed(2),e=+(start+w*(i+1)/count).toFixed(2);
+      return {startCm:a,widthCm:+(e-a).toFixed(2),kind:'door' as const,drawerRatios:[],hingeSide:i%2===0?'left' as const:'right' as const,drawerBand:band};
+    }));
+  }
+
   if (existingDoor) {
     if (orient === 'horizontal') {
       const isWall = box.type === 'wall' || box.type === 'wall-deep';
@@ -1449,6 +1484,9 @@ export function applyDoorBrushPreview(
     kind: it.kind,
     drawerRatios: [...it.drawerRatios],
     ...(it.drawerBand ? { drawerBand: { ...it.drawerBand } } : {}),
+    ...(it.hingeSide?{hingeSide:it.hingeSide}:{}),
+    ...(it.hardwareKind?{hardwareKind:it.hardwareKind}:{}),
+    ...(preview.canonicalUnitId?{unitId:preview.canonicalUnitId,doorStyle:box.preferredDoorStyle}:{}),
   });
 
   if (preview.replaceSpan) {
@@ -1456,15 +1494,18 @@ export function applyDoorBrushPreview(
     const removedIds = new Set(
       box.doors
         .filter((d) => {
+          if(preview.canonicalUnitId)return d.unitId===preview.canonicalUnitId||d.startCm<endCm-.05&&d.startCm+d.widthCm>startCm+.05;
           const mid = d.startCm + d.widthCm / 2;
           return mid >= startCm - 0.5 && mid <= endCm + 0.5;
         })
         .map((d) => d.id)
     );
+    const prior=box.doors.filter(d=>removedIds.has(d.id));
     box.doors = box.doors.filter((d) => !removedIds.has(d.id));
     box.handles = box.handles.filter((h) => !removedIds.has(h.doorId));
 
     const created: DoorUnit[] = preview.items.map(mapItemToDoor);
+    if(preview.canonicalUnitId)for(const d of created){const old=prior.find(p=>d.startCm+d.widthCm/2>=p.startCm&&d.startCm+d.widthCm/2<=p.startCm+p.widthCm)??prior[0];if(old){d.doorStyle=old.doorStyle??d.doorStyle;d.finish=old.finish;}}
     box.doors.push(...created);
     box.doors.sort((a, b) => a.startCm - b.startCm);
     for (const c of created) {
@@ -3465,6 +3506,13 @@ export function resizeDoorSafely(
   const door = sorted[idx];
   const nextDoor = idx < sorted.length - 1 ? sorted[idx + 1] : null;
 
+  if(box.liveUnitLayout&&!box.wardrobePlan&&door.unitId){
+    const unit=box.units?.find(u=>u.id===door.unitId);
+    if(unit){
+      if(nextDoor?.unitId===unit.id&&Math.abs(nextDoor.startCm-door.startCm-door.widthCm)<.05)resizeDoorSeamCoupled(box,door.id,newWidthCm-door.widthCm);
+      return door.widthCm; // outer leaf edges are attached to the carcass
+    }
+  }
   let maxRight = box.unitDividers.reduce((edge, seam) =>
     seam > door.startCm + 0.1 ? Math.min(edge, seam) : edge, box.width);
   if (nextDoor) maxRight = Math.min(maxRight, nextDoor.startCm);
@@ -3519,6 +3567,17 @@ export function resizeDrawerUnitWidthCm(
   if (idx === -1) return { ok: false, widthCm: 0 };
   const door = sorted[idx];
   if (door.kind !== 'drawer') return { ok: false, widthCm: door.widthCm };
+  if(box.liveUnitLayout&&!box.wardrobePlan&&door.unitId){
+    const unit=box.units?.find(u=>u.id===door.unitId);
+    if(unit&&Math.abs(door.startCm-unit.startCm)<.05&&Math.abs(door.startCm+door.widthCm-unit.endCm)<.05){
+      const width=Math.max(DRAWER_MIN_CM,Math.min(DRAWER_MAX_CM,Math.round(desiredWidthCm)));
+      const seam=edge==='left'?unit.startCm:unit.endCm;
+      const target=edge==='left'?unit.endCm-width:unit.startCm+width;
+      const resized=resizeUnitDividerWithDoorsSync(box,seam,target,blockedZones);
+      if(!resized?.ok)return {ok:false,widthCm:door.widthCm,message:'لبهٔ بدنه یا دهانهٔ تجهیز ثابت است'};
+      return {ok:true,widthCm:edge==='left'?unit.endCm-resized.seamCm:resized.seamCm-unit.startCm};
+    }
+  }
 
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
   const usable = getBoxUsableFrontSpan(box, blockedZones);
