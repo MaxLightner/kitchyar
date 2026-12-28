@@ -1,4 +1,8 @@
 import { normalizeKitchenHandles } from './frontLeafModel';
+import { applyKitchenStylePreset } from './stylePresets';
+import { DEFAULT_PROJECT_SETTINGS } from './constants';
+import { isLaundryMachine, overlapsSinkDeck, sinkMachineConflict } from './sinkGeometry';
+import { defaultHandleLengthCm } from './handleGeometry';
 import { MAX_DOOR_CM, MAX_LIFT_DOOR_CM, MIN_DOOR_CM, MIN_LIFT_DOOR_CM } from './constants';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
 import {
@@ -244,6 +248,7 @@ function installMissingSmartHandles(
   if (box.type === 'fridge') return 0;
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
   let added = 0;
+  defaultStyle=box.preferredHandleStyle??defaultStyle;
 
   for (const door of box.doors) {
     if (door.kind === 'fridge' || door.kind === 'open' || door.kind === 'rail') continue;
@@ -261,7 +266,7 @@ function installMissingSmartHandles(
           yRatio: door.kind === 'lift' ? 0.78 : 0.5,
           orient: 'horizontal',
           style: defaultStyle,
-          lengthCm: 16,
+          lengthCm: defaultHandleLengthCm(defaultStyle),
         });
         added++;
       }
@@ -279,7 +284,7 @@ function installMissingSmartHandles(
         yRatio: 0.86,
         orient: 'horizontal',
         style: defaultStyle,
-        lengthCm: 16,
+        lengthCm: defaultHandleLengthCm(defaultStyle),
       });
       added++;
       continue;
@@ -298,7 +303,7 @@ function installMissingSmartHandles(
       yRatio,
       orient: 'vertical',
       style: defaultStyle,
-      lengthCm: 16,
+      lengthCm: defaultHandleLengthCm(defaultStyle),
     });
     added++;
   }
@@ -312,7 +317,7 @@ function installMissingSmartHandles(
  * preserving corner clearances and existing walls/openings/appliances.
  */
 export function applySmartKitchenDesign(project: ProjectState, options: SmartShellOptions = {}): SmartDesignResult {
-  const next: ProjectState = JSON.parse(JSON.stringify(project));
+  let next: ProjectState = JSON.parse(JSON.stringify(project));
   if (!next.walls.length) {
     return {
       next,
@@ -325,14 +330,19 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     };
   }
 
+  const preset=options.stylePreset;
+  if(preset){
+    next.designStyle=preset.designStyle;
+    next.settings={...DEFAULT_PROJECT_SETTINGS,...next.settings,defaultHoodKind:preset.defaultHoodKind};
+  }
   const shell=generateKitchenShell(next,options);
   const totalBoxes=next.walls.reduce((sum,w)=>sum+w.boxes.filter(b=>b.type!=='fridge').length,0);
   if (!totalBoxes) return {next,changed:false,changedBoxes:0,placedDoors:0,placedHandles:0,syncedAppliances:0,
     summary:'فضای قابل استفاده برای یونیت پیدا نشد؛ ابعاد دیوار و بازشوها را بررسی کنید.'};
 
   const designStyle = next.designStyle || 'modern';
-  const targetDoorStyle: DoorStyle = designStyle === 'neoclassic' ? 'cnc' : 'flat';
-  const targetHandleStyle: HandleStyle = designStyle === 'neoclassic' ? 'knob' : 'simple';
+  const targetDoorStyle: DoorStyle = preset?.doorStyle??(designStyle === 'neoclassic' ? 'cnc' : 'flat');
+  const targetHandleStyle: HandleStyle = preset?.handleStyle??(designStyle === 'neoclassic' ? 'knob' : 'simple');
   const defaultHoodKind = next.settings?.defaultHoodKind || 'chimney';
 
   let changedBoxes = shell.boxesAdded;
@@ -348,7 +358,16 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     for(const wall of next.walls){
       const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
       for(const box of wall.boxes.filter(b=>b.type==='base'&&b.liveUnitLayout)){
-        for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&['washing','dishwasher','sink','gas'].includes(a.kind))){
+        // Repair invalid auto-generated old placements. Do not delete or
+        // relocate manually installed equipment. Newly placed laundry
+        // machines are not repeatedly pushed toward the sink by balancing.
+        for(const machine of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&isLaundryMachine(a))){
+          if(!wall.appliances.some(a=>a.kind==='sink'&&sinkMachineConflict(machine,a,wall)))continue;
+          const moved=moveApplianceHierarchically(wall,next.walls,machine.id,machine.offsetX,next.cornerOwners,{exact:true});
+          if(moved)syncedAppliances++;
+          else{wall.appliances=wall.appliances.filter(a=>a.id!==machine.id);syncedAppliances++;}
+        }
+        for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&['sink','gas'].includes(a.kind))){
           const original=app.offsetX;
           const usable=getBoxEquipmentFrontSpan(box,zones);
           const cost=(w:Wall,b:CabinetBox,x:number)=>smartFrontBalanceCost(b,w,zones)+Math.abs(x-original)*.18;
@@ -360,6 +379,11 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
             const trial=structuredClone(wall),b=trial.boxes.find(q=>q.id===box.id)!;
             const move=moveApplianceHierarchically(trial,next.walls.map(w=>w.id===wall.id?trial:w),app.id,x,next.cornerOwners,{exact:true});
             if(!move||Math.abs(move.offsetX-x)>.05)continue;
+            if(app.kind==='sink'){
+              const shifted=trial.appliances.find(a=>a.id===app.id)!;
+              // Never introduce tray overlap merely to equalize fronts.
+              if(trial.appliances.some(a=>isLaundryMachine(a)&&(sinkMachineConflict(a,shifted,trial)||overlapsSinkDeck(a,shifted)&&!overlapsSinkDeck(a,app))))continue;
+            }
             const score=cost(trial,b,x);
             if(score<bestCost-.01){best=x;bestCost=score;}
           }
@@ -529,6 +553,12 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     }
   }
 
+  // Apply material and hardware ONLY after the style-aware shell, appliances
+  // and carcasses are solved. Ordinary styling never invokes the shell.
+  if(preset){
+    const styled=applyKitchenStylePreset(next,preset,true,undefined,true);
+    if(styled){next=styled.next;changedBoxes++;}
+  }
   // Clear stale sub-selections in case door ids shifted
   next.doorsLocked = false;
   next.doorsHidden = false;

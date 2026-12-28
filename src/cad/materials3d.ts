@@ -629,7 +629,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
       ...readSurfaceFinish(settings, 0, cfg.roughness, appearance),
     });
     mat.userData.sceneReflection = true;
-    if(surface.library){mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
+    if(surface.library){mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height,woodGrain:!!cfg.woodGrain};}
     bodyCache.set(key, mat);
     return mat;
   };
@@ -701,7 +701,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     };
     mat.customProgramCacheKey = () => 'door-fragment-normal-5mm-clearcoat-v2';
     mat.userData.sceneReflection = true;
-    if(surface.library){mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
+    if(surface.library){mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height,woodGrain:!!cfg.woodGrain};}
     doorCache.set(key, mat);
     return mat;
   };

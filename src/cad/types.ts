@@ -281,6 +281,8 @@ export interface CabinetBox {
   liveUnitLayout?: boolean;
   shelves: ShelfItem[];
   handles: HandleItem[];
+  /** Default for newly derived fronts after a kitchen-wide style. */
+  preferredHandleStyle?: HandleStyle;
   frames?: BoxFrameItem[];
   facadeMount?: FacadeMount;
   drawerRailClearanceCm?: number;
@@ -497,6 +499,7 @@ export interface ProjectState {
   countertopFinish?: CountertopFinishId;
   skipStylePrompt?: boolean;
   smartLayoutVariant?: number;
+  kitchenStylePresetId?: string;
   settings?: ProjectSettings;
   arCalibration?: ArCalibrationState;
 }

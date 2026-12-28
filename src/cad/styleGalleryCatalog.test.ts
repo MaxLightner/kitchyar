@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {
   STYLE_FAMILIES, STYLE_TONES, STYLE_RESEARCH_REFERENCES, PRESET_GALLERY_METADATA,
   getPresetGalleryMetadata, getStyleResearchReferences,
@@ -22,7 +23,7 @@ test('research metadata only contains linked, non-executable observations', () =
   for (const reference of STYLE_RESEARCH_REFERENCES) {
     assert.equal(reference.referenceOnly, true);
     assert.ok(reference.sourceUrl.startsWith('https://'));
-    assert.ok(reference.imageUrl.startsWith('https://'));
+    assert.ok(reference.imageUrl.startsWith('https://'));assert.ok(existsSync('public/assets/style-research/'+reference.id+'.webp'),reference.id);
     assert.ok(reference.materialInterpretation);
     assert.equal(getPresetGalleryMetadata(reference.id), undefined);
   }

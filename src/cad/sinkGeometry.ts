@@ -57,3 +57,13 @@ export function trayDeckSupported(wall:Wall,box:CabinetBox,start:number,width:nu
   for(const b of candidates){if(b.offsetX>covered+.5)break;if(b.offsetX+b.width>covered)covered=b.offsetX+b.width;if(covered>=start+width-.05)return true;}
   return false;
 }
+
+/** A machine may overlap a countertop-only tray but never a bowl support. */
+export const isLaundryMachine=(a:Pick<ApplianceItem,'kind'>)=>a.kind==='washing'||a.kind==='dishwasher';
+export function overlapsSinkDeck(machine:Pick<ApplianceItem,'offsetX'|'width'>,sink:Pick<ApplianceItem,'offsetX'|'width'>):boolean{
+  return machine.offsetX<sink.offsetX+sink.width-.005&&machine.offsetX+machine.width>sink.offsetX+.005;
+}
+export function sinkMachineConflict(machine:Pick<ApplianceItem,'offsetX'|'width'>,sink:ApplianceItem,wall:Wall,clearance=1):boolean{
+  const bowl=applianceSupport(sink,wall);
+  return machine.offsetX<bowl.end+clearance-.005&&machine.offsetX+machine.width>bowl.start-clearance+.005;
+}

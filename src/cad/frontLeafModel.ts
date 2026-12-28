@@ -49,7 +49,10 @@ export function normalizeFrontHandle(box:CabinetBox,door:DoorUnit,h:HandleItem,s
 }
 export function normalizeKitchenHandles(box:CabinetBox,smart=false):number {
   let changed=0;
-  box.handles=box.handles.map(h=>{
+  const unique=new Map<string,HandleItem>();
+  for(const h of box.handles)unique.set(h.doorId+':'+(h.rowIndex??0),h);
+  changed+=box.handles.length-unique.size;
+  box.handles=[...unique.values()].map(h=>{
     const d=box.doors.find(d=>d.id===h.doorId);
     if(!d)return h;
     const v=normalizeFrontHandle(box,d,h,smart);
@@ -84,7 +87,11 @@ export function projectedLeaf(box:CabinetBox,parent:DoorUnit,shape:DoorUnit,id:s
     drawerRatios:hardware==='lift-bifold'?[.5]:[],frontCutHinges:false,tallDoorSplit:false,lowerDrawers:undefined,drawerBand:undefined};
 }
 export function frontPanelHandles(box:CabinetBox,door:DoorUnit):HandleItem[]{
-  if(!door.frontLeafParentId)return box.handles.filter(h=>h.doorId===door.id).map(h=>normalizeFrontHandle(box,door,h));
+  if(!door.frontLeafParentId){
+    const rows=new Map<number,HandleItem>();
+    for(const h of box.handles)if(h.doorId===door.id)rows.set(h.rowIndex??0,h);
+    return [...rows.values()].map(h=>normalizeFrontHandle(box,door,h));
+  }
   if(!door.frontLeafHandle)return [];
   return door.hardwareKind==='lift-bifold'?[door.frontLeafHandle,{...door.frontLeafHandle,id:door.id+':handle:1',rowIndex:1}]:[door.frontLeafHandle];
 }

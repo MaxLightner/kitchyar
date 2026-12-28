@@ -303,7 +303,7 @@ export const CARCASS_STILE_CM = 5;
 export const MIN_SHELF_GAP_CM = 25;
 export const DEFAULT_DOOR_CM = 60;
 export const DEFAULT_COLUMN_DEPTH_CM = 35;
-export const COUNTERTOP_CM = 3;
+export const COUNTERTOP_CM = 5;
 export const PLINTH_CM = 10;
 export const FRIDGE_TOP_GAP_CM = 10;
 export const FRIDGE_FRAME_CM = 5; // 5cm architectural surround box frame
@@ -311,22 +311,22 @@ export const FRAME_WIDTH_OPTIONS = [3, 5, 7, 9, 11] as const;
 export const APRON_SINK_DEPTH_CM = 20;
 export const CORNER_FILLER_CM = 5; // 5cm clearance filler stile so adjacent corner doors never clash
 
-export const WALL_LOWER_ELEV_CM = 145;
-export const WALL_LOWER_HEIGHT_CM = 75; // Top = 220cm (matches tall & over-fridge top)
+export const WALL_LOWER_ELEV_CM = 150;
+export const WALL_LOWER_HEIGHT_CM = 70; // Top = 220cm (matches tall & over-fridge top)
 export const WALL_DOUBLE_LOWER_H_CM = 30;
 export const WALL_DOUBLE_UPPER_ELEV_CM = WALL_LOWER_ELEV_CM + WALL_DOUBLE_LOWER_H_CM;
 
 export const COUNTERTOP_THICKNESS_OPTIONS = [3, 5, 7] as const;
 
 export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
-  wallHeightCm: 265,
-  baseHeightCm: 86,
+  wallHeightCm: 300,
+  baseHeightCm: 90,
   plinthCm: 10,
-  countertopCm: 3,
+  countertopCm: 5,
   countertopTopEdge: 'square',
   countertopBottomEdge: 'square',
-  wallCabElevCm: 145,
-  wallCabHeightCm: 75,
+  wallCabElevCm: 150,
+  wallCabHeightCm: 70,
   hdrIntensity: 2,
   cameraLightIntensity: 1,
   ambientLightIntensity: 0.06,
@@ -580,7 +580,7 @@ export interface BoxPresetConfig {
 export const BOX_PRESETS: Record<BoxKind, BoxPresetConfig> = {
   base: {
     name: 'زمینی',
-    height: 86, // 10 plinth + 72 carcass + 4 countertop
+    height: 90, // 10 plinth + 75 carcass + 5 countertop
     depth: 60,
     elevY: 0,
     plinth: PLINTH_CM,

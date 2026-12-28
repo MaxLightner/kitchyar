@@ -1,7 +1,7 @@
 import { projectedLeaf, frontPanelHandles, hardwareAllowed, normalizeFrontHandle } from './frontLeafModel';
 import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
 import { builtinInstallation, isUpper as isUpperInstallation } from './builtinInstallation';
-import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
+import { sinkSupport, applianceSupport, trayDeckSupported, isLaundryMachine, sinkMachineConflict } from './sinkGeometry';
 import { defaultHandleLengthCm, allowedHandleOrient } from './handleGeometry';
 import { drawerSupportSeams } from './drawerMounting';
 import { chooseLiveOffset, isLiveRun, isVoidUnit, adjustableEquipment, equipmentUnitMax, allowanceKey, unitToBay } from './liveUnitLayout';
@@ -77,7 +77,7 @@ export function createWall(
   x2Cm: number,
   y2Cm: number,
   flipSide: 1 | -1 = 1,
-  wallHeightCm = 265
+  wallHeightCm = 300
 ): Wall {
   const dx = x2Cm - x1Cm;
   const dy = y2Cm - y1Cm;
@@ -2444,6 +2444,8 @@ export function placeApplianceWithCabinetRules(
     hoodModel?: HoodModel;
     washingCapacityKg?: WashingCapacityKg;
     desiredElevY?: number;
+    /** Automatic first pass reserves the full sink. */
+    avoidSinkTray?: boolean;
   }
 ): { ok: boolean; appliance?: ApplianceItem; replaced?: boolean; message: string } {
   const cfg = APPLIANCE_CONFIGS[kind];
@@ -2642,8 +2644,11 @@ export function placeApplianceWithCabinetRules(
     // Countertop sink/gas: replace other countertop items, NEVER delete an under-counter builtin-oven unless replacing another gas/sink
     return other.kind !== 'builtin-oven' && other.kind !== 'microwave';
   });
+  const machineSinkBlockers: ApplianceSpan[] = opts?.avoidSinkTray
+    ? wall.appliances.filter(a=>a.kind==='sink').map(a=>[a.offsetX-1,a.offsetX+a.width+1])
+    : protectedSinkSpans(wall, blocked);
   const safeMachineX = isMachine ? nearestClearApplianceOffset(desiredClamped, minX, maxX, width,
-    [...protectedSinkSpans(wall, blocked),
+    [...machineSinkBlockers,
       ...wall.appliances.filter(app => app !== directHit && app.kind !== 'sink' && conflictsWithOther(app, elevY))
         .map((app): ApplianceSpan => [app.offsetX, app.offsetX + app.width])]) : undefined;
   if (isMachine && safeMachineX === undefined) {
@@ -2651,7 +2656,16 @@ export function placeApplianceWithCabinetRules(
   }
 
   const replaced=Boolean(directHit);
-  const overlapsAny=(x:number)=>{if(support.hasTray&&!trayDeckSupported(wall,targetBox,x-support.start,deckWidth))return true;return wall.appliances.some(other=>{if(other===directHit || !conflictsWithOther(other,elevY))return false;const full=support.hasTray&&other.kind!=='washing'&&other.kind!=='dishwasher';const left=full?x-support.start:x,right=full?left+deckWidth:x+width;return left<other.offsetX+other.width-1&&right>other.offsetX+1;});};
+  const overlapsAny=(x:number)=>{
+    if(support.hasTray&&!trayDeckSupported(wall,targetBox,x-support.start,deckWidth))return true;
+    return wall.appliances.some(other=>{
+      if(other===directHit || !conflictsWithOther(other,elevY))return false;
+      const full=support.hasTray&&!isLaundryMachine(other);
+      const left=full?x-support.start:x,right=full?left+deckWidth:x+width;
+      if(kind==='sink'&&isLaundryMachine(other))return left<other.offsetX+other.width+1-.005&&right>other.offsetX-1+.005;
+      return left<other.offsetX+other.width-1&&right>other.offsetX+1;
+    });
+  };
 
   let offsetX = safeMachineX ?? desiredClamped;
   const hob=kind==='builtin-oven'&&targetBox.type==='base'?
@@ -2752,7 +2766,7 @@ export function placeApplianceWithCabinetRules(
     if(!overlapsAny(aligned))offsetX=aligned;
   }
   if (targetBox.liveUnitLayout && targetBox.type === 'base' && !cornerSide && !hob) {
-    const sinkClearance = isMachine ? protectedSinkSpans(wall, blocked) : [];
+    const sinkClearance = isMachine ? machineSinkBlockers : [];
     const snapped = chooseLiveOffset(targetBox, wall, kind, width, desiredClamped, minX, maxX,
       x => !overlapsAny(x) && sinkClearance.every(([a,b]) => x+width<=a+.005 || x>=b-.005),
       directHit?.id);
@@ -3835,7 +3849,7 @@ function getPhysicalDoorSections(box:CabinetBox,door:DoorUnit,wall:Wall,includeI
     return pts.slice(1).map((y,i)=>{
       const sectionHeight=y-pts[i];
       const autoTop=box.type==='tall'&&!door.lowerDrawers&&!door.frontCutHinges&&
-        i===pts.length-2&&sectionHeight>=15&&sectionHeight<=MAX_LIFT_LEAF_HEIGHT_CM+.05&&
+        i===pts.length-2&&sectionHeight>=35&&sectionHeight<=MAX_LIFT_LEAF_HEIGHT_CM+.05&&
         panel.door.widthCm<=MAX_LIFT_DOOR_CM&&panel.door.hardwareKind!=='pantry-pullout';
       return {...panel,door:autoTop?{...panel.door,kind:'lift' as const,hardwareKind:'hinged' as const,hingeSide:undefined,drawerRatios:[]}:panel.door,
         trimBottom:pts[i],trimTop:h-y,compartmentKey:(panel.compartmentKey??'wardrobe-height')+':'+i};
@@ -4067,10 +4081,11 @@ export function getFreeMoveRangeForBox(
  * carrying all attached appliances and linked over-fridge cabinets along with it.
  */
 /** Two separately manufactured bodies, constrained to one shared horizontal footprint and seam. */
-export function createSteppedUpperBoxes(offsetX:number,width:number,settings?:ProjectSettings): [CabinetBox,CabinetBox] {
+export function createSteppedUpperBoxes(offsetX:number,width:number,settings?:ProjectSettings,totalHeight?:number): [CabinetBox,CabinetBox] {
   const lower=createEmptyBox('wall',offsetX,width,{settings});
   const upper=createEmptyBox('wall-deep',offsetX,width,{settings});
-  lower.height=25;upper.height=75;
+  const total=Math.max(55,totalHeight??100);
+  lower.height=total>100?Math.max(30,Math.min(50,Math.round(total*.30))):25;upper.height=total-lower.height;
   lower.depth=32;upper.depth=58;
   upper.elevY=lower.elevY+lower.height;
   lower.name='هوایی پله‌ای – پایین';upper.name='هوایی پله‌ای – بالا';
@@ -4508,6 +4523,13 @@ export function moveApplianceHierarchically(
     const safe = nearestClearApplianceOffset(target, minX, maxX, app.width, occupied);
     if (safe === undefined) return null;
     target = safe;
+  }
+
+  // Protect the bowl in both movement directions.
+  if(app.kind==='sink'){
+    const trial={...app,offsetX:target};
+    if(wall.appliances.some(a=>isLaundryMachine(a)&&sinkMachineConflict(a,trial,wall)))return null;
+    if(parentBox&&applianceSupport(trial,wall).hasTray&&!trayDeckSupported(wall,parentBox,target,app.width))return null;
   }
 
   // Live runs have one structural transaction, applied by synchronizeLiveUnitLayouts.
@@ -5811,16 +5833,17 @@ export function applyHandlesToBoxDoors(
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
 
   for (const door of targets) {
-    const wasHandleless = box.handles.some(h => h.doorId === door.id && h.style === 'handleless');
     box.handles = box.handles.filter(h => h.doorId !== door.id);
     if (style === 'handleless') {
       if (door.kind === 'door' && (!door.hardwareKind || door.hardwareKind === 'hinged')) door.hardwareKind = 'push-to-open';
-      box.handles.push({ id: uid('hand'), doorId: door.id, rowIndex: 0, xRatio: 0.5, yRatio: 0.5,
-        orient, style, lengthCm: 0 });
-      count++;
+      const rows=door.kind==='drawer'||door.kind==='lift'?door.drawerRatios.length+1:1;
+      for(let rowIndex=0;rowIndex<rows;rowIndex++){
+        box.handles.push({id:uid('hand'),doorId:door.id,rowIndex,xRatio:.5,yRatio:.5,orient,style,lengthCm:0});
+        count++;
+      }
       continue;
     }
-    if (wasHandleless && door.hardwareKind === 'push-to-open') door.hardwareKind = 'hinged';
+    if (door.hardwareKind === 'push-to-open') door.hardwareKind = 'hinged';
 
     if (door.kind === 'drawer' || (door.kind === 'lift' && door.drawerRatios.length > 0)) {
       const rowCount = door.drawerRatios.length + 1;

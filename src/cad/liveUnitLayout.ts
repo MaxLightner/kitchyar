@@ -139,14 +139,24 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
   }
   const fixed = equipmentBays(box, wall, from, to);
   applyEquipmentAllowances(box,fixed,from,to);
+  // Optimize a sink bay against its actual bowl and adjacent usable space,
+  // rather than enforcing exactly 80cm or a pair of 40cm doors.
   for(let i=0;i<fixed.length;i++){
     const b=fixed[i],w=b.end-b.start;
-    if(b.kind!=='sink'||w<=60+EPS||w>=80-EPS||box.equipmentUnitAllowances?.[allowanceKey(b)])continue;
-    const need=80-w;
-    const left=b.start-(fixed[i-1]?.end??from), right=(fixed[i+1]?.start??to)-b.end;
-    if(right>=need-EPS)b.end=round(b.end+need);
-    else if(left>=need-EPS)b.start=round(b.start-need);
-    else if(left+right>=need-EPS){b.start=round(b.start-left);b.end=round(b.end+need-left);}
+    if(b.kind!=='sink'||w>=80-EPS||w>=40-EPS&&w<=60+EPS||box.equipmentUnitAllowances?.[allowanceKey(b)])continue;
+    const left=b.start-(fixed[i-1]?.end??from),right=(fixed[i+1]?.start??to)-b.end;
+    const targets=w<40-EPS?[40]:[90,100,80];
+    const useful=(n:number)=>n<=EPS||n>=MIN_DOOR_CM-EPS;
+    let best:{l:number;r:number;score:number}|undefined;
+    for(const target of targets){
+      const need=target-w;if(need<0||need>left+right+EPS)continue;
+      for(const l of [0,need,need/2,Math.min(left,need),Math.max(0,need-right)]){
+        const r=need-l;if(l>left+EPS||r>right+EPS)continue;
+        const score=(useful(left-l)?0:100)+(useful(right-r)?0:100)+Math.abs(target-90)*.15+Math.abs(l-r)*.05;
+        if(!best||score<best.score)best={l,r,score};
+      }
+    }
+    if(best&&(best.score<100||w<40-EPS)){b.start=round(b.start-best.l);b.end=round(b.end+best.r);}
   }
   // A cooktop is centered on its body. Absorb a sliver only when the opposite
   // side can grow by exactly the same amount without leaving another sliver.
@@ -198,7 +208,7 @@ export function liveBayFronts(bay: LiveBay, style: DoorStyle = 'flat', box?: Cab
   }
   if (bay.kind==='gas' || bay.kind==='drawers') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'drawer',drawerRatios:[.22,.54]}];
   if (bay.kind==='pantry' && box && isUpper(box)) return [];
-  if (bay.kind==='pantry' || (bay.kind==='sink' && w<40-EPS)) return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'door',hardwareKind:'pantry-pullout'}];
+  if (bay.kind==='pantry') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'door',hardwareKind:'pantry-pullout'}];
   if (bay.kind==='lift' || bay.kind==='dish-rack'||bay.kind==='hood-hidden') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'lift',drawerRatios:box?getWallHorizontalDrawerRatios(box):[]}];
   const count=w>=80-EPS?2:1;
   // Sink fronts must remain hinged even where a drawer would be attractive.
@@ -238,7 +248,8 @@ export function attachUnitContents(box:CabinetBox,addHandles=false,prior?:Cabine
   if(addHandles)for(const d of box.doors){
     if(['open','rail','fridge'].includes(d.kind))continue;
     const h=d.kind==='drawer'||d.kind==='lift';
-    for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style:'simple',lengthCm:16,orient:h?'horizontal':'vertical',xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:d.kind==='lift' ? .82 : h ? .5 : isUpper(box) ? .82 : .18});
+    const exemplar=box.handles.find(x=>x.doorId===d.id);
+    for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style:exemplar?.style??box.preferredHandleStyle??(d.hardwareKind==='push-to-open'?'handleless':'simple'),lengthCm:exemplar?.lengthCm??(box.preferredHandleStyle==='handleless'||d.hardwareKind==='push-to-open'?0:16),orient:exemplar?.orient??(h?'horizontal':'vertical'),xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:d.kind==='lift' ? .82 : h ? .5 : isUpper(box) ? .82 : .18});
   }
   if(addHandles)normalizeKitchenHandles(box);
 }
@@ -331,8 +342,10 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
     for(const d of fronts){
       if(!valid(d)||usedDoors.has(d.id))continue;
       d.unitId=u.id;next.push(d);usedDoors.add(d.id);
-      const handles=[...sourceHandles,...incomingHandles].filter(h=>h.doorId===d.id);
-      for(const h of handles)if(!nextHandles.some(x=>x.id===h.id))nextHandles.push({...h});
+      // Incoming edits (including a style change) replace the previous row.
+      const byRow=new Map<number,typeof box.handles[number]>();
+      for(const h of [...sourceHandles,...incomingHandles])if(h.doorId===d.id)byRow.set(h.rowIndex??0,h);
+      for(const h of byRow.values())nextHandles.push({...h});
     }
   }
   box.doors=next.sort((a,b)=>a.startCm-b.startCm);box.handles=nextHandles;

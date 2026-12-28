@@ -134,8 +134,8 @@ export interface StyleResearchReference {
 }
 
 /**
- * Linked research from the independent Iranian-market review. Image files are not
- * copied to the public repository. Online references are not approved CAD recipes.
+ * Attributed research with local lightweight previews from the reviewed archive.
+ * Research references are not executable CAD recipes.
  */
 export const STYLE_RESEARCH_REFERENCES: readonly StyleResearchReference[] = [
   {

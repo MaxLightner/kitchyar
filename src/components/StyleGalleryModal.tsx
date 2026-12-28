@@ -15,14 +15,15 @@ interface StyleGalleryModalProps {
   onClose: () => void;
   /** Home-screen research browsing does not enter or modify a CAD project. */
   browseOnly?: boolean;
+  /** Choose a recipe for the wizard without applying it to this scene. */
+  smartDesign?: boolean;
 }
 
 /** A linked photo is an observation, not an approved or executable CAD recipe. */
-function ResearchCard({ reference, showOnlineImages }: {
-  reference: StyleResearchReference;
-  showOnlineImages: boolean;
-}) {
+function ResearchCard({ reference }: {reference: StyleResearchReference}) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [preview,setPreview]=useState(false);
+  const photo=import.meta.env.BASE_URL+'assets/style-research/'+reference.id+'.webp';
   const attributes = [
     ['نما', reference.frontAppearance], ['دستگیره', reference.handles],
     ['کابینت قدی', reference.tallUnits], ['هود', reference.hood],
@@ -32,25 +33,20 @@ function ResearchCard({ reference, showOnlineImages }: {
   return (
     <article data-testid={'style-research-' + reference.id}
       className="rounded-xl border border-slate-200 bg-white overflow-hidden min-w-0 flex flex-col">
-      <a href={reference.imageUrl} target="_blank" rel="noopener noreferrer"
-        aria-label={'مشاهده تصویر مرجع: ' + reference.title}
+      <button type="button" onClick={()=>setPreview(true)} disabled={imageFailed}
+        aria-label={'پیش‌نمایش تصویر مرجع: '+reference.title}
         className="aspect-[16/10] bg-slate-100 relative flex items-center justify-center overflow-hidden">
-        {showOnlineImages && !imageFailed ? (
-          <img src={reference.imageUrl} alt={reference.title} loading="lazy"
-            referrerPolicy="no-referrer" decoding="async"
-            onError={() => setImageFailed(true)}
-            className="w-full h-full object-cover" />
-        ) : (
-          <span className="flex flex-col items-center gap-2 text-slate-500 p-3 text-[13px] text-center">
-            <ImageOff className="w-6 h-6" />
-            {imageFailed ? 'تصویر در دسترس نیست؛ مشاهده در منبع' : 'مشاهده تصویر آنلاین'}
-          </span>
-        )}
-        <span className="absolute top-2 right-2 px-2 py-1 rounded-md bg-slate-900/85 text-white text-xs font-bold">
-          مرجع طراحی
-        </span>
-        <ExternalLink className="absolute top-2 left-2 w-4 h-4 p-0.5 bg-white rounded text-slate-700" />
-      </a>
+        {!imageFailed?<img src={photo} alt={reference.title} loading="lazy" decoding="async" onError={()=>setImageFailed(true)} className="w-full h-full object-cover"/>:
+          <span className="flex flex-col items-center gap-2 text-slate-500 p-3 text-[13px]"><ImageOff className="w-6 h-6"/>تصویر در دسترس نیست</span>}
+        <span className="absolute top-2 right-2 px-2 py-1 rounded-md bg-slate-900/85 text-white text-xs font-bold">فقط مرجع</span>
+      </button>
+      {preview&&<div className="fixed inset-0 z-[150] bg-black/80 flex items-center justify-center p-5" role="dialog" aria-label="تصویر مرجع" onClick={()=>setPreview(false)}>
+        <div className="max-w-3xl w-full bg-white rounded-xl p-3" onClick={e=>e.stopPropagation()}>
+          <div className="flex items-center justify-between p-2"><strong>{reference.title}</strong><button type="button" aria-label="بستن تصویر" onClick={()=>setPreview(false)}><X className="w-6 h-6"/></button></div>
+          <img src={photo} alt={reference.title} className="max-h-[70vh] w-full object-contain"/>
+          <p className="text-sm p-2">{reference.sourceTitle}</p>
+        </div>
+      </div>
       <div className="p-3 space-y-2 flex-1">
         <h4 className="text-sm font-black text-slate-900">{reference.title}</h4>
         <p className="text-[13px] leading-5 text-slate-600">{reference.frontAppearance}</p>
@@ -81,12 +77,12 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
   onApplyStyle,
   onClose,
   browseOnly = false,
+  smartDesign = false,
 }) => {
   const [activeFamily, setActiveFamily] = useState<StyleFamilyId>('linear');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [applying, setApplying] = useState(false);
+  const applying=false;
   const [applyCabinetModel, setApplyCabinetModel] = useState(true);
-  const [showOnlineImages, setShowOnlineImages] = useState(true);
 
   const family = STYLE_FAMILIES.find(item => item.id === activeFamily)!;
   const selectedPreset = KITCHEN_STYLE_PRESETS.find(preset => {
@@ -101,22 +97,11 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
   };
 
   // Existing application path remains intact; new research cards cannot enter it.
-  const handleConfirmApply = async () => {
-    if (browseOnly || !selectedPreset || applying) return;
-    setApplying(true);
-    let resolved: KitchenStylePreset = selectedPreset;
-    try {
-      const resp = await fetch(`./assets/styles/${selectedPreset.id}.json`, { cache: 'no-store' });
-      if (resp.ok) {
-        const parsed = (await resp.json()) as Partial<KitchenStylePreset>;
-        if (parsed && parsed.cabinetFinish && parsed.doorStyle) resolved = { ...selectedPreset, ...parsed };
-      }
-    } catch {
-      // Preserve offline behavior of embedded legacy presets.
-    } finally {
-      setApplying(false);
-    }
-    onApplyStyle(resolved, applyCabinetModel);
+  const handleConfirmApply = () => {
+    if(browseOnly||!selectedPreset||applying)return;
+    // The same vetted local recipe is used in both the CAD and wizard;
+    // obsolete network JSON must not override handle types or material IDs.
+    onApplyStyle(selectedPreset,smartDesign||applyCabinetModel);
     onClose();
   };
 
@@ -129,7 +114,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
             <div>
-              <h2 className="text-base font-black text-slate-900">استایل آشپزخانه</h2>
+              <h2 className="text-base font-black text-slate-900">{smartDesign?'استایل طراحی هوشمند':'استایل آشپزخانه'}</h2>
               <p className="text-[13px] text-slate-500">یک سبک انتخاب کنید و نمونه‌های روشن و تیره را ببینید.</p>
             </div>
           </div>
@@ -161,12 +146,9 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
             <div className="min-w-0 flex-1">
               <h3 className="text-base font-black text-slate-900">{family.title}</h3>
               <p className="text-[13px] leading-5 mt-1 text-slate-600">{family.definition}</p>
-              <p className="mt-1 text-[13px] leading-5 text-slate-500">مرجع‌های تحقیق از منبع آنلاین نمایش داده می‌شوند و هنوز قابل اعمال نیستند.</p>
+              <p className="mt-1 text-[13px] leading-5 text-slate-500">نمونه‌های قابل اعمال از مرجع‌های صرفاً تصویری جدا هستند.</p>
             </div>
-            <label className="inline-flex items-center gap-2 text-[13px] font-bold text-slate-700">
-              <input type="checkbox" checked={showOnlineImages} onChange={event => setShowOnlineImages(event.target.checked)} />
-              نمایش تصویرهای آنلاین
-            </label>
+
           </div>
           {STYLE_TONES.map((tone, index) => {
             const presets = KITCHEN_STYLE_PRESETS.filter(preset => {
@@ -199,9 +181,9 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
                             (browseOnly ? 'border-slate-200 cursor-default' : isSelected ? 'border-indigo-600 ring-2 ring-indigo-500/40 shadow-lg bg-indigo-50/20' : 'border-slate-200 hover:border-indigo-400 hover:shadow-md')}>
                           <div className="w-full">
                             <div className="aspect-[16/10] bg-slate-100 overflow-hidden relative">
-                              <img src={preset.image} alt={preset.title} loading="lazy" className="w-full h-full object-cover" />
+                              <img src={import.meta.env.BASE_URL+preset.image.replace(/^\.\//,'')} alt={preset.title} loading="lazy" className="w-full h-full object-cover" />
                               <span className="absolute top-2 right-2 px-2 py-1 rounded-md bg-emerald-800/90 text-white text-xs font-bold">
-                                استایل فعلی
+                                قابل اعمال
                               </span>
                               {isSelected && (
                                 <span className="absolute top-2 left-2 w-6 h-6 rounded-full bg-indigo-600 text-white inline-flex items-center justify-center shadow">
@@ -231,7 +213,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
                         </button>
                       );
                     })}
-                    {references.map(reference => <ResearchCard key={reference.id} reference={reference} showOnlineImages={showOnlineImages} />)}
+                    {references.map(reference => <ResearchCard key={reference.id} reference={reference} />)}
                   </div>
                 )}
               </section>
@@ -249,11 +231,11 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
           <div className="text-[13px] font-bold text-slate-600 truncate">
             {selectedPreset ? `انتخاب‌شده: ${selectedPreset.title}` : 'برای اعمال، یک استایل فعلی انتخاب کنید'}
           </div>
-          <label className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+          {!smartDesign&&<label className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
             <input type="checkbox" checked={applyCabinetModel} disabled={applying}
               onChange={event => setApplyCabinetModel(event.target.checked)} />
             مدل کابینت هم اعمال شود
-          </label>
+          </label>}
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={onClose}
               className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[13px] font-bold transition">
@@ -262,7 +244,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
             <button type="button" data-testid="apply-selected-style-btn" disabled={!selectedPreset || applying} onClick={handleConfirmApply}
               className="h-9 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 transition active:scale-95">
               <Check className="w-3.5 h-3.5" />
-              <span>{applying ? 'در حال اعمال...' : 'اعمال استایل'}</span>
+              <span>{smartDesign?'انتخاب برای طراحی':'اعمال استایل'}</span>
             </button>
           </div>
         </footer>

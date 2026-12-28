@@ -122,7 +122,7 @@ test('applySmartKitchenDesign splits 75cm lift doors <=60cm, shelves wall/base u
     { id: 'b4', startCm: 125, widthCm: 35, kind: 'door', drawerRatios: [] },
     { id: 'b5', startCm: 160, widthCm: 100, kind: 'drawer', drawerRatios: [0.33, 0.67] },
   ];
-  const wallCab = createEmptyBox('wall', 0, 260); // 75cm tall
+  const wallCab = createEmptyBox('wall', 0, 260); wallCab.height=75; // Explicit historical 75cm test fixture
   w.boxes.push(base, wallCab);
   w.appliances.push({ id: 's1', kind: 'sink', boxId: base.id, offsetX: 0, width: 90, sinkModel: 'steel-2' });
 
@@ -175,9 +175,9 @@ test('tall and fridge upper follow regular or stepped upper top, not unrelated t
   const next=makeProject([createWall('long',0,0,900,0)]);
   generateKitchenShell(next,{equipment:['fridge','sink','gas','builtin-oven'],stepped:true});
   const boxes=next.walls[0].boxes;
-  assert.equal(boxes.find(b=>b.type==='tall')?.height,245);
+  assert.equal(boxes.find(b=>b.type==='tall')?.height,250);
   const above=boxes.find(b=>b.linkedToBoxId)!;
-  assert.equal(above.elevY+above.height,245);
+  assert.equal(above.elevY+above.height,250);
 });
 
 test('smart L kitchen retains a real accessible corner with equipment outside access zone',()=>{
@@ -205,4 +205,43 @@ test('manual adjacent live rows create a real corner; equipment insertion cannot
   assert.ok(r.ok&&r.appliance);
   assert.ok(r.appliance.offsetX>=cornerBox.offsetX+span.startCm-.05);
   assert.ok(r.appliance.offsetX+r.appliance.width<=cornerBox.offsetX+span.endCm+.05);
+});
+
+// Regression: prefer untouched sink deck when normal appliance space exists.
+test('automatic design reserves full sink deck and never overlaps bowl; compact fallback is tray-only',async()=>{
+ const {overlapsSinkDeck,sinkMachineConflict}=await import('./sinkGeometry');
+ for(const width of [270,620]){
+  const w=createWall('A',0,0,width,0),b=createEmptyBox('base',0,width);b.liveUnitLayout=true;w.boxes=[b];
+  w.appliances=[{id:'sink',kind:'sink',boxId:b.id,offsetX:80,width:106,sinkModel:'steel-tray-right'}];
+  const p=makeProject([w]);initializeProjectUnits(p);
+  const result=applySmartKitchenDesign(p,{equipment:['washing'],compactFallback:true}).next;
+  const wall=result.walls[0],sink=wall.appliances.find(a=>a.kind==='sink')!,machine=wall.appliances.find(a=>a.kind==='washing')!;
+  assert.ok(machine);assert.equal(sinkMachineConflict(machine,sink,wall),false);
+  assert.equal(overlapsSinkDeck(machine,sink),false);
+ }
+ // No full-deck space on either side: a tray-backed machine is legal.
+ const w=createWall('compact',0,0,110,0),b=createEmptyBox('base',0,110);b.liveUnitLayout=true;w.boxes=[b];
+ w.appliances=[{id:'sink',kind:'sink',boxId:b.id,offsetX:0,width:106,sinkModel:'steel-tray-right'}];
+ const result=applySmartKitchenDesign(makeProject([w]),{equipment:['washing'],compactFallback:true}).next;
+ const wall=result.walls[0],sink=wall.appliances.find(a=>a.kind==='sink')!,machine=wall.appliances.find(a=>a.kind==='washing');
+ if(machine){assert.equal(sinkMachineConflict(machine,sink,wall),false);assert.ok(overlapsSinkDeck(machine,sink));}
+});
+test('style-aware smart shell varies tall storage, finish, hood and top height before layout',async()=>{
+ const {KITCHEN_STYLE_PRESETS}=await import('./stylePresets');
+ const preset=(id:string)=>KITCHEN_STYLE_PRESETS.find(x=>x.id===id)!;
+ const options={equipment:['fridge','sink','gas','washing'] as const};
+ const make=()=>makeProject([createWall('long',0,0,900,0,1,280)]);
+ const linear=applySmartKitchenDesign(make(),{...options,stylePreset:preset('modern-oak')}).next;
+ const integrated=applySmartKitchenDesign(make(),{...options,stylePreset:preset('graphite'),upperToCeiling:true}).next;
+ const tall=(p:ProjectState)=>p.walls.flatMap(w=>w.boxes.filter(b=>b.type==='tall')).reduce((n,b)=>n+b.width,0);
+ assert.ok(tall(integrated)>tall(linear));
+ assert.equal(integrated.cabinetFinish,'charcoal');
+ assert.ok(integrated.walls[0].appliances.filter(a=>a.kind==='gas').every(a=>a.hoodKind==='hidden'));
+ assert.ok(integrated.walls[0].boxes.some(b=>b.type==='wall'&&b.elevY+b.height===280));
+ assert.ok(integrated.walls[0].boxes.filter(b=>b.type!=='fridge').flatMap(b=>b.handles).every(h=>h.style==='handleless'));
+});
+test('new construction dimensions separate body, kick, countertop and upper clearance',()=>{
+ const w=createWall('default',0,0,500,0),base=createEmptyBox('base',0,300),upper=createEmptyBox('wall',0,300);
+ assert.equal(w.height,300);assert.equal(base.height-base.plinth-base.countertopCm,75);
+ assert.equal(base.plinth,10);assert.equal(base.countertopCm,5);assert.equal(upper.height,70);assert.equal(upper.elevY-base.height,60);
 });

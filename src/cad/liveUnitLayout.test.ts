@@ -218,3 +218,18 @@ test('upper live bays never generate a pantry pullout',()=>{
   w.boxes.push(b);const bays=planLiveUnitBays(b,w);
   assert.ok(bays.every(x=>x.kind!=='pantry'));
 });
+
+test('sink movement cannot clip the bowl through a machine, even when the tray may overlap',async()=>{
+ const {sinkMachineConflict,applianceSupport}=await import('./sinkGeometry');
+ const {moveApplianceHierarchically}=await import('./doorRules');
+ const wall=createWall('A',0,0,260,0),box=createEmptyBox('base',0,260);box.liveUnitLayout=true;wall.boxes=[box];
+ const sink={id:'sink',kind:'sink' as const,boxId:box.id,offsetX:20,width:106,sinkModel:'steel-tray-right' as const};
+ const machine={id:'machine',kind:'washing' as const,boxId:box.id,offsetX:135,width:60};
+ wall.appliances=[sink,machine];
+ assert.equal(sinkMachineConflict(machine,sink,wall),false);
+ const attempted={...sink,offsetX:machine.offsetX-(applianceSupport(sink,wall).start-sink.offsetX)};
+ assert.ok(sinkMachineConflict(machine,attempted,wall));
+ const moved=moveApplianceHierarchically(wall,[wall],sink.id,attempted.offsetX,{}, {exact:true});
+ assert.equal(sinkMachineConflict(machine,sink,wall),false);
+ if(moved)assert.notEqual(moved.offsetX,attempted.offsetX);
+});

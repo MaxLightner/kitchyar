@@ -124,7 +124,7 @@ import {
   setActiveProjectId as persistActiveProjectId,
   upsertProjectRecord,
 } from './cad/projectStorage';
-import { applyKitchenStylePreset, KitchenStylePreset } from './cad/stylePresets';
+import { applyKitchenStylePreset, KITCHEN_STYLE_PRESETS, KitchenStylePreset } from './cad/stylePresets';
 import { applySmartKitchenDesign } from './cad/smartKitchenSolver';
 import { recommendedSmartEquipment, type SmartEquipment } from './cad/smartKitchenShell';
 import { Maximize2, Minimize2, Undo2, Redo2, ZoomIn, Grid3X3, BrickWall, DoorClosed } from 'lucide-react';
@@ -366,6 +366,9 @@ export default function App() {
   const [revisionMenuOpen, setRevisionMenuOpen] = useState(false);
   const [managedSettingsId,setManagedSettingsId]=useState<string|null>(null);
   const [smartEquipment,setSmartEquipment]=useState<SmartEquipment[]|null>(null);
+  const [smartStyle,setSmartStyle]=useState<KitchenStylePreset|null>(null);
+  const [smartStylePicker,setSmartStylePicker]=useState(false);
+  const [smartUpperMode,setSmartUpperMode]=useState<'style'|'70'|'90'|'ceiling'>('style');
   const [smartReport,setSmartReport]=useState<string[]|null>(null);
   const [doorToolbarHost,setDoorToolbarHost]=useState<HTMLDivElement|null>(null);
   const [hideFloor,setHideFloor]=useState(false);
@@ -1352,7 +1355,7 @@ export default function App() {
     (xCm: number, yCm: number) => {
       const next = cloneProject(project);
       if (!next.columns) next.columns = [];
-      const col = createRoomColumn(xCm, yCm, next.settings?.wallHeightCm || 265);
+      const col = createRoomColumn(xCm, yCm, next.settings?.wallHeightCm || 300);
       next.columns.push(col);
       next.selectedColumnId = col.id;
       next.selectedOpeningId = null;
@@ -3295,11 +3298,15 @@ export default function App() {
     const hasEquipment=Object.keys(smartEquipmentLabels).some(k=>existingEquipment(k as SmartEquipment));
     const length=project.walls.filter(w=>!w.cabinetAxis).reduce((n,w)=>n+w.length,0);
     setSmartEquipment(hasEquipment?[]:recommendedSmartEquipment(project));
+    setSmartStyle(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)??null);
+    setSmartStylePicker(false);setSmartUpperMode('style');
   });
   const handleSmartDesign=(equipment:SmartEquipment[])=>{
     setSmartEquipment(null);
     const source=getProject();
-    const res=applySmartKitchenDesign(source,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel});
+    const res=applySmartKitchenDesign(source,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel,
+      stylePreset:smartStyle??undefined,upperToCeiling:smartUpperMode==='ceiling',upperHeightCm:smartUpperMode==='70'?70:smartUpperMode==='90'?90:undefined});
+    if(smartStyle)setHoodKind(smartStyle.defaultHoodKind);
     if(res.changed){
       if(res.firstWallId)res.next.activeWallId=res.firstWallId;
       if(res.firstBoxId)res.next.activeBoxId=res.firstBoxId;
@@ -3309,6 +3316,7 @@ export default function App() {
     }
     const messages:string[]=[];
     const apps=res.next.walls.flatMap(w=>w.appliances);
+    for(const old of source.walls.flatMap(w=>w.appliances).filter(a=>a.smartGenerated&&(a.kind==='washing'||a.kind==='dishwasher'))){if(!apps.some(a=>a.id===old.id))messages.push('برای '+smartEquipmentLabels[old.kind]+' فضای امن کنار سینک پیدا نشد؛ تجهیز خودکار حذف شد.');}
     for(const k of equipment){
       const placed=k==='fridge'?res.next.walls.some(w=>w.boxes.some(b=>b.type==='fridge')):apps.some(a=>a.kind===k);
       if(!placed)messages.push('فضای مناسب برای '+smartEquipmentLabels[k]+' پیدا نشد.');
@@ -3881,7 +3889,7 @@ export default function App() {
               onSelectDrawBoxKind={setDrawBoxKind}
               onFinalizeArWalls={(walls) => {
                 const base = getProject();
-                setMeasurement({label:'ارتفاع دیوار',initial:base.settings?.wallHeightCm||265,min:1,max:1000,base,resolve:height=>{const next=cloneProject(base);for(const wall of walls) if(!hasWallSegment(next.walls,wall)) next.walls.push({...wall,height});next.activeWallId=next.walls[next.walls.length-1]?.id||null;return next;}});
+                setMeasurement({label:'ارتفاع دیوار',initial:base.settings?.wallHeightCm||300,min:1,max:1000,base,resolve:height=>{const next=cloneProject(base);for(const wall of walls) if(!hasWallSegment(next.walls,wall)) next.walls.push({...wall,height});next.activeWallId=next.walls[next.walls.length-1]?.id||null;return next;}});
                 setTool('select');
               }}
               onAddWall={(wall) => {
@@ -4620,10 +4628,19 @@ export default function App() {
 
       {pendingTransition&&<div data-testid="edit-tool-transition" role="dialog" aria-modal="true" dir="rtl" className="fixed inset-0 z-[250] flex items-center justify-center bg-black/50 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-4"><h2 className="font-bold text-lg">تغییرات این مرحله ثبت نشده‌اند</h2><div className="flex gap-2"><button data-testid="edit-transition-confirm" type="button" className="flex-1 rounded-lg bg-emerald-700 text-white font-bold p-3" onClick={()=>{finishEdit(true);setPendingTransition(null);pendingTransition();}}>تأیید و ادامه</button><button data-testid="edit-transition-cancel" type="button" className="flex-1 rounded-lg border font-bold p-3" onClick={()=>{finishEdit(false);setPendingTransition(null);pendingTransition();}}>لغو تغییرات</button></div></section></div>}
       {smartReport&&<div role="dialog" aria-modal="true" aria-label="گزارش تکمیل طرح" dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl space-y-3"><h2 className="font-extrabold">نتیجه تکمیل طرح</h2>{smartReport.map(m=><p key={m} className="text-sm">{m}</p>)}<button type="button" className="w-full h-10 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>setSmartReport(null)}>بستن</button></section></div>}
-      {smartEquipment!==null&&<div role="dialog" aria-modal="true" aria-label="تکمیل هوشمند آشپزخانه" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" dir="rtl">
+      {smartEquipment!==null&&!smartStylePicker&&<div role="dialog" aria-modal="true" aria-label="تکمیل هوشمند آشپزخانه" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" dir="rtl">
         <section className="w-full max-w-md max-h-[85dvh] overflow-auto rounded-xl bg-white shadow-2xl p-4 space-y-3">
           <h2 className="text-lg font-extrabold">طراحی هوشمند</h2>
-          <p className="text-sm text-slate-600">تجهیزات مورد نیاز را انتخاب کنید. موارد موجود حفظ می‌شوند؛ اگر جا کم باشد مدل کوچک‌تر پیشنهاد و نصب می‌شود یا کمبود فضا اعلام خواهد شد.</p>
+          <p className="text-sm text-slate-600">استایل و تجهیزات را پیش از طراحی انتخاب کنید. استایل در طرح جدید روی نوع و تعداد یونیت‌ها، هود و نما اثر دارد؛ تجهیزات دستی موجود حفظ می‌شوند.</p>
+          <button type="button" onClick={()=>setSmartStylePicker(true)} className="w-full rounded-lg border p-2 flex items-center gap-3 text-right">
+            {smartStyle&&<img src={import.meta.env.BASE_URL+smartStyle.image.replace(/^\.\//,'')} alt="" className="w-20 h-14 rounded object-cover"/>}
+            <span className="flex-1 text-sm font-bold">{smartStyle?smartStyle.title:'انتخاب استایل از گالری'}<span className="block text-xs text-slate-500">{smartStyle?'تغییر استایل':'بدون انتخاب: طراحی با تنظیمات فعلی'}</span></span><span>❯</span>
+          </button>
+          <label className="block text-sm font-bold">ارتفاع هوایی
+            <select className="w-full mt-1 border rounded-lg p-2" value={smartUpperMode} onChange={e=>setSmartUpperMode(e.target.value as typeof smartUpperMode)}>
+              <option value="style">پیشنهاد سبک (پیش‌فرض ساده ۷۰ سانت)</option><option value="70">۷۰ سانت</option><option value="90">۹۰ سانت</option><option value="ceiling">تا سقف واقعی</option>
+            </select>
+          </label>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(smartEquipmentLabels) as SmartEquipment[]).map(kind=><label key={kind} className="flex items-center gap-2 rounded-lg border p-3 text-sm font-bold">
               <input type="checkbox" checked={existingEquipment(kind)||smartEquipment.includes(kind)} disabled={existingEquipment(kind)} onChange={e=>setSmartEquipment(prev=>prev?(e.target.checked?[...prev,kind]:prev.filter(k=>k!==kind)):null)}/>
@@ -4633,6 +4650,7 @@ export default function App() {
           <div className="flex gap-2"><button type="button" className="flex-1 h-11 rounded-lg border font-bold" onClick={()=>setSmartEquipment(null)}>انصراف</button><button type="button" data-testid="smart-design-confirm" className="flex-1 h-11 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>handleSmartDesign(smartEquipment)}>تکمیل طرح</button></div>
         </section>
       </div>}
+      {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
       {overlap && tool === 'select' && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}

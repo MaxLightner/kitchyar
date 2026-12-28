@@ -36,13 +36,13 @@ export function wardrobeHeightSeams(box:CabinetBox,wall?:Wall):number[]{
     if(drawerHeights.length&&drawerHeights[0]>=18&&drawerHeights.every(v=>Math.abs(v-drawerHeights[0])<.05)){
       y=drawerHeights[0];cuts.push(y);
     }
-    while(h-y>cap+.05){y+=Math.min(cap,h-y-18);cuts.push(y);}
+    while(h-y>cap+.05){y+=Math.min(cap,h-y-35);cuts.push(y);}
     return cuts;
   }
   const origin=box.elevY+box.plinth;
   const adjacent=wall?.boxes.filter(b=>b.id!==box.id&&['base','wall','wall-deep'].includes(b.type)&&Math.min(Math.abs(b.offsetX+b.width-box.offsetX),Math.abs(box.offsetX+box.width-b.offsetX))<=5)??[];
   const base=adjacent.filter(b=>b.type==='base');
-  const candidates=box.type==='tall'?[...adjacent.map(b=>b.elevY+b.height),...(base.length?[]:[86])]
+  const candidates=box.type==='tall'?[...adjacent.map(b=>b.elevY+b.height),...(base.length?[]:[90])]
     .map(v=>v-origin).filter(v=>v>=35&&v<=h-35).sort((a,b)=>a-b).filter((v,i,a)=>i===0||v-a[i-1]>=35):[];
   const cuts:number[]=[];let y=0;
   if(h>cap+.05&&candidates.length){for(const v of candidates){if(v-y>=35&&v-y<=cap&&h-v>=35){cuts.push(v);y=v;}}}

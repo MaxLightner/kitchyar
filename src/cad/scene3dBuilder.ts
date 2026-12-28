@@ -1422,10 +1422,15 @@ export function buildKitchen3DScene(
     const metricTop=coverage.top&&node.userData.kind==='countertop';
     const u=(metricTop?1.8:coverage.top?1:Math.max(.001,size.x<.05?size.z:size.x))/coverage.width;
     const v=(metricTop ? 0.62 :coverage.top?1:Math.max(.001,size.y<.05?size.z:size.y))/coverage.height;
-    const key=orig.uuid+':'+u.toFixed(4)+':'+v.toFixed(4);
+    // Deterministic per-front flips preserve the grain axis and the exact
+    // catalog scale. Four variants: normal, mirror U, mirror V, rotate 180°.
+    const seed=String(node.userData.doorId??node.userData.boxId??'');
+    let hash=2166136261;for(let i=0;i<seed.length;i++)hash=Math.imul(hash^seed.charCodeAt(i),16777619);
+    const flipU=!!coverage.woodGrain&&!!(hash&1),flipV=!!coverage.woodGrain&&!!(hash&2);
+    const key=orig.uuid+':'+u.toFixed(4)+':'+v.toFixed(4)+':'+Number(flipU)+Number(flipV);
     let scaled=scaledMaterials.get(key);
     if(!scaled){const mat=orig.clone();mat.onBeforeCompile=orig.onBeforeCompile;mat.customProgramCacheKey=orig.customProgramCacheKey;
-      for(const prop of ['map','normalMap','roughnessMap'] as const){const tex=orig[prop];if(!tex)continue;const clone=tex.clone();delete clone.userData.sharedKitchenTexture;clone.repeat.set(u,v);clone.needsUpdate=true;mat[prop]=clone;}
+      for(const prop of ['map','normalMap','roughnessMap'] as const){const tex=orig[prop];if(!tex)continue;const clone=tex.clone();delete clone.userData.sharedKitchenTexture;clone.repeat.set(flipU?-u:u,flipV?-v:v);clone.offset.set(flipU?u:0,flipV?v:0);clone.needsUpdate=true;mat[prop]=clone;}
       scaled=mat;scaledMaterials.set(key,mat);
     }
     node.material=scaled;
@@ -2314,7 +2319,7 @@ function buildBox3D(ctx: {
         box: front.door.frontLeafParentId ? {...box,handles:frontPanelHandles(box,front.door)} : inside||front.compartmentKey==='wardrobe-bottom'||(front.compartmentKey&&front.door.kind==='drawer'&&box.type==='tall') ? {
           ...box, handles: Array.from({length:front.door.drawerRatios.length+1},(_,rowIndex)=>({
             id:front.door.id+':drawer:'+rowIndex,doorId:front.door.id,rowIndex,xRatio:.5,yRatio:.5,
-            orient:'horizontal' as const,style:'simple' as const,lengthCm:16
+            orient:'horizontal' as const,style:box.preferredHandleStyle??box.handles.find(h=>h.doorId===front.door.id)?.style??'simple',lengthCm:box.preferredHandleStyle==='handleless'?0:16
           }))
         } : {...box,handles:frontPanelHandles(box,front.door)},
         door: front.door,

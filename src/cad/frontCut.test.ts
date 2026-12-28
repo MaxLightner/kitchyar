@@ -169,3 +169,16 @@ test('a tall cabinet can use a bottom drawer and a single upper door under 190cm
  assert.equal(fronts[0].door.kind,'drawer');assert.equal(fronts[1].door.kind,'door');
  assert.ok(fronts[1].door.frontLeafHeightCm!<=190);
 });
+
+test('style reflow preserves one chosen handle per physical front row',async()=>{
+ const {initializeProjectUnits,synchronizeLiveUnitLayouts}=await import('./liveUnitLayout');
+ const {wall,box}=cabinet();box.type='wall';box.height=70;box.liveUnitLayout=true;
+ box.doors=[{id:'lift',kind:'lift',startCm:0,widthCm:90,drawerRatios:[.5]}];
+ const source=initializeProjectUnits({walls:[wall],cornerOwners:{}} as ProjectState);
+ applyHandlesToBoxDoors(box,null,'simple','horizontal');
+ const styled=applyKitchenStylePreset(source,'graphite',true)!;
+ synchronizeLiveUnitLayouts(source,styled.next);
+ const b=styled.next.walls[0].boxes.find(b=>b.id===box.id)!;
+ assert.ok(b.handles.length>0);assert.ok(b.handles.every(h=>h.style==='handleless'));
+ assert.equal(new Set(b.handles.map(h=>h.doorId+':'+h.rowIndex)).size,b.handles.length);
+});

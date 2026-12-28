@@ -29,11 +29,13 @@ export interface KitchenStylePreset {
   roughness?: { cabinet: number; countertop: number; backsplash: number };
   reflection?: { cabinet: number; countertop: number; backsplash: number };
   twoTierWallCabinets?: boolean;
+  smartLayout?: 'compact'|'balanced'|'integrated';
 }
 
 export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   {
     id: 'reference-cream',
+    smartLayout: 'balanced',
     title: 'کرم مینیمال دو‌رنگ',
     subtitle: 'کابینت سفید گرم و بلوط طبیعی، صفحه چوب، مرمر سفید و هود مخفی',
     image: './assets/styles/reference-cream.webp',
@@ -65,6 +67,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'reference-green',
+    smartLayout: 'balanced',
     title: 'سبز مریم‌گلی نئوکلاسیک',
     subtitle: 'نئوکلاسیک سبز ملایم بدون دستگیره، صفحه چوب بلوط و تراورتن گرم',
     image: './assets/styles/reference-green.webp',
@@ -79,6 +82,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'walnut-sage',
+    smartLayout: 'compact',
     title: 'گردویی و کاشی سبز',
     subtitle: 'چوب گردویی یکدست مدرن، بین‌کابینتی شش‌ضلعی سبز و صفحه سفید رگه‌دار',
     image: './assets/styles/walnut-sage.webp',
@@ -93,6 +97,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'modern-oak',
+    smartLayout: 'compact',
     title: 'بلوط طبیعی مدرن',
     subtitle: 'نما چوب بلوط طبیعی، دستگیره مخفی، کاشی تراورتن و صفحه مرمر سفید',
     image: './assets/styles/modern-oak.webp',
@@ -107,6 +112,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'graphite',
+    smartLayout: 'integrated',
     title: 'گرافیت آنتراسیت',
     subtitle: 'ذغالی مات یکدست، صفحه بتنی طوسی، کاشی ترازو و هود مخفی',
     image: './assets/styles/graphite.webp',
@@ -121,6 +127,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'soft-cream',
+    smartLayout: 'balanced',
     title: 'کرم قاب‌دار آرام',
     subtitle: 'درب CNC کشمیر، دستگیره خطی ظریف و مرمر سفید کلاسیک',
     image: './assets/styles/soft-cream.webp',
@@ -135,6 +142,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'reference-grey',
+    smartLayout: 'balanced',
     title: 'گریژ، چوب و سنگ تیره',
     subtitle: 'گریژ مات با هوایی بلوطی، کوارتز مشکی، کاشی جناغی تیره و هود مخفی',
     image: './assets/styles/reference-grey.webp',
@@ -152,6 +160,7 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
   {
     id: 'reference-white',
+    smartLayout: 'balanced',
     title: 'سفید نئوکلاسیک روشن',
     subtitle: 'درب قاب‌دار سفید، دستگیره قارچی، کاشی تراورتن گرم و صفحه مرمر',
     image: './assets/styles/reference-white.webp',
@@ -178,7 +187,7 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
       if (matching.some(box => box.linkedToBoxId || box.offsetX < lower.offsetX - 0.1 ||
           box.offsetX + box.width > lower.offsetX + lower.width + 0.1)) continue;
       const total = Math.min(...matching.map(box => lower.height + box.height));
-      if (total < 75) continue;
+      if (total < 70) continue;
       const height = Math.min(40, Math.floor(total / 3));
       const delta = lower.height - height;
       if(!delta)continue;
@@ -194,7 +203,7 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
       continue;
     }
     const total = lower.height;
-    if (total < 75 || !lower.doors.length || uppers.some(box => overlapsWidth(box.offsetX, box.width) &&
+    if (total < 70 || !lower.doors.length || uppers.some(box => overlapsWidth(box.offsetX, box.width) &&
         box.elevY < lower.elevY + total && box.elevY + box.height > lower.elevY)) continue;
     const height = Math.min(40, Math.floor(total / 3));
     const upper = createEmptyBox('wall-deep', lower.offsetX, lower.width);
@@ -220,6 +229,13 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
 }
 
 function restoreSingleTier(wall: Wall, selectedId?: string) {
+  // Explicit transition from a genuine smart stepped pair to a single
+  // upper tier. Never discard an installed appliance or an unmatched body.
+  for(const lower of wall.boxes.filter(b=>b.type==='wall'&&b.steppedGroupId&&!b.tierGroupId)){
+    const upper=wall.boxes.find(b=>b.type==='wall-deep'&&b.steppedGroupId===lower.steppedGroupId);
+    if(!upper||upper.linkedToBoxId||wall.appliances.some(a=>a.boxId===upper.id)||Math.abs(upper.offsetX-lower.offsetX)>.1||Math.abs(upper.width-lower.width)>.1||Math.abs(upper.elevY-lower.elevY-lower.height)>.1)continue;
+    lower.height+=upper.height;delete lower.steppedGroupId;wall.boxes=wall.boxes.filter(b=>b.id!==upper.id);
+  }
   for (const lower of wall.boxes.filter(b => b.type === 'wall' && b.tierGroupId && (!selectedId || b.id === selectedId || wall.boxes.some(u => u.id === selectedId && u.tierGroupId === b.tierGroupId)))) {
     if(lower.tierBeforeStyle){
       for(const member of wall.boxes.filter(b=>b.tierGroupId===lower.id)){
@@ -245,6 +261,7 @@ export function applyKitchenStylePreset(
   presetOrId: string | KitchenStylePreset,
   applyCabinetModel = true,
   _legacySelectedId?: string,
+  preserveLayout = false,
 ): { next: ProjectState; preset: KitchenStylePreset } | null {
   const preset =
     typeof presetOrId === 'string'
@@ -259,6 +276,7 @@ export function applyKitchenStylePreset(
   next.backsplashFinish = preset.backsplashFinish;
   next.countertopFinish = preset.countertopFinish;
   next.skipStylePrompt = true;
+  next.kitchenStylePresetId=preset.id;
   next.settings = { ...DEFAULT_PROJECT_SETTINGS, ...next.settings };
   if (preset.roughness) {
     next.settings.cabinetRoughness = preset.roughness.cabinet;
@@ -274,9 +292,16 @@ export function applyKitchenStylePreset(
 
   for (const wall of next.walls) {
     // Two-tier reshaping remains explicit; simple visual presets keep countertops and cabinet geometry.
-    if (applyCabinetModel) {
+    if (applyCabinetModel&&!preserveLayout) {
       if (preset.twoTierWallCabinets) applyTwoTierWallCabinets(wall);
       else restoreSingleTier(wall);
+    }
+    // Reconcile hood geometry BEFORE installing the style's handles.
+    if(applyCabinetModel)for(const app of wall.appliances){
+      if(app.kind==='gas'&&app.hoodKind!==preset.defaultHoodKind){
+        clearHoodUnitForGas(wall,app.offsetX,app.offsetX+app.width,app.id);
+        app.hoodKind=preset.defaultHoodKind;syncHoodUnitAboveGas(wall,app);
+      }
     }
     for (const box of wall.boxes) {
       if (box.type === 'fridge') continue;
@@ -316,6 +341,7 @@ export function applyKitchenStylePreset(
           }
         }
       }
+      box.preferredHandleStyle=preset.handleStyle;
       const profile = preset.handleStyle === 'f-profile' || preset.handleStyle === 'hidden';
       const horizontal = box.doors.filter(door => door.kind === 'drawer' || door.kind === 'lift' ||
         (profile && door.hardwareKind !== 'pantry-pullout' && box.type !== 'tall' && box.type !== 'closet'));
@@ -327,14 +353,7 @@ export function applyKitchenStylePreset(
       normalizeKitchenHandles(box, true);
 
     }
-    if (!applyCabinetModel) continue;
-    for (const app of wall.appliances) {
-      if (app.kind === 'gas') {
-        clearHoodUnitForGas(wall, app.offsetX, app.offsetX + app.width, app.id);
-        app.hoodKind = preset.defaultHoodKind;
-        syncHoodUnitAboveGas(wall, app);
-      }
-    }
+
   }
 
   if (!next.cabinetFinish || !CABINET_FINISHES[next.cabinetFinish]) {
