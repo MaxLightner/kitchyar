@@ -11,6 +11,8 @@ import {
 interface StyleGalleryModalProps {
   onApplyStyle: (preset: KitchenStylePreset, applyCabinetModel: boolean) => void;
   onClose: () => void;
+  /** Home-screen research browsing does not enter or modify a CAD project. */
+  browseOnly?: boolean;
 }
 
 /** A linked photo is an observation, not an approved or executable CAD recipe. */
@@ -76,6 +78,7 @@ function ResearchCard({ reference, showOnlineImages }: {
 export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
   onApplyStyle,
   onClose,
+  browseOnly = false,
 }) => {
   const [activeFamily, setActiveFamily] = useState<StyleFamilyId>('linear');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -97,7 +100,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
 
   // Existing application path remains intact; new research cards cannot enter it.
   const handleConfirmApply = async () => {
-    if (!selectedPreset || applying) return;
+    if (browseOnly || !selectedPreset || applying) return;
     setApplying(true);
     let resolved: KitchenStylePreset = selectedPreset;
     try {
@@ -188,10 +191,10 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
                       const isSelected = preset.id === selectedId;
                       return (
                         <button key={preset.id} type="button" data-testid={'style-card-' + preset.id}
-                          aria-pressed={isSelected} disabled={applying}
+                          aria-pressed={isSelected} disabled={applying || browseOnly}
                           onClick={() => setSelectedId(preset.id)}
                           className={'text-right rounded-xl border bg-white overflow-hidden flex flex-col justify-between transition ' +
-                            (isSelected ? 'border-indigo-600 ring-2 ring-indigo-500/40 shadow-lg bg-indigo-50/20' : 'border-slate-200 hover:border-indigo-400 hover:shadow-md')}>
+                            (browseOnly ? 'border-slate-200 cursor-default' : isSelected ? 'border-indigo-600 ring-2 ring-indigo-500/40 shadow-lg bg-indigo-50/20' : 'border-slate-200 hover:border-indigo-400 hover:shadow-md')}>
                           <div className="w-full">
                             <div className="aspect-[16/10] bg-slate-100 overflow-hidden relative">
                               <img src={preset.image} alt={preset.title} loading="lazy" className="w-full h-full object-cover" />
@@ -225,6 +228,12 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
           })}
         </div>
 
+        {browseOnly ? (
+          <footer className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+            <p className="text-[13px] text-slate-600">مرور گالری بدون باز کردن پروژه؛ اعمال استایل از محیط طراحی انجام می‌شود.</p>
+            <button type="button" onClick={onClose} className="h-9 px-5 rounded-lg bg-indigo-600 text-white text-sm font-bold shrink-0">بستن</button>
+          </footer>
+        ) : (
         <footer className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-[13px] font-bold text-slate-600 truncate">
             {selectedPreset ? `انتخاب‌شده: ${selectedPreset.title}` : 'برای اعمال، یک استایل فعلی انتخاب کنید'}
@@ -246,6 +255,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
             </button>
           </div>
         </footer>
+        )}
       </div>
     </div>
   );

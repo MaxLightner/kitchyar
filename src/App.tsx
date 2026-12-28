@@ -3390,13 +3390,11 @@ export default function App() {
             else handleCreateAndOpenProject(mode, 'L');
           }}
           onOpenProjects={() => setScreen('projects')}
-          onOpenStyles={() => {
-            if (activeProjectRecord) handleLoadRecordIntoEditor(activeProjectRecord, '3d');
-            setStyleGalleryOpen(true);
-          }}
+          onOpenStyles={() => setStyleGalleryOpen(true)}
         />
         {styleGalleryOpen && (
           <StyleGalleryModal
+            browseOnly
             onApplyStyle={handleApplyStylePreset}
             onClose={() => setStyleGalleryOpen(false)}
           />
