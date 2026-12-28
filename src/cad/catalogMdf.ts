@@ -552,3 +552,13 @@ export function catalogMdfMaterial(id: string): CatalogMdfMaterial | undefined {
   const finish = id as CabinetFinishId;
   return catalogMdf[finish] ?? catalogMdf[legacyMdfAliases[finish] ?? finish];
 }
+
+// Prior projects can explicitly apply a wood texture to a legacy solid finish.
+// New catalog IDs always identify a single product, irrespective of that old brush.
+export function effectiveCatalogMdfMaterial(finish: string, legacyTexture?: string): CatalogMdfMaterial | undefined {
+  if (!finish.startsWith('mdf_')) {
+    if (legacyTexture === 'oak') return catalogMdfMaterial('natural-oak');
+    if (legacyTexture === 'walnut') return catalogMdfMaterial('walnut');
+  }
+  return catalogMdfMaterial(finish);
+}

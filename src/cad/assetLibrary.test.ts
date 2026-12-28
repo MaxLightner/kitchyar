@@ -1,5 +1,5 @@
 import {existsSync} from 'node:fs';
-import {catalogMdfMaterial,catalogMdfOrder} from './catalogMdf';
+import {catalogMdfMaterial,catalogMdfOrder,effectiveCatalogMdfMaterial} from './catalogMdf';
 import {KITCHEN_STYLE_PRESETS} from './stylePresets';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +24,11 @@ test('MDF grain and material key match catalog; old texture override cannot cont
   const b={finish:mdfIds[1]} as CabinetBox;
   assert.equal(buildMaterialSignature(project,a),'mdf_'+mdfIds[0]+'_smooth');
   assert.notEqual(buildMaterialSignature(project,a),buildMaterialSignature(project,b));
+});
+test('legacy wood brush resolves to a real wood sample without overriding product-specific finishes',()=>{
+  assert.equal(effectiveCatalogMdfMaterial('warm-white','oak')?.id,'natural-oak');
+  assert.equal(effectiveCatalogMdfMaterial('greige','walnut')?.id,'walnut');
+  assert.equal(effectiveCatalogMdfMaterial('mdf_gloss_01','oak')?.id,'mdf_gloss_01');
 });
 test('every selectable style finish is backed by the curated catalog and included in the picker',()=>{
   for(const preset of KITCHEN_STYLE_PRESETS) for(const finish of [preset.cabinetFinish,preset.upperCabinetFinish,preset.wallDeepCabinetFinish]){

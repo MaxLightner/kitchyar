@@ -1,4 +1,4 @@
-import { catalogMdfMaterial } from './catalogMdf';
+import { effectiveCatalogMdfMaterial } from './catalogMdf';
 import {assetMaterial,assetThumbnail,assetUrl,type AssetMaterial} from './assetLibrary';
 import type { CabinetBox, CabinetTextureId } from './types';
 import * as THREE from 'three';
@@ -517,7 +517,8 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
   const settings = project.settings;
   const textures = new Map<CabinetTextureId, THREE.Texture>();
   const getSurface = (finish: CabinetFinishId, appearance?: CabinetAppearance) => {
-    const catalog = catalogMdfMaterial(finish);
+    const legacyTexture = appearance?.texture ?? (finish === (project.cabinetFinish ?? 'warm-white') ? project.cabinetTexture : undefined);
+    const catalog = effectiveCatalogMdfMaterial(finish, legacyTexture);
     if (catalog) {
       // Legacy custom color remains possible on plain legacy colors. Catalog SKU
       // choices always keep their actual source image, never a tinted old texture.

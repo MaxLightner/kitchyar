@@ -1,4 +1,4 @@
-import {catalogMdfMaterial} from './catalogMdf';
+import {effectiveCatalogMdfMaterial} from './catalogMdf';
 import {assetMaterial} from './assetLibrary';
 import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { buildUnitCarcasses } from './unitManufacturing';
@@ -83,7 +83,8 @@ export function buildMaterialSignature(
 const neutral='mdf-carcass-neutral';
 function grainFor(project:ProjectState,box:CabinetBox,door?:DoorUnit):boolean{
   const finish=door?.finish??box.finish??project.cabinetFinish??'warm-white';
-  const catalog=catalogMdfMaterial(finish);if(catalog)return catalog.directional;
+  const legacyTexture=door?.finish?undefined:box.texture??(finish===(project.cabinetFinish??'warm-white')?project.cabinetTexture:undefined);
+  const catalog=effectiveCatalogMdfMaterial(finish,legacyTexture);if(catalog)return catalog.directional;
   const library=assetMaterial(finish);if(library)return library.directional;
   const texture=door?.finish?'smooth':box.texture??project.cabinetTexture??'smooth';
   return !!CABINET_FINISHES[finish]?.woodGrain||texture==='oak'||texture==='walnut';
