@@ -1,3 +1,4 @@
+import { catalogMdfMaterial, catalogMdfOrder } from './catalogMdf';
 import {assetColor,assetMaterials,mdfIds,backsplashIds,countertopIds} from './assetLibrary';
 import {
   ApplianceKind,
@@ -28,17 +29,8 @@ export interface CabinetFinishConfig {
   roughness: number;
 }
 
-export const CABINET_FINISH_ORDER: CabinetFinishId[] = [
-  'warm-white',
-  'cashmere',
-  'greige',
-  'sage-green',
-  'navy-matte',
-  'charcoal',
-  'natural-oak',
-  'walnut',
-  ...mdfIds,
-];
+// Only sourced, curated material choices; legacy IDs remain valid in CABINET_FINISHES.
+export const CABINET_FINISH_ORDER: CabinetFinishId[] = [...catalogMdfOrder];
 
 export const CABINET_FINISHES: Record<CabinetFinishId, CabinetFinishConfig> = {
   ...Object.fromEntries(mdfIds.map(id=>{const m=assetMaterials[id];return [id,{id,label:m.name,shortLabel:m.name,hex:assetColor(id),hexDark:assetColor(id),edgeHex:assetColor(id),roughness:m.roughness,woodGrain:m.directional}];})) as Record<(typeof mdfIds)[number],CabinetFinishConfig>,
@@ -117,6 +109,18 @@ export const CABINET_FINISHES: Record<CabinetFinishId, CabinetFinishConfig> = {
     roughness: 0.52,
   },
 };
+
+// The same base color, label and roughness used in the catalog and 3D renderer.
+for (const id of [...CABINET_FINISH_ORDER, ...mdfIds]) {
+  const material = catalogMdfMaterial(id);
+  if (!material) continue;
+  CABINET_FINISHES[id] = {
+    ...CABINET_FINISHES[id], id, label:material.name,
+    shortLabel:material.name.split(' · ')[0],
+    hex:material.hex, hexDark:material.hex, edgeHex:material.hex,
+    roughness:material.roughness, woodGrain:material.directional,
+  };
+}
 
 export interface BacksplashFinishConfig {
   id: BacksplashFinishId;

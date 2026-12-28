@@ -1,4 +1,6 @@
-// Imported catalog: procedural approximations, not official manufacturer swatches.
+import { catalogMdfMaterial } from './catalogMdf';
+// Legacy compatibility descriptors; cabinet swatches now resolve via catalogMdf.
+// Non-cabinet legacy assets are retained until their own catalog replacement.
 export const assetMaterials = {
   "mdf_oak_01": {
     "name": "بلوط جنگلی ۹۹۲۱",
@@ -1289,7 +1291,7 @@ export const countertopIds: LibraryCountertopId[] = ["ct_quartz_01","ct_quartz_0
 export function assetMaterial(id:string): AssetMaterial|undefined {return (assetMaterials as Record<string,AssetMaterial>)[id];}
 export function assetHandle(id:string): AssetHandle|undefined {return (assetHandles as Record<string,AssetHandle>)[id];}
 export function assetUrl(path:string){return import.meta.env.BASE_URL+'assets/kitchyar-library/'+path;}
-export function assetThumbnail(id:string){const material=assetMaterial(id);const handle=assetHandle(id);return material?assetUrl(material.files.thumbnail):handle?assetUrl('thumbnails/handles/'+id+'.svg'):undefined;}
+export function assetThumbnail(id:string){const catalog=catalogMdfMaterial(id);if(catalog)return assetUrl(catalog.files.thumbnail);const material=assetMaterial(id);const handle=assetHandle(id);return material?assetUrl(material.files.thumbnail):handle?assetUrl('thumbnails/handles/'+id+'.svg'):undefined;}
 
 export const libraryHandleFinishes=[
   {

@@ -1,3 +1,4 @@
+import { catalogMdfMaterial } from './catalogMdf';
 import {assetMaterial,assetThumbnail,assetUrl,type AssetMaterial} from './assetLibrary';
 import type { CabinetBox, CabinetTextureId } from './types';
 import * as THREE from 'three';
@@ -516,6 +517,16 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
   const settings = project.settings;
   const textures = new Map<CabinetTextureId, THREE.Texture>();
   const getSurface = (finish: CabinetFinishId, appearance?: CabinetAppearance) => {
+    const catalog = catalogMdfMaterial(finish);
+    if (catalog) {
+      // Legacy custom color remains possible on plain legacy colors. Catalog SKU
+      // choices always keep their actual source image, never a tinted old texture.
+      const custom = !finish.startsWith('mdf_') && !catalog.patterned && appearance?.color;
+      if (custom && custom.toLowerCase() !== catalog.hex.toLowerCase())
+        return { id:finish,color:custom,map:null,normalMap:null,roughnessMap:null,library:undefined };
+      return { id:finish,color:'#ffffff',map:libraryTexture(catalog.files.albedo,true,onTextureReady),
+        normalMap:null,roughnessMap:null,library:catalog.patterned ? catalog : undefined };
+    }
     const library=assetMaterial(finish);
     if(library)return {id:finish,color:'#ffffff',...libraryMaps(library,onTextureReady),library};
     const id = appearance?.texture ?? (finish === 'natural-oak' ? 'oak' : finish === 'walnut' ? 'walnut' : project.cabinetTexture ?? 'smooth');
@@ -614,10 +625,10 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
       color: surface.color,
       map: surface.map,
       normalMap:surface.normalMap,roughnessMap:surface.roughnessMap,
-      ...readSurfaceFinish(settings, 0, Math.max(0.25, cfg.roughness * 0.78), appearance),
+      ...readSurfaceFinish(settings, 0, cfg.roughness, appearance),
     });
     mat.userData.sceneReflection = true;
-    if(surface.library){if(appearance?.roughness===undefined&&settings?.cabinetRoughness===undefined)mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
+    if(surface.library){mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
     bodyCache.set(key, mat);
     return mat;
   };
@@ -648,7 +659,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
       normalMap:surface.normalMap,roughnessMap:surface.roughnessMap,
       color: surface.map ? surface.color : '#ffffff',
       // No cabinet-door normal texture; the flat 18mm panel geometry is unchanged.
-      ...readSurfaceFinish(settings, 0, Math.max(0.20, cfg.roughness * 0.68 + (doorStyle === 'cnc' ? 0.06 : 0)), appearance),
+      ...readSurfaceFinish(settings, 0, cfg.roughness, appearance),
     });
     mat.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
@@ -689,7 +700,7 @@ export function createKitchenMaterialPack(project: ProjectState, onTextureReady?
     };
     mat.customProgramCacheKey = () => 'door-fragment-normal-5mm-clearcoat-v2';
     mat.userData.sceneReflection = true;
-    if(surface.library){if(appearance?.roughness===undefined&&settings?.cabinetRoughness===undefined)mat.roughness=1;mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
+    if(surface.library){mat.userData.assetCoverage={width:surface.library.width,height:surface.library.height};}
     doorCache.set(key, mat);
     return mat;
   };

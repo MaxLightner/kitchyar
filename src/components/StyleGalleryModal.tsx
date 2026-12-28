@@ -1,3 +1,5 @@
+import { catalogMdfMaterial } from '../cad/catalogMdf';
+import { assetUrl } from '../cad/assetLibrary';
 import { HANDLE_STYLES } from '../cad/handleGeometry';
 import React, { useState } from 'react';
 import { Check, ExternalLink, ImageOff, Sparkles, X } from 'lucide-react';
@@ -210,6 +212,15 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
                             <div className="p-3 space-y-1.5">
                               <h4 className="text-sm font-black text-slate-900">{preset.title}</h4>
                               <p className="text-[13px] text-slate-500 leading-5">{preset.subtitle}</p>
+                              <div className="flex flex-wrap gap-2" aria-label="متریال واقعی قابل اعمال">
+                                {[...new Set([preset.cabinetFinish,preset.upperCabinetFinish,preset.wallDeepCabinetFinish])].map(id => {
+                                  const material = id && catalogMdfMaterial(id);
+                                  return material ? <span key={id} title={material.name} className="inline-flex items-center gap-1 text-[12px] leading-4 text-slate-700">
+                                    <img src={assetUrl(material.files.thumbnail)} alt="" loading="lazy" className="w-8 h-8 object-cover rounded border border-slate-200" />
+                                    <span>{material.brand} {material.code}</span>
+                                  </span> : null;
+                                })}
+                              </div>
                               <div className="flex flex-wrap gap-1 pt-0.5 text-[13px] font-bold text-slate-600">
                                 <span className="px-1.5 py-0.5 rounded bg-slate-100">درب: {DOOR_STYLE_META[preset.doorStyle].shortLabel}</span>
                                 <span className="px-1.5 py-0.5 rounded bg-slate-100">دستگیره: {HANDLE_STYLES.find(style => style.id === preset.handleStyle)?.label}</span>

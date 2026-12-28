@@ -1,7 +1,10 @@
-import {readdirSync,readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
+import {readdirSync,readFileSync,writeFileSync,mkdirSync,existsSync,rmSync} from 'node:fs';
 import {join,dirname,resolve} from 'node:path';
 import {inflateRawSync} from 'node:zlib';
 const root=resolve(import.meta.dirname,'..'), archive=join(root,'asset-library/archive'), out=join(root,'public/assets/kitchyar-library');
+// The legacy ZIP still provides handles and non-cabinet surfaces, but its
+// synthetic MDF bitmaps must not survive in the deployed material gallery.
+for (const retired of ['textures/mdf','thumbnails/mdf']) rmSync(join(out,retired),{recursive:true,force:true});
 const bytes=Buffer.concat(readdirSync(archive).filter(n=>n.endsWith('.part')).sort().map(n=>readFileSync(join(archive,n))));
 let end=bytes.length-22;while(end>=0&&bytes.readUInt32LE(end)!==0x06054b50)end--;if(end<0)throw Error('Invalid asset ZIP');
 let offset=bytes.readUInt32LE(end+16);const count=bytes.readUInt16LE(end+10);
@@ -12,6 +15,7 @@ for(let i=0;i<count;i++){
   const name=bytes.toString('utf8',offset+46,offset+46+nameLen);offset+=46+nameLen+extraLen+commentLen;
   if(!/^(textures|handles|thumbnails)\/[a-z0-9_./-]+\.(webp|glb)$/.test(name)&&!['catalog.json','sources.json','README.md'].includes(name))continue;
   if(name.includes('..'))throw Error('Unsafe archive path');
+  if(name.startsWith('textures/mdf/') || name.startsWith('thumbnails/mdf/'))continue;
   const start=local+30+bytes.readUInt16LE(local+26)+bytes.readUInt16LE(local+28),data=bytes.subarray(start,start+length);
   const plain=method===0?data:method===8?inflateRawSync(data):null;
   if(!plain||plain.length!==size)throw Error('Invalid asset '+name);
