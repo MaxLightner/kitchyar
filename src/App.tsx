@@ -3287,7 +3287,7 @@ export default function App() {
       // A kitchen style is a whole-room recipe, independent of the color brush scope.
       const applied = applyKitchenStylePreset(project, preset, applyCabinetModel);
       if (!applied) return;
-      commitState(applied.next, true);
+      commitState(applied.next, true, applied.next);
       if (applyCabinetModel) setHoodKind(preset.defaultHoodKind);
       setStyleGalleryOpen(false);
       showToast(`استایل «${preset.title}» روی پروژه اعمال شد`);
@@ -3314,7 +3314,7 @@ export default function App() {
     if(res.changed){
       if(res.firstWallId)res.next.activeWallId=res.firstWallId;
       if(res.firstBoxId)res.next.activeBoxId=res.firstBoxId;
-      commitState(res.next,true,source);
+      commitState(res.next,true,smartStyle?res.next:source);
       // The explicit smart-design confirmation is a separate completed action.
       confirmDraft();
     }

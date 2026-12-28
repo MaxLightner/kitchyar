@@ -11,7 +11,7 @@ export function ColorBar(p:{
   cabinet:CabinetFinishId;used:CabinetFinishId[];onCabinet:(id:CabinetFinishId)=>void;
   countertop:string;onCountertop:(id:CountertopFinishId)=>void;
   backsplash:string;onBacksplash:(id:BacksplashFinishId)=>void;
-  floor?:string;onFloor:(id?:BacksplashFinishId)=>void;
+  floor?:string;onFloor:(id?:BacksplashFinishId|CountertopFinishId)=>void;
   equipment:EquipmentFinish;onEquipment:(id:EquipmentFinish)=>void;
 }){
   const [tab,setTab]=useState<Tab|null>(null);
@@ -32,8 +32,8 @@ export function ColorBar(p:{
         <div className="grid grid-cols-3 gap-2">
           {tab==='cabinet'&&<FinishChoices current={p.cabinet} used={p.used} onPick={id=>{p.onCabinet(id);close();}}/>}
           {tab==='countertop'&&library(countertopIds,p.countertop,id=>p.onCountertop(id as CountertopFinishId))}
-          {tab==='backsplash'&&library(backsplashIds,p.backsplash,id=>p.onBacksplash(id as BacksplashFinishId))}
-          {tab==='floor'&&<>{card('default','پیش‌فرض',!p.floor,()=>p.onFloor(undefined),null)}{library(backsplashIds,p.floor,id=>p.onFloor(id as BacksplashFinishId))}</>}
+          {tab==='backsplash'&&library([...backsplashIds,'ct_wood_01','ct_wood_02'],p.backsplash,id=>p.onBacksplash(id as BacksplashFinishId))}
+          {tab==='floor'&&<>{card('default','پیش‌فرض',!p.floor,()=>p.onFloor(undefined),null)}{library([...backsplashIds,...countertopIds],p.floor,id=>p.onFloor(id as BacksplashFinishId|CountertopFinishId))}</>}
           {tab==='equipment'&&EQUIPMENT.map(([id,label,hex])=>card(id,label,id===p.equipment,()=>p.onEquipment(id),<span className="w-full h-12 rounded border" style={{background:hex}}/>))}
         </div>
       </div>

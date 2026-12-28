@@ -41,7 +41,7 @@ export type BacksplashFinishId =
   | 'warm-travertine'
   | 'hex-sage'
   | 'terrazzo-grey'
-  | 'herringbone-charcoal' | LibraryBacksplashId;
+  | 'herringbone-charcoal' | LibraryBacksplashId | 'ct_wood_01' | 'ct_wood_02';
 
 export type CountertopFinishId =
   | 'dark-quartz'
@@ -283,6 +283,8 @@ export interface CabinetBox {
   handles: HandleItem[];
   /** Default for newly derived fronts after a kitchen-wide style. */
   preferredHandleStyle?: HandleStyle;
+  preferredHandleFinish?: LibraryHandleFinishId;
+  preferredDoorStyle?: DoorStyle;
   frames?: BoxFrameItem[];
   facadeMount?: FacadeMount;
   drawerRailClearanceCm?: number;
@@ -451,7 +453,7 @@ export interface ProjectSettings {
   ambientOcclusion?: boolean;
   equipmentFinish?: EquipmentFinish;
   /** Library tile used on the room floor; empty keeps the built-in pattern. */
-  floorFinish?: BacksplashFinishId;
+  floorFinish?: BacksplashFinishId | CountertopFinishId;
   defaultHoodKind?: 'chimney' | 'hidden';
   defaultHoodModel?: HoodModel;
 }

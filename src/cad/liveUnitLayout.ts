@@ -1,3 +1,4 @@
+import { defaultHandleLengthCm, allowedHandleOrient } from './handleGeometry';
 import { normalizeKitchenHandles } from './frontLeafModel';
 import { editWardrobe, installed } from './wardrobeLayout';
 import { alignAboveFridge } from './fridgePlacement';
@@ -249,7 +250,10 @@ export function attachUnitContents(box:CabinetBox,addHandles=false,prior?:Cabine
     if(['open','rail','fridge'].includes(d.kind))continue;
     const h=d.kind==='drawer'||d.kind==='lift';
     const exemplar=box.handles.find(x=>x.doorId===d.id);
-    for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style:exemplar?.style??box.preferredHandleStyle??(d.hardwareKind==='push-to-open'?'handleless':'simple'),lengthCm:exemplar?.lengthCm??(box.preferredHandleStyle==='handleless'||d.hardwareKind==='push-to-open'?0:16),orient:exemplar?.orient??(h?'horizontal':'vertical'),xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:d.kind==='lift' ? .82 : h ? .5 : isUpper(box) ? .82 : .18});
+    const style=exemplar?.style??box.preferredHandleStyle??(d.hardwareKind==='push-to-open'?'handleless':'simple');
+    if(!exemplar && style==='handleless' && d.kind==='door' && (!d.hardwareKind||d.hardwareKind==='hinged'))d.hardwareKind='push-to-open';
+    const orient=allowedHandleOrient(style,exemplar?.orient??(h||style==='f-profile'&&box.type!=='tall'&&box.type!=='closet'?'horizontal':'vertical'));
+    for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style,lengthCm:exemplar?.lengthCm??defaultHandleLengthCm(style),orient,finish:exemplar?.finish??box.preferredHandleFinish,xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:d.kind==='lift' ? .82 : h ? .5 : isUpper(box) ? .82 : .18});
   }
   if(addHandles)normalizeKitchenHandles(box);
 }
@@ -308,7 +312,7 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
     if(isVoidUnit(b)||b.kind==='oven'&&box.type==='base'||b.kind==='corner'&&!b.corner)continue;
     const old=oldFor(u,b),oldDoors=old?doorsOf(old,sourceDoors).sort((a,c)=>a.startCm-c.startCm):[];
     const inside=incomingDoors.filter(d=>d.startCm>=b.start-EPS&&d.startCm+d.widthCm<=b.end+EPS);
-    const baseStyle=oldDoors[0]?.doorStyle??inside[0]?.doorStyle??sourceDoors[0]?.doorStyle??'flat';
+    const baseStyle=oldDoors[0]?.doorStyle??inside[0]?.doorStyle??sourceDoors[0]?.doorStyle??box.preferredDoorStyle??'flat';
     const frontArea=b.corner?{s:b.corner.blindSide==='left'?b.start+b.corner.blindCm+(b.corner.key?CORNER_FILLER_CM:0):b.start,e:b.corner.blindSide==='right'?b.end-b.corner.blindCm-(b.corner.key?CORNER_FILLER_CM:0):b.end}:{s:b.start,e:b.end};
     const valid=(d:DoorUnit)=>d.startCm>=frontArea.s-EPS&&d.startCm+d.widthCm<=frontArea.e+EPS;
     const exactOld=!!old&&Math.abs(old.startCm-b.start)<EPS&&Math.abs(old.endCm-b.end)<EPS&&JSON.stringify(old.corner)===JSON.stringify(b.corner);

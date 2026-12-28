@@ -1,6 +1,10 @@
+import { catalogMdfMaterial } from './catalogMdf';
+import type { LibraryHandleFinishId } from './assetLibrary';
+import { RESEARCH_STYLE_PRESETS } from './researchStyleRecipes';
+import { synchronizeLiveUnitLayouts } from './liveUnitLayout';
 import { normalizeKitchenHandles } from './frontLeafModel';
 import { CABINET_FINISHES, DEFAULT_PROJECT_SETTINGS } from './constants';
-import { applyHandlesToBoxDoors, clearHoodUnitForGas, createEmptyBox, syncHoodUnitAboveGas, uid } from './doorRules';
+import { applyHandlesToBoxDoors, clearHoodUnitForGas, createEmptyBox, syncHoodUnitAboveGas, requiresIntegratedHood, uid } from './doorRules';
 import {
   BacksplashFinishId,
   CabinetFinishId,
@@ -20,6 +24,15 @@ export interface KitchenStylePreset {
   designStyle: DesignStyle;
   cabinetFinish: CabinetFinishId;
   upperCabinetFinish?: CabinetFinishId;
+  tallCabinetFinish?: CabinetFinishId;
+  referenceId?: string;
+  approximation?: string;
+  floorFinish?: BacksplashFinishId | CountertopFinishId;
+  upperDoorStyle?: DoorStyle;
+  tallDoorStyle?: DoorStyle;
+  upperHandleStyle?: HandleStyle;
+  handleFinish?: LibraryHandleFinishId;
+  useCatalogRoughness?: boolean;
   wallDeepCabinetFinish?: CabinetFinishId;
   backsplashFinish: BacksplashFinishId;
   countertopFinish: CountertopFinishId;
@@ -32,7 +45,7 @@ export interface KitchenStylePreset {
   smartLayout?: 'compact'|'balanced'|'integrated';
 }
 
-export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
+export const LEGACY_STYLE_PRESETS: KitchenStylePreset[] = [
   {
     id: 'reference-cream',
     smartLayout: 'balanced',
@@ -175,16 +188,19 @@ export const KITCHEN_STYLE_PRESETS: KitchenStylePreset[] = [
   },
 ];
 
+export const KITCHEN_STYLE_PRESETS = [...LEGACY_STYLE_PRESETS, ...RESEARCH_STYLE_PRESETS];
+
 function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
   const lowers = wall.boxes.filter(box => box.type === 'wall' && !box.linkedToBoxId && (!selectedId || box.id === selectedId));
   const uppers = wall.boxes.filter(box => box.type === 'wall-deep');
   for (const lower of lowers) {
+    if (wall.appliances.some(a=>a.boxId===lower.id) || lower.cornerAssembly || lower.cornerAssemblyOwnerId) continue;
     const overlapsWidth = (x: number, width: number) =>
       x < lower.offsetX + lower.width - 0.1 && x + width > lower.offsetX + 0.1;
     const matching = uppers.filter(box => overlapsWidth(box.offsetX, box.width) &&
       Math.abs(box.elevY - lower.elevY - lower.height) < 0.1);
     if (matching.length) {
-      if (matching.some(box => box.linkedToBoxId || box.offsetX < lower.offsetX - 0.1 ||
+      if (matching.some(box => box.linkedToBoxId || wall.appliances.some(a=>a.boxId===box.id) || box.cornerAssembly || box.cornerAssemblyOwnerId || box.offsetX < lower.offsetX - 0.1 ||
           box.offsetX + box.width > lower.offsetX + lower.width + 0.1)) continue;
       const total = Math.min(...matching.map(box => lower.height + box.height));
       if (total < 70) continue;
@@ -212,6 +228,7 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
     upper.height = total - height;
     upper.unitDividers = [...lower.unitDividers];
     upper.doors = lower.doors.map(door => ({ ...door, id: uid('door'),
+      frontLeafSettings: undefined, unitId: undefined,
       kind: door.kind === 'lift' ? 'door' : door.kind,
       hardwareKind: door.kind === 'lift' ? 'hinged' : door.hardwareKind, drawerRatios: [],
     }));
@@ -233,10 +250,11 @@ function restoreSingleTier(wall: Wall, selectedId?: string) {
   // upper tier. Never discard an installed appliance or an unmatched body.
   for(const lower of wall.boxes.filter(b=>b.type==='wall'&&b.steppedGroupId&&!b.tierGroupId)){
     const upper=wall.boxes.find(b=>b.type==='wall-deep'&&b.steppedGroupId===lower.steppedGroupId);
-    if(!upper||upper.linkedToBoxId||wall.appliances.some(a=>a.boxId===upper.id)||Math.abs(upper.offsetX-lower.offsetX)>.1||Math.abs(upper.width-lower.width)>.1||Math.abs(upper.elevY-lower.elevY-lower.height)>.1)continue;
+    if(!upper||upper.linkedToBoxId||upper.cornerAssembly||upper.cornerAssemblyOwnerId||upper.unitEditRevision||wall.appliances.some(a=>a.boxId===upper.id||a.boxId===lower.id)||Math.abs(upper.offsetX-lower.offsetX)>.1||Math.abs(upper.width-lower.width)>.1||Math.abs(upper.elevY-lower.elevY-lower.height)>.1)continue;
     lower.height+=upper.height;delete lower.steppedGroupId;wall.boxes=wall.boxes.filter(b=>b.id!==upper.id);
   }
   for (const lower of wall.boxes.filter(b => b.type === 'wall' && b.tierGroupId && (!selectedId || b.id === selectedId || wall.boxes.some(u => u.id === selectedId && u.tierGroupId === b.tierGroupId)))) {
+    if(wall.boxes.some(b=>b.tierGroupId===lower.tierGroupId&&(b.cornerAssembly||b.cornerAssemblyOwnerId||b.unitEditRevision||wall.appliances.some(a=>a.boxId===b.id))))continue;
     if(lower.tierBeforeStyle){
       for(const member of wall.boxes.filter(b=>b.tierGroupId===lower.id)){
         if(!member.tierBeforeStyle)continue;
@@ -247,7 +265,7 @@ function restoreSingleTier(wall: Wall, selectedId?: string) {
       continue;
     }
     const upper = wall.boxes.find(b => b.type === 'wall-deep' && b.tierGroupId === lower.tierGroupId);
-    if (!upper || Math.abs(lower.offsetX - upper.offsetX) > .1 || Math.abs(lower.width - upper.width) > .1 || Math.abs(lower.elevY + lower.height - upper.elevY) > .1) continue;
+    if (!upper || upper.linkedToBoxId || Math.abs(lower.offsetX - upper.offsetX) > .1 || Math.abs(lower.width - upper.width) > .1 || Math.abs(lower.elevY + lower.height - upper.elevY) > .1) continue;
     lower.height += upper.height;
     lower.depth = lower.tierOriginalDepth ?? lower.depth;
     delete lower.tierGroupId;
@@ -278,6 +296,7 @@ export function applyKitchenStylePreset(
   next.skipStylePrompt = true;
   next.kitchenStylePresetId=preset.id;
   next.settings = { ...DEFAULT_PROJECT_SETTINGS, ...next.settings };
+  if (preset.floorFinish) next.settings.floorFinish=preset.floorFinish;
   if (preset.roughness) {
     next.settings.cabinetRoughness = preset.roughness.cabinet;
     next.settings.countertopRoughness = preset.roughness.countertop;
@@ -298,11 +317,17 @@ export function applyKitchenStylePreset(
     }
     // Reconcile hood geometry BEFORE installing the style's handles.
     if(applyCabinetModel)for(const app of wall.appliances){
-      if(app.kind==='gas'&&app.hoodKind!==preset.defaultHoodKind){
+      if(app.kind==='gas'&&app.hoodKind!==(requiresIntegratedHood(wall,app)?'hidden':preset.defaultHoodKind)){
         clearHoodUnitForGas(wall,app.offsetX,app.offsetX+app.width,app.id);
-        app.hoodKind=preset.defaultHoodKind;syncHoodUnitAboveGas(wall,app);
+        app.hoodKind=requiresIntegratedHood(wall,app)?'hidden':preset.defaultHoodKind;syncHoodUnitAboveGas(wall,app);
       }
     }
+  }
+  // Complete the structural changes before assigning the visual recipe.
+  // A subsequent commit must not reflow from the pre-style snapshot.
+  const structure=(p:ProjectState)=>JSON.stringify(p.walls.map(w=>[w.boxes.map(b=>[b.id,b.type,b.height,b.elevY,b.depth]),w.appliances.map(a=>[a.id,a.hoodKind])]));
+  if (applyCabinetModel && structure(project)!==structure(next)) synchronizeLiveUnitLayouts(project,next,project);
+  for (const wall of next.walls) {
     for (const box of wall.boxes) {
       if (box.type === 'fridge') continue;
       if (box.type === 'wall' && preset.upperCabinetFinish) {
@@ -315,14 +340,21 @@ export function applyKitchenStylePreset(
         } else {
           delete box.finish;
         }
+      } else if (box.type==='tall' && preset.tallCabinetFinish) {
+        box.finish=preset.tallCabinetFinish;
       } else {
         delete box.finish;
       }
+      const isUpper=box.type==='wall'||box.type==='wall-deep';
+      const doorStyle=(isUpper?preset.upperDoorStyle:box.type==='tall'?preset.tallDoorStyle:undefined)??preset.doorStyle;
+      const handleStyle=(isUpper?preset.upperHandleStyle:undefined)??preset.handleStyle;
 
       delete box.color;
       delete box.texture;
       delete box.reflection;
       delete box.roughness;
+      if(preset.useCatalogRoughness) box.roughness=catalogMdfMaterial(box.finish??preset.cabinetFinish)?.roughness;
+      box.handles=box.handles.filter(h=>box.doors.some(d=>d.id===h.doorId));
       for (const door of box.doors) {
         delete door.finish;
         // Style overrides cover independently editable physical leaves too;
@@ -330,27 +362,30 @@ export function applyKitchenStylePreset(
         for(const leaf of Object.values(door.frontLeafSettings??{})){
           delete leaf.finish;
           delete leaf.handle;
-          if(leaf.hardwareKind==='push-to-open'&&preset.handleStyle!=='handleless')leaf.hardwareKind='hinged';
-          if(leaf.hardwareKind==='hinged'&&preset.handleStyle==='handleless'&&leaf.kind!=='lift')leaf.hardwareKind='push-to-open';
-          if(applyCabinetModel&&leaf.doorStyle!=='glass'&&leaf.doorStyle!=='glass-grid')leaf.doorStyle=preset.doorStyle;
+          if(leaf.hardwareKind==='push-to-open'&&handleStyle!=='handleless')leaf.hardwareKind='hinged';
+          if(leaf.hardwareKind==='hinged'&&handleStyle==='handleless'&&leaf.kind!=='lift')leaf.hardwareKind='push-to-open';
+          if(applyCabinetModel&&leaf.doorStyle!=='glass'&&leaf.doorStyle!=='glass-grid')leaf.doorStyle=doorStyle;
         }
         if (!applyCabinetModel) continue;
         if (door.kind === 'door' || door.kind === 'drawer' || door.kind === 'lift') {
           if (door.doorStyle !== 'glass' && door.doorStyle !== 'glass-grid' && door.hardwareKind !== 'pantry-pullout') {
-            door.doorStyle = preset.doorStyle;
+            door.doorStyle = doorStyle;
           }
         }
       }
-      box.preferredHandleStyle=preset.handleStyle;
-      const profile = preset.handleStyle === 'f-profile' || preset.handleStyle === 'hidden';
+      box.preferredHandleStyle=handleStyle;
+      box.preferredHandleFinish=preset.handleFinish;
+      if(applyCabinetModel)box.preferredDoorStyle=doorStyle;
+      const profile = handleStyle === 'f-profile' || handleStyle === 'hidden';
       const horizontal = box.doors.filter(door => door.kind === 'drawer' || door.kind === 'lift' ||
         (profile && door.hardwareKind !== 'pantry-pullout' && box.type !== 'tall' && box.type !== 'closet'));
       const horizontalIds = new Set(horizontal.map(door => door.id));
-      applyHandlesToBoxDoors(box, [...horizontalIds], preset.handleStyle, 'horizontal');
+      applyHandlesToBoxDoors(box, [...horizontalIds], handleStyle, 'horizontal');
       applyHandlesToBoxDoors(box, box.doors.filter(door => !horizontalIds.has(door.id)).map(door => door.id),
-        preset.handleStyle, 'vertical');
+        handleStyle, 'vertical');
       // Short top leaves receive horizontal pulls in the physical projection.
       normalizeKitchenHandles(box, true);
+      if(preset.handleFinish)for(const h of box.handles) h.finish=preset.handleFinish;
 
     }
 

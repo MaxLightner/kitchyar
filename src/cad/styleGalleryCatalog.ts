@@ -1,6 +1,6 @@
 /**
  * Style-gallery taxonomy, independent of the two legacy CAD DesignStyle values.
- * Research references are metadata and links only, never executable presets.
+ * Research references retain provenance; separately mapped recipes are executable approximations.
  * The user-approved Iranian-market research is the source of the seven families.
  * Do not infer a manufacturer's material specification from a photo.
  */
@@ -105,6 +105,7 @@ export const PRESET_GALLERY_METADATA: Readonly<Record<string, PresetGalleryMetad
 
 /** Unknown presets require explicit classification before they appear in the picker. */
 export function getPresetGalleryMetadata(id: string): PresetGalleryMetadata | undefined {
+  if(id.startsWith('research-')) {const ref=STYLE_RESEARCH_REFERENCES.find(r=>'research-'+r.id===id);if(ref)return {family:ref.family,tone:ref.tone};}
   return PRESET_GALLERY_METADATA[id];
 }
 
@@ -135,7 +136,7 @@ export interface StyleResearchReference {
 
 /**
  * Attributed research with local lightweight previews from the reviewed archive.
- * Research references are not executable CAD recipes.
+ * Raw research observations are not executable CAD recipes; vetted recipes are linked by ID.
  */
 export const STYLE_RESEARCH_REFERENCES: readonly StyleResearchReference[] = [
   {

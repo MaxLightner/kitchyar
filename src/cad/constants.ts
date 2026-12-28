@@ -140,11 +140,11 @@ export const BACKSPLASH_FINISH_ORDER: BacksplashFinishId[] = [
   'terrazzo-grey',
   'herringbone-charcoal',
   'transparent',
-  ...backsplashIds,
+  ...backsplashIds, 'ct_wood_01', 'ct_wood_02',
 ];
 
 export const BACKSPLASH_FINISHES: Record<BacksplashFinishId, BacksplashFinishConfig> = {
-  ...Object.fromEntries(backsplashIds.map(id=>{const m=assetMaterials[id];return [id,{id,label:m.name,shortLabel:m.name,baseHex:assetColor(id),groutHex:'#b5b0aa',accentHex:'#ece9e4',pattern:'subway'}];})) as Record<(typeof backsplashIds)[number],BacksplashFinishConfig>,
+  ...Object.fromEntries(([...backsplashIds, 'ct_wood_01', 'ct_wood_02'] as const).map(id=>{const m=assetMaterials[id];return [id,{id,label:m.name,shortLabel:m.name,baseHex:assetColor(id),groutHex:'#b5b0aa',accentHex:'#ece9e4',pattern:'subway'}];})) as Record<(typeof backsplashIds)[number] | 'ct_wood_01' | 'ct_wood_02',BacksplashFinishConfig>,
   transparent: { id: 'transparent', label: 'شفاف کامل — نمایش دیوار واقعی', shortLabel: 'بدون پوشش', baseHex: '#e2e8f0', groutHex: '#94a3b8', accentHex: '#ffffff', pattern: 'subway' },
   'calacatta-marble': {
     id: 'calacatta-marble',

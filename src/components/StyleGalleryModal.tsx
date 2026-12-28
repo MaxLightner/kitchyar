@@ -1,10 +1,11 @@
 import { catalogMdfMaterial } from '../cad/catalogMdf';
-import { assetUrl } from '../cad/assetLibrary';
+import { assetUrl, assetThumbnail, assetMaterial, libraryHandleFinishes } from '../cad/assetLibrary';
 import { HANDLE_STYLES } from '../cad/handleGeometry';
 import React, { useState } from 'react';
 import { Check, ExternalLink, ImageOff, Sparkles, X } from 'lucide-react';
 import { DOOR_STYLE_META } from '../cad/constants';
-import { KITCHEN_STYLE_PRESETS, KitchenStylePreset } from '../cad/stylePresets';
+import { KITCHEN_STYLE_PRESETS, LEGACY_STYLE_PRESETS, KitchenStylePreset } from '../cad/stylePresets';
+import { getResearchStylePreset } from '../cad/researchStyleRecipes';
 import {
   STYLE_FAMILIES, STYLE_TONES, getPresetGalleryMetadata, getStyleResearchReferences,
   type StyleFamilyId, type StyleResearchReference,
@@ -19,8 +20,9 @@ interface StyleGalleryModalProps {
   smartDesign?: boolean;
 }
 
-/** A linked photo is an observation, not an approved or executable CAD recipe. */
-function ResearchCard({ reference }: {reference: StyleResearchReference}) {
+/** A photo and its separate, executable CAD approximation. */
+function ResearchCard({ reference, selected, browseOnly, onSelect }: {reference: StyleResearchReference;selected:boolean;browseOnly:boolean;onSelect:(id:string)=>void}) {
+  const preset=getResearchStylePreset(reference.id)!;
   const [imageFailed, setImageFailed] = useState(false);
   const [preview,setPreview]=useState(false);
   const photo=import.meta.env.BASE_URL+'assets/style-research/'+reference.id+'.webp';
@@ -32,13 +34,15 @@ function ResearchCard({ reference }: {reference: StyleResearchReference}) {
   ];
   return (
     <article data-testid={'style-research-' + reference.id}
-      className="rounded-xl border border-slate-200 bg-white overflow-hidden min-w-0 flex flex-col">
-      <button type="button" onClick={()=>setPreview(true)} disabled={imageFailed}
-        aria-label={'پیش‌نمایش تصویر مرجع: '+reference.title}
+      className={"rounded-xl border bg-white overflow-hidden min-w-0 flex flex-col "+(selected?"border-indigo-600 ring-2 ring-indigo-500/40":"border-slate-200")}>
+      <button type="button" onClick={()=>browseOnly?setPreview(true):onSelect(preset.id)} disabled={browseOnly&&imageFailed}
+        data-testid={'style-card-'+preset.id} aria-pressed={!browseOnly&&selected}
+        aria-label={(browseOnly?'پیش‌نمایش: ':'انتخاب استایل: ')+reference.title}
         className="aspect-[16/10] bg-slate-100 relative flex items-center justify-center overflow-hidden">
         {!imageFailed?<img src={photo} alt={reference.title} loading="lazy" decoding="async" onError={()=>setImageFailed(true)} className="w-full h-full object-cover"/>:
           <span className="flex flex-col items-center gap-2 text-slate-500 p-3 text-[13px]"><ImageOff className="w-6 h-6"/>تصویر در دسترس نیست</span>}
-        <span className="absolute top-2 right-2 px-2 py-1 rounded-md bg-slate-900/85 text-white text-xs font-bold">فقط مرجع</span>
+        <span className="absolute top-2 right-2 px-2 py-1 rounded-md bg-slate-900/85 text-white text-xs font-bold">قابل اعمال (تقریب)</span>
+        {selected&&<span className="absolute top-2 left-2 rounded-full bg-indigo-600 p-1 text-white"><Check className="w-4 h-4"/></span>}
       </button>
       {preview&&<div className="fixed inset-0 z-[150] bg-black/80 flex items-center justify-center p-5" role="dialog" aria-label="تصویر مرجع" onClick={()=>setPreview(false)}>
         <div className="max-w-3xl w-full bg-white rounded-xl p-3" onClick={e=>e.stopPropagation()}>
@@ -50,6 +54,19 @@ function ResearchCard({ reference }: {reference: StyleResearchReference}) {
       <div className="p-3 space-y-2 flex-1">
         <h4 className="text-sm font-black text-slate-900">{reference.title}</h4>
         <p className="text-[13px] leading-5 text-slate-600">{reference.frontAppearance}</p>
+        <button type="button" disabled={imageFailed} className="text-sm text-indigo-700 font-bold" onClick={()=>setPreview(true)}>نمایش کامل عکس</button>
+        <div className="flex flex-wrap gap-2" aria-label="متریال انتخاب‌شده از کتابخانه">
+          {([['زمینی',preset.cabinetFinish],['هوایی',preset.upperCabinetFinish],['هوایی عمیق',preset.twoTierWallCabinets?preset.wallDeepCabinetFinish:undefined],['قدی',preset.tallCabinetFinish]] as const).map(([label,id])=>{
+            const m=id&&catalogMdfMaterial(id);
+            return m?<span key={label} title={m.name} className="inline-flex items-center gap-1 text-xs text-slate-700"><img loading="lazy" src={assetUrl(m.files.thumbnail)} alt="" className="w-9 h-9 object-cover rounded border"/><span>{label}: {m.brand} {m.code}</span></span>:null;
+          })}
+          {([['صفحه',preset.countertopFinish],['بین‌کابینتی',preset.backsplashFinish],['کف',preset.floorFinish]] as const).map(([label,id])=>id?<span key={label} className="inline-flex items-center gap-1 text-xs text-slate-700"><img loading="lazy" src={assetThumbnail(id)} alt="" className="w-9 h-9 object-cover rounded border"/><span>{label}: {assetMaterial(id)?.name??id}</span></span>:null)}
+        </div>
+        <div className="text-xs leading-5 text-slate-700">
+          درب زمینی: {DOOR_STYLE_META[preset.doorStyle].shortLabel} · هوایی: {DOOR_STYLE_META[preset.upperDoorStyle??preset.doorStyle].shortLabel}<br/>
+          دستگیره: {HANDLE_STYLES.find(s=>s.id===preset.handleStyle)?.label} {libraryHandleFinishes.find(f=>f.id===preset.handleFinish)?.name} · هود {preset.defaultHoodKind==='hidden'?'مخفی':'اکسپوز'}
+        </div>
+        <p className="text-xs leading-5 text-amber-800">{preset.approximation}</p>
         <a href={reference.sourceUrl} target="_blank" rel="noopener noreferrer"
           className="text-[13px] font-bold text-indigo-700 hover:underline break-words inline-flex items-center gap-1">
           <ExternalLink className="w-3.5 h-3.5 shrink-0" /> {reference.sourceTitle}
@@ -96,7 +113,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
     setSelectedId(null);
   };
 
-  // Existing application path remains intact; new research cards cannot enter it.
+  // Both legacy and reviewed photo recipes use the same local apply path.
   const handleConfirmApply = () => {
     if(browseOnly||!selectedPreset||applying)return;
     // The same vetted local recipe is used in both the CAD and wizard;
@@ -146,12 +163,12 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
             <div className="min-w-0 flex-1">
               <h3 className="text-base font-black text-slate-900">{family.title}</h3>
               <p className="text-[13px] leading-5 mt-1 text-slate-600">{family.definition}</p>
-              <p className="mt-1 text-[13px] leading-5 text-slate-500">نمونه‌های قابل اعمال از مرجع‌های صرفاً تصویری جدا هستند.</p>
+              <p className="mt-1 text-[13px] leading-5 text-slate-500">نمونه‌ها بر اساس متریال موجود و امکانات فعلی قابل اعمال‌اند؛ تفاوت با عکس کنار هر نمونه مشخص شده است.</p>
             </div>
 
           </div>
           {STYLE_TONES.map((tone, index) => {
-            const presets = KITCHEN_STYLE_PRESETS.filter(preset => {
+            const presets = LEGACY_STYLE_PRESETS.filter(preset => {
               const meta = getPresetGalleryMetadata(preset.id);
               // The older ornate image is superseded by the research references,
               // but its preset ID remains in the CAD catalog for compatibility.
@@ -213,7 +230,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
                         </button>
                       );
                     })}
-                    {references.map(reference => <ResearchCard key={reference.id} reference={reference} />)}
+                    {references.map(reference => <ResearchCard key={reference.id} reference={reference} selected={selectedId==='research-'+reference.id} browseOnly={browseOnly} onSelect={setSelectedId}/>)}
                   </div>
                 )}
               </section>
@@ -234,7 +251,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
           {!smartDesign&&<label className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
             <input type="checkbox" checked={applyCabinetModel} disabled={applying}
               onChange={event => setApplyCabinetModel(event.target.checked)} />
-            مدل کابینت هم اعمال شود
+            فرم در و مدل کابینت هم اعمال شود
           </label>}
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={onClose}

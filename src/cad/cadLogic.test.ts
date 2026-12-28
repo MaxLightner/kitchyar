@@ -1573,8 +1573,9 @@ test('applyDoorDrawerBand and getDoorsInHorizontalRange apply and clear drawer s
 });
 
 test('All 9 style JSON files exist on disk, validate, and apply two-tone finishes via applyKitchenStylePreset', () => {
-  assert.equal(KITCHEN_STYLE_PRESETS.length, 9);
-  for (const preset of KITCHEN_STYLE_PRESETS) {
+  const legacy=KITCHEN_STYLE_PRESETS.filter(p=>!p.referenceId);
+  assert.equal(legacy.length, 9);
+  for (const preset of legacy) {
     const jsonPath = path.resolve(process.cwd(), 'public', 'assets', 'styles', `${preset.id}.json`);
     assert.equal(fs.existsSync(jsonPath), true, `Missing JSON preset file: ${jsonPath}`);
     const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));

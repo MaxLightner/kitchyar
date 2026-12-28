@@ -556,6 +556,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
   // Apply material and hardware ONLY after the style-aware shell, appliances
   // and carcasses are solved. Ordinary styling never invokes the shell.
   if(preset){
+    synchronizeLiveUnitLayouts(project,next,project);
     const styled=applyKitchenStylePreset(next,preset,true,undefined,true);
     if(styled){next=styled.next;changedBoxes++;}
   }
