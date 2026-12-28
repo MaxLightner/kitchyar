@@ -1,3 +1,4 @@
+import {islandFootprint} from '../cad/islandLayout';
 import { pickUnitAt } from '../cad/unitDepth';
 import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam} from '../cad/doorRules';
@@ -131,6 +132,7 @@ interface PlanCanvasProps {
   rulerAxis?: RulerAxis;
   drawBoxKind: BoxKind;
   drawCornerSide?:'left'|'right';
+  forceFreeRun?:boolean;
   onPlaceFreestandingRun?:(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint)=>boolean;
   onDrawBoxKindChange?: (k: BoxKind) => void;
   fridgeModel: FridgeModel;
@@ -229,7 +231,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   selectedApplianceId,
   tool,
   drawBoxKind,
-  drawCornerSide,onPlaceFreestandingRun,
+  drawCornerSide,onPlaceFreestandingRun,forceFreeRun,
   onDrawBoxKindChange,
   fridgeModel,
   onFridgeModelChange,
@@ -319,7 +321,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   useEffect(() => {
     setCabSweep(emptyCabSweep);
     setTouchRow(null);setFreeRun(null);
-  }, [tool, drawBoxKind,drawCornerSide]);
+  }, [tool, drawBoxKind,drawCornerSide,forceFreeRun]);
 
   const [planHoverWall, setPlanHoverWall] = useState<{
     wallId: string;
@@ -872,7 +874,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
     if (tool === 'cab-draw') {
       const hit = projectPointToWalls(ptCm, walls);
-      if(isFreestandingKind(drawBoxKind)&&(freeRun||!hit||hit.score>85)){
+      if(isFreestandingKind(drawBoxKind)&&(forceFreeRun||freeRun||!hit||hit.score>85)){
         if(freeRun&&confirmed){
           if(onPlaceFreestandingRun?.(drawBoxKind,freeRun.start,ptCm)){setFreeRun(null);setTouchTarget(null);}
           return;
@@ -1663,6 +1665,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             />
           ))}
 
+        {displayWalls.filter(w=>w.island).map(w=><polygon key={'island-top-'+w.id} points={islandFootprint(w).map(p=>`${p.x*s},${p.y*s}`).join(' ')} stroke="#64748b" strokeWidth={1.3} strokeDasharray="5 3" fill="rgba(148,163,184,.12)" pointerEvents="none"/>)}
         {/* باکس‌های زمینی/قدی/یخچال */}
         {displayWalls.map((w) => {
           const isAct = w.id === activeWallId;

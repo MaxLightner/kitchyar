@@ -987,6 +987,7 @@ export function computeDoorBrushPreview(
   targetDoorWidthCm: number = DEFAULT_DOOR_CM,
   hit?: { wall: Wall; elevation: number }
 ): DoorPreviewResult {
+  if(box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId)return {ok:false,reason:'این یونیت تنظیمات نمای مستقل دارد',items:[]};
   if (box.type === 'fridge') {
     return { ok: false, reason: 'روی یخچال درب جداگانه قرار نمی‌گیرد', items: [] };
   }
@@ -2508,6 +2509,7 @@ export function placeApplianceWithCabinetRules(
 
   const isBuiltIn = kind === 'builtin-oven' || kind === 'microwave';
   if(targetBox.cornerAssembly||targetBox.cornerAssemblyOwnerId)return {ok:false,message:'این یونیت کنج جای نصب تجهیزات نیست'};
+  if(targetBox.decor||targetBox.cornerAssembly||targetBox.cornerAssemblyOwnerId)return {ok:false,message:'تجهیز روی این ساختار مستقل قرار نمی‌گیرد'};
   if (isBuiltIn && targetBox.type !== 'base' && targetBox.type !== 'tall' && !(kind==='microwave'&&isUpperInstallation(targetBox))) {
     return {
       ok: false,

@@ -1,3 +1,5 @@
+import {decorPolygon} from './detailGeometry';
+import {cornerAssemblyPlan} from './cornerAssembly';
 import { CabinetBox, CornerJunction, BlockedZone, BoxKind, Wall } from './types';
 import { BOX_PRESETS } from './constants';
 
@@ -524,6 +526,11 @@ export function getPlanPolygonForBox(
   allWalls: Wall[],
   cornerOwners: Record<string, string>
 ): Array<{ x: number; y: number }> {
+  if(box.cornerAssemblyOwnerId)return [];
+  if(box.cornerAssembly||box.decor){
+    const v=getWallVectors(wall),p=box.cornerAssembly?cornerAssemblyPlan(box).polygon:decorPolygon(box);
+    return p.map(([x,z])=>({x:wall.x1Cm+v.tx*(box.offsetX+x)+v.nx*z,y:wall.y1Cm+v.ty*(box.offsetX+x)+v.ny*z}));
+  }
   const span = getPlanVisualSpanForBox(box, wall, allWalls, cornerOwners);
   let wallStartCm = span.startCm;
   let wallEndCm = span.endCm;

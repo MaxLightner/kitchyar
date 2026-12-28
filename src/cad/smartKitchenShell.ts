@@ -95,13 +95,13 @@ function tryFridge(project:ProjectState,walls:Wall[],options:SmartShellOptions,v
   // Use the same carve command as manual placement, but never sacrifice an
   // existing appliance, tall column or authored corner assembly.
   if(options.equipment?.includes('fridge')&&!candidates.length){
-    for(const w of walls)for(const b of w.boxes.filter(b=>b.type==='base'&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&b.width>=W+120)){
+    for(const w of walls)for(const b of w.boxes.filter(b=>b.type==='base'&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&b.width>=W+120)){
       for(const x of [b.offsetX,b.offsetX+b.width-W]){
         if(junctions.some(j=>{
           const end=j.wallAId===w.id?j.wallAEnd:j.wallBId===w.id?j.wallBEnd:undefined;
           return end==='start'?x<64:end==='end'?x+W>w.length-64:false;
         }))continue;
-        if(w.boxes.some(q=>(q.type==='tall'||q.type==='closet'||q.cornerAssembly||q.cornerAssemblyOwnerId)&&x<q.offsetX+q.width&&x+W>q.offsetX))continue;
+        if(w.boxes.some(q=>(q.type==='tall'||q.type==='closet'||q.decor||q.cornerAssembly||q.cornerAssemblyOwnerId)&&x<q.offsetX+q.width&&x+W>q.offsetX))continue;
         candidates.push({w,x,score:100});
       }
     }
@@ -138,7 +138,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
   };
   for(const wall of walls){
     const zones=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners);
-    for(const b of wall.boxes.filter(b=>b.type==='base'&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId)){
+    for(const b of wall.boxes.filter(b=>b.type==='base'&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId)){
       const u=getBoxEquipmentFrontSpan(b,zones);
       const spans=subtract([{start:b.offsetX+u.startCm,end:b.offsetX+u.endCm}],wall.appliances.map(a=>{
         const clearance=(kind==='gas'&&a.kind==='sink'||kind==='sink'&&a.kind==='gas')?30:0;
@@ -204,7 +204,7 @@ function addRequestedAppliances(project:ProjectState,walls:Wall[],options:SmartS
 function addBuiltIns(project:ProjectState,walls:Wall[],options:SmartShellOptions) {
   for(const kind of ['builtin-oven','microwave'] as const){
     if(!options.equipment?.includes(kind)||hasEquipment(project,kind))continue;
-    const candidates=walls.flatMap(w=>w.boxes.filter(b=>!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&
+    const candidates=walls.flatMap(w=>w.boxes.filter(b=>!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&
       (b.type==='tall'||kind==='builtin-oven'&&b.type==='base'||kind==='microwave'&&(b.type==='wall'||b.type==='wall-deep'))).flatMap(b=>{
       const gas=w.appliances.find(a=>a.kind==='gas'&&a.offsetX>=b.offsetX&&a.offsetX+a.width<=b.offsetX+b.width);
       const width=APPLIANCE_CONFIGS[kind].width;
@@ -234,9 +234,9 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
     if(!options.equipment)return {boxesAdded:0,appliancesAdded:0};
     const beforeBoxes=project.walls.flatMap(w=>w.boxes).length;
     const beforeApps=project.walls.flatMap(w=>w.appliances).length;
-    if(options.equipment.includes('fridge'))tryFridge(project,project.walls,options,0);
-    addRequestedAppliances(project,project.walls,options,0);
-    addBuiltIns(project,project.walls,options);
+    if(options.equipment.includes('fridge'))tryFridge(project,project.walls.filter(w=>!w.island),options,0);
+    addRequestedAppliances(project,project.walls.filter(w=>!w.island),options,0);
+    addBuiltIns(project,project.walls.filter(w=>!w.island),options);
     return {boxesAdded:Math.max(0,project.walls.flatMap(w=>w.boxes).length-beforeBoxes),appliancesAdded:Math.max(0,project.walls.flatMap(w=>w.appliances).length-beforeApps)};
   }
   if(options.regenerate){

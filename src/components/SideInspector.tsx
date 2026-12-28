@@ -631,7 +631,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         {item.label}
                       </button>
                     ))}
-                    {(['base','wall','tall'] as const).map(tier=><button key={tier} type="button" className="w-full h-9 rounded-lg border text-right px-2.5 font-bold" onClick={()=>props.onOpenCornerBuilder?.(tier)}>{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
+                    <button type="button" className="w-full h-9 rounded-lg border text-right px-2.5 font-bold" onClick={()=>props.onOpenCornerBuilder?.('base')}>تغییر کنج موجود</button>
                     {(props.drawBoxKind==='base'||props.drawBoxKind==='tall') && <p className="text-slate-500">ترسیم روی دیوار یا مستقل در فضای خالی</p>}
                   </section>
                 )}

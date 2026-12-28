@@ -158,6 +158,7 @@ interface Scene3DCanvasProps {
   selectionMode: SelectionMode;
   drawBoxKind: BoxKind;
   drawCornerSide?:'left'|'right';
+  forceFreeRun?:boolean;
   onPlaceFreestandingRun?:(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint)=>boolean;
   onSelectDrawBoxKind?: (kind: BoxKind) => void;
   onAddWall?: (wall: Wall) => void;
@@ -2334,7 +2335,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         }
         return;
       }
-      if(cur.tool==='cab-draw'&&isFreestandingKind(cur.drawBoxKind)&&(!data||!topPoint)){
+      if(cur.tool==='cab-draw'&&isFreestandingKind(cur.drawBoxKind)&&(cur.forceFreeRun||!data||!topPoint)){
         const pt=raycastFloorPointCm(actionX,actionY,false);
         if(pt){pendingFreeRun.current={x:pt.xCm,y:pt.yCm};updateGhostAndHover(actionX,actionY);}
         return;

@@ -400,7 +400,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
     // 1) Optimize loose dishwasher/washing positions AND nudge gas/sink to eliminate dead <30cm slivers
     for (const box of wall.boxes) {
-      if (box.type !== 'base') continue;
+      if (box.type !== 'base'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
       if (box.liveUnitLayout || options.equipment && wall.appliances.some(a=>!a.smartGenerated&&findParentBoxForAppliance(wall,a)?.id===box.id)) continue;
       const opt = optimizeBoxWithAppliances(wall, next.walls, box, next.cornerOwners);
       if (opt.ok) syncedAppliances++;
@@ -429,8 +429,8 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
     // 2) Ensure sink & gas spans, drawers under gas, chimney/hidden hood bays, and over-sink dish racks
     for (const box of wall.boxes) {
-      if (box.type === 'fridge') continue;
-      if (box.liveUnitLayout) continue;
+      if (box.type === 'fridge'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
+      if (box.liveUnitLayout||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
       const prevDoors = box.doors.length;
       const res = ensureApplianceSpanReady(
         box,
@@ -446,7 +446,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
     // 3) Fill remaining empty bays on base, tall, closet, and wall cabinets cleanly (excluding columns!)
     for (const box of wall.boxes) {
-      if (box.type === 'fridge') continue;
+      if (box.type === 'fridge'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
       if (box.liveUnitLayout) {
         const bays=resolveCabinetUnits(box,wall,blockedZones).map(unitToBay);
         if(!box.units?.length)installLiveSeams(box,bays);

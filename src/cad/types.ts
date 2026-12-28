@@ -231,7 +231,12 @@ export interface CabinetUnit {
   corner?:{blindCm:number;blindSide:'left'|'right';key?:string};
 }
 
+export type DecorShape='square'|'chamfer'|'round';
+export interface CabinetDecor {shape:DecorShape;side:'left'|'right'|'middle';shelves:number;glass:boolean;light:boolean}
+export interface IslandSettings {groupId:string;overhangCm:number;waterfallLeft:boolean;waterfallRight:boolean;finished:boolean;attached?:{wallId:string;boxId:string;side:'left'|'right'};secondary?:boolean}
+export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:'vase'|'plant'|'jar'|'books'|'board'|'coffee'|'stool';surface:'countertop'|'shelf'|'floor';color:string}
 export interface CabinetBox {
+  decor?:CabinetDecor;
   id: string;
   name: string;
   type: BoxKind;
@@ -275,7 +280,7 @@ export interface CabinetBox {
   unitLayoutVersion?:number;
   manualCornerSide?:'left'|'right';
   /** A single physical corner owner with a nonmanufactured return footprint. */
-  cornerAssembly?:{shape:'L'|'45';side:'left'|'right';returnLengthCm:number;returnDepthCm:number;shelfCount:number;returnBoxId:string};
+  cornerAssembly?:{shape:'L'|'45'|'blind';side:'left'|'right';returnLengthCm:number;returnDepthCm:number;shelfCount:number;returnBoxId:string};
   cornerAssemblyOwnerId?:string;
   /** This run derives physical unit seams from its endpoints and equipment. */
   liveUnitLayout?: boolean;
@@ -368,7 +373,7 @@ export interface RoomColumn {
   heightCm: number;
 }
 
-export interface Wall { cabinetAxis?:boolean;
+export interface Wall { cabinetAxis?:boolean; island?:IslandSettings;
   id: string;
   name: string;
   x1Cm: number;
@@ -476,6 +481,7 @@ export interface ProjectState {
   measureRulers?: import('./ruler').MeasureRuler[];
   columns?: RoomColumn[];
   diningSets?: FloorFurniture[];
+  decorObjects?:DecorObject[];
   selectedDiningId?: string | null;
   cornerOwners: Record<string, string>;
   activeWallId: string | null;

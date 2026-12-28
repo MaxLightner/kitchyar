@@ -7,16 +7,16 @@ type Point=[number,number];
 export function cornerAssemblyPlan(box:CabinetBox){
   const c=box.cornerAssembly!;
   const a=box.width,b=c.returnLengthCm,da=box.depth,db=c.returnDepthCm;
-  const p:Point[]=c.shape==='L'?[[0,0],[a,0],[a,da],[db,da],[db,b],[0,b]]:
+  const p:Point[]=c.shape!=='45'?[[0,0],[a,0],[a,da],[db,da],[db,b],[0,b]]:
     [[0,0],[a,0],[a,da],[db,b],[0,b]];
   const mirror=(v:Point):Point=>[c.side==='left'?v[0]:a-v[0],v[1]];
-  const fronts:[Point,Point][]=c.shape==='L'?[[[a,da],[db,da]],[[db,da],[db,b]]]:[[[a,da],[db,b]]];
+  const fronts:[Point,Point][]=c.shape!=='45'?[[[a,da],[db,da]],[[db,da],[db,b]]]:[[[a,da],[db,b]]];
   return {polygon:p.map(mirror),fronts:fronts.map(([s,e])=>[mirror(s),mirror(e)] as [Point,Point]),mirror};
 }
 export function validCornerAssembly(box:CabinetBox){
   const c=box.cornerAssembly;if(!c)return false;
   const a=box.width-c.returnDepthCm,b=c.returnLengthCm-box.depth;
-  return a>=35&&b>=35&&(c.shape==='L'?a<=60&&b<=60:Math.abs(a-b)<.05&&Math.hypot(a,b)<=60);
+  return a>=35&&b>=35&&(c.shape!=='45'?a<=60&&b<=60:Math.abs(a-b)<.05&&Math.hypot(a,b)<=60);
 }
 export function buildCornerAssemblyParts(box:CabinetBox):CarcassPart[]{
   if(!validCornerAssembly(box))return [];
@@ -47,7 +47,7 @@ export function buildCornerAssemblyParts(box:CabinetBox):CarcassPart[]{
   segment('corner-back-a','trim-front',mirror([0,T/2]),mirror([w-T,T/2]),T,h-T);
   segment('corner-back-b','trim-front',mirror([T/2,T]),mirror([T/2,b-T]),T,h-T);
   const cap=maxHingedDoorCm(box),bands=Math.ceil(h/cap);
-  const inner:Point[]=(c.shape==='L'?[[T,T],[w-T,T],[w-T,d-T],[db-T,d-T],[db-T,b-T],[T,b-T]]:
+  const inner:Point[]=(c.shape!=='45'?[[T,T],[w-T,T],[w-T,d-T],[db-T,d-T],[db-T,b-T],[T,b-T]]:
     [[T,T],[w-T,T],[w-T,d-T],[db-T,b-T],[T,b-T]]).map(v=>mirror(v as Point));
   const dividers=Array.from({length:bands-1},(_,i)=>h*(i+1)/bands-T/2);
   for(const [i,y] of dividers.entries())horizontal('corner-height-divider-'+i,'shelf',y,inner);
@@ -56,6 +56,7 @@ export function buildCornerAssemblyParts(box:CabinetBox):CarcassPart[]{
     if(!dividers.some(v=>Math.abs(v-y)<T))horizontal('corner-shelf-'+i,'shelf',y,inner);
   }
   for(const [i,[s,e]] of fronts.entries()){
+    if(c.shape==='blind'&&i===1){segment('corner-blind-face','trim-front',s,e,0,h);if(box.plinth>0)segment('corner-plinth-'+i,'plinth',s,e,-box.plinth,0);continue;}
     const len=Math.hypot(e[0]-s[0],e[1]-s[1]),gap=.3/len;
     const a:Point=[s[0]+(e[0]-s[0])*gap,s[1]+(e[1]-s[1])*gap],z:Point=[e[0]+(s[0]-e[0])*gap,e[1]+(s[1]-e[1])*gap];
     for(let j=0;j<bands;j++)segment('corner-door-'+i+'-'+j,'corner-door',a,z,h*j/bands+.3,h*(j+1)/bands-.3);

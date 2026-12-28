@@ -1,3 +1,4 @@
+import {islandBoardParts} from './islandLayout';
 import {effectiveCatalogMdfMaterial} from './catalogMdf';
 import {assetMaterial} from './assetLibrary';
 import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
@@ -136,13 +137,14 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const bodyD = Math.round(Math.max(12,box.depth-2)*10);
 
       const zones=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners||{});
-      for(const {unit,parts:blanks} of buildUnitCarcasses(box,wall,zones)){
+      for(const [index,{unit,parts:stock}] of buildUnitCarcasses(box,wall,zones).entries()){
+        const blanks=index===0?[...stock,...islandBoardParts(box,wall,project.walls)]:stock;
         for(const p of blanks){
           const [x,y,z,X,Y,Z]=p.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
           const isSide=p.kind==='side-left'||p.kind==='side-right'||p.kind==='trim-return',isBack=p.kind==='fiber',trimFace=p.kind==='trim-front',plinth=p.kind==='plinth',verticalFace=trimFace||plinth;
           const category:CutPartCategory=p.kind==='corner-door'?'DOOR':plinth?'PLINTH':p.kind==='shelf'?'SHELF':p.kind==='oven-shelf'?'OVEN_SHELF':trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
           const dims=[dx,dy,dz].sort((a,b)=>a-b);
-          const decorative=p.kind==='corner-door'||trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
+          const decorative=!!box.decor||p.kind==='corner-door'||trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
           const frameColor=p.frameId?box.frames?.find(f=>f.id===p.frameId)?.color:undefined;
           const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':frameColor?boxMat+'_'+sanitizeToken(frameColor):decorative||p.frameId?boxMat:neutral;
           const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
@@ -177,7 +179,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
 
       // 7. Facade blanks and the actual drawer bodies. Use the same mounting
       // faces, gaps, corner trims, and stock generator as the 3D builder.
-      for(const source of box.doors){
+      for(const source of (box.decor?[]:box.doors)){
         if(['open','rail','fridge'].includes(source.kind))continue;
         const panels=getDoorFrontPanels(box,source,wall,true);
         panels.forEach(({door,trimTop,trimBottom,compartmentKey},section)=>{

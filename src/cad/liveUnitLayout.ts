@@ -1,3 +1,4 @@
+import { synchronizeIslandGroups } from './islandLayout';
 import { defaultHandleLengthCm, allowedHandleOrient } from './handleGeometry';
 import { normalizeKitchenHandles } from './frontLeafModel';
 import { editWardrobe, installed } from './wardrobeLayout';
@@ -14,7 +15,7 @@ const round = (n: number) => +n.toFixed(2);
 const EPS = .05;
 const UNIT_LAYOUT_VERSION=3;
 const machine = (a: ApplianceItem) => ['washing', 'dishwasher', 'builtin-oven', 'microwave'].includes(a.kind);
-export const isLiveRun = (b: CabinetBox) => !b.linkedToBoxId && !b.cornerAssembly&&!b.cornerAssemblyOwnerId&& ['base', 'wall', 'wall-deep', 'tall'].includes(b.type);
+export const isLiveRun = (b: CabinetBox) => !b.linkedToBoxId && !b.decor && !b.cornerAssembly&&!b.cornerAssemblyOwnerId&& ['base', 'wall', 'wall-deep', 'tall'].includes(b.type);
 
 /** A run owns its two endpoints; carcasses are derived from the available span,
  * not separate boxes that can drift apart. 40–60cm hinged leaves, paired first.
@@ -286,6 +287,7 @@ function wardrobePlanBays(box:CabinetBox,wall:Wall,zones:BlockedZone[]):LiveBay[
 }
 export function resolveCabinetUnits(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):CabinetUnit[]{
   if(box.cornerAssemblyOwnerId)return [];
+  if(box.decor)return [{id:box.id+'_decor',kind:'cabinet',startCm:0,endCm:box.width,widthCm:box.width,heightCm:box.height-box.plinth-box.countertopCm,depthCm:box.depth,applianceIds:[],frontIds:box.doors.map(d=>d.id),shelfIds:[]}];
   if(box.cornerAssembly)return [{id:box.id+'_surround',kind:'corner',startCm:0,endCm:box.width,widthCm:box.width,heightCm:box.height-box.plinth-box.countertopCm,depthCm:box.depth,applianceIds:[],frontIds:[],shelfIds:[]}];
   if(box.type==='fridge')return [];
   const authored=wardrobePlanBays(box,wall,zones);
@@ -425,6 +427,9 @@ export function chooseLiveOffset(box:CabinetBox,wall:Wall,kind:ApplianceItem['ki
 export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectState,source:ProjectState=previous) {
   previous=source;
   if(previous===next)return;
+  synchronizeIslandGroups(next);
+  const validDecorHosts=new Set(next.walls.flatMap(w=>w.boxes.map(b=>b.id)));
+  next.decorObjects=next.decorObjects?.filter(o=>validDecorHosts.has(o.boxId));
   // Deletion of either footprint removes the whole shared corner assembly.
   const all=next.walls.flatMap(w=>w.boxes);
   const remove=new Set<string>();
@@ -454,6 +459,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
     const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves,b.equipmentUnitAllowances,b.unitEditRevision,b.wardrobePlan,b.wardrobeRods,b.constructionMode,b.maxHingedDoorCm]);
     for(const box of wall.boxes){
       if(box.type==='fridge')continue;
+      if(box.decor){box.liveUnitLayout=false;box.units=resolveCabinetUnits(box,wall,zones);box.unitDividers=[];box.shelves=[];continue;}
       if(box.cornerAssembly||box.cornerAssemblyOwnerId){box.units=resolveCabinetUnits(box,wall,zones);continue;}
       const before=prior?.boxes.find(b=>b.id===box.id);
       if(prior&&!before&&box.units?.length)box.units=undefined; // copied/split run gets independent unit IDs

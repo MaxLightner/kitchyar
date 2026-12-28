@@ -194,13 +194,13 @@ function applyTwoTierWallCabinets(wall: Wall, selectedId?: string) {
   const lowers = wall.boxes.filter(box => box.type === 'wall' && !box.linkedToBoxId && (!selectedId || box.id === selectedId));
   const uppers = wall.boxes.filter(box => box.type === 'wall-deep');
   for (const lower of lowers) {
-    if (wall.appliances.some(a=>a.boxId===lower.id) || lower.cornerAssembly || lower.cornerAssemblyOwnerId) continue;
+    if (wall.appliances.some(a=>a.boxId===lower.id) || lower.decor || lower.cornerAssembly || lower.cornerAssemblyOwnerId) continue;
     const overlapsWidth = (x: number, width: number) =>
       x < lower.offsetX + lower.width - 0.1 && x + width > lower.offsetX + 0.1;
     const matching = uppers.filter(box => overlapsWidth(box.offsetX, box.width) &&
       Math.abs(box.elevY - lower.elevY - lower.height) < 0.1);
     if (matching.length) {
-      if (matching.some(box => box.linkedToBoxId || wall.appliances.some(a=>a.boxId===box.id) || box.cornerAssembly || box.cornerAssemblyOwnerId || box.offsetX < lower.offsetX - 0.1 ||
+      if (matching.some(box => box.decor || box.linkedToBoxId || wall.appliances.some(a=>a.boxId===box.id) || box.cornerAssembly || box.cornerAssemblyOwnerId || box.offsetX < lower.offsetX - 0.1 ||
           box.offsetX + box.width > lower.offsetX + lower.width + 0.1)) continue;
       const total = Math.min(...matching.map(box => lower.height + box.height));
       if (total < 70) continue;
@@ -250,11 +250,11 @@ function restoreSingleTier(wall: Wall, selectedId?: string) {
   // upper tier. Never discard an installed appliance or an unmatched body.
   for(const lower of wall.boxes.filter(b=>b.type==='wall'&&b.steppedGroupId&&!b.tierGroupId)){
     const upper=wall.boxes.find(b=>b.type==='wall-deep'&&b.steppedGroupId===lower.steppedGroupId);
-    if(!upper||upper.linkedToBoxId||upper.cornerAssembly||upper.cornerAssemblyOwnerId||upper.unitEditRevision||wall.appliances.some(a=>a.boxId===upper.id||a.boxId===lower.id)||Math.abs(upper.offsetX-lower.offsetX)>.1||Math.abs(upper.width-lower.width)>.1||Math.abs(upper.elevY-lower.elevY-lower.height)>.1)continue;
+    if(lower.decor||!upper||upper.decor||upper.linkedToBoxId||upper.cornerAssembly||upper.cornerAssemblyOwnerId||upper.unitEditRevision||wall.appliances.some(a=>a.boxId===upper.id||a.boxId===lower.id)||Math.abs(upper.offsetX-lower.offsetX)>.1||Math.abs(upper.width-lower.width)>.1||Math.abs(upper.elevY-lower.elevY-lower.height)>.1)continue;
     lower.height+=upper.height;delete lower.steppedGroupId;wall.boxes=wall.boxes.filter(b=>b.id!==upper.id);
   }
   for (const lower of wall.boxes.filter(b => b.type === 'wall' && b.tierGroupId && (!selectedId || b.id === selectedId || wall.boxes.some(u => u.id === selectedId && u.tierGroupId === b.tierGroupId)))) {
-    if(wall.boxes.some(b=>b.tierGroupId===lower.tierGroupId&&(b.cornerAssembly||b.cornerAssemblyOwnerId||b.unitEditRevision||wall.appliances.some(a=>a.boxId===b.id))))continue;
+    if(wall.boxes.some(b=>b.tierGroupId===lower.tierGroupId&&(b.decor||b.cornerAssembly||b.cornerAssemblyOwnerId||b.unitEditRevision||wall.appliances.some(a=>a.boxId===b.id))))continue;
     if(lower.tierBeforeStyle){
       for(const member of wall.boxes.filter(b=>b.tierGroupId===lower.id)){
         if(!member.tierBeforeStyle)continue;

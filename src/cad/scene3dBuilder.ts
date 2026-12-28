@@ -1,3 +1,6 @@
+import {makeDecorObject} from './decorObjectMeshes';
+import {islandBoardParts,islandSlab} from './islandLayout';
+import {decorPolygon} from './detailUnits';
 import {assetMaterial} from './assetLibrary';
 import {libraryMaps} from './materials3d';
 import type { LibraryHandleFinishId } from './assetLibrary';
@@ -1252,6 +1255,28 @@ export function buildKitchen3DScene(
       else installAppliance();
     }
 
+    const slab=islandSlab(wall,project.walls);
+    if(slab){
+      let mesh:THREE.Mesh;
+      if(slab.attachInset&&slab.back){
+        const shape=new THREE.Shape();const poly=[[0,0],[slab.attachInset,0],[slab.attachInset,-slab.back],[slab.width,-slab.back],[slab.width,slab.depth],[0,slab.depth]];
+        poly.forEach(([x,z],i)=>i?shape.lineTo(x*CM,-normalSign*z*CM):shape.moveTo(x*CM,-normalSign*z*CM));shape.closePath();
+        const g=new THREE.ExtrudeGeometry(shape,{depth:slab.thickness*CM,bevelEnabled:false});g.rotateX(-Math.PI/2);mesh=new THREE.Mesh(g,matCountertop);mesh.position.y=(slab.top-slab.thickness)*CM;
+      }else{mesh=new THREE.Mesh(new THREE.BoxGeometry(slab.width*CM,slab.thickness*CM,(slab.depth+slab.back)*CM),matCountertop);mesh.position.set(slab.width*CM/2,(slab.top-slab.thickness/2)*CM,normalSign*(slab.depth-slab.back)*CM/2);}
+      mesh.userData={kind:'countertop',wallId:wall.id,boxId:wall.boxes[0]?.id};mesh.castShadow=true;mesh.receiveShadow=true;wallGrp.add(mesh);interactables.push(mesh);
+      for(const left of [true,false])if(left?(wall.island!.waterfallLeft&&!wall.island!.attached):wall.island!.waterfallRight){
+        const fall=new THREE.Mesh(new THREE.BoxGeometry(slab.thickness*CM,slab.top*CM,(slab.depth+slab.back)*CM),matCountertop);
+        fall.position.set((left?-slab.thickness/2:slab.width+slab.thickness/2)*CM,slab.top*CM/2,normalSign*(slab.depth-slab.back)*CM/2);
+        fall.userData={kind:'box',wallId:wall.id,boxId:wall.boxes[0]?.id};fall.castShadow=true;wallGrp.add(fall);interactables.push(fall);
+      }
+    }
+    // Procedural accessories are hosted on cabinet-local coordinates, not
+    // free room coordinates; no cut parts or structural selection.
+    for(const o of project.decorObjects??[]){
+      const b=wall.boxes.find(q=>q.id===o.boxId);if(!b)continue;
+      const g=makeDecorObject(o),y=o.surface==='countertop'?b.elevY+b.height:o.surface==='floor'?0:b.elevY+b.plinth+o.yCm;
+      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);wallGrp.add(g);
+    }
     root.add(wallGrp);
     bounds.expandByObject(wallGrp);
   }
@@ -1739,7 +1764,19 @@ function buildBox3D(ctx: {
   const bodyBottomY = by + plinthM;
   const board = CABINET_BOARD_CM * CM;
   if(box.cornerAssemblyOwnerId)return grp;
-  if(box.cornerAssembly){
+  for(const p of islandBoardParts(box,wall,project.walls)){
+    const [x,y,z,X,Y,Z]=p.stock,[[sx,sz],[ex,ez]]=p.panelSegmentXZ!;
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),boxBodyMat);
+    mesh.position.set(bx+(sx+ex)/2*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(sz+ez)/2*CM);
+    mesh.rotation.y=-Math.atan2(normalSign*(ez-sz),ex-sx);mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
+  }
+  if(wall.island&&!wall.island.secondary&&!islandSlab(wall,project.walls)&&box.countertopCm>0&&!box.decor){
+    for(const left of [true,false])if(left?wall.island.waterfallLeft&&!wall.island.attached&&box.offsetX<.05:wall.island.waterfallRight&&box.offsetX+box.width>=wall.length-.05){
+      const back=wall.island.overhangCm*CM,stone=new THREE.Mesh(new THREE.BoxGeometry(topPadM,bh,bd+back+.02),mats.matCountertop);
+      stone.position.set(bx+(left?-topPadM/2:bw+topPadM/2),by+bh/2,normalSign*(bd+.02-back)/2);stone.castShadow=true;grp.add(stone);
+    }
+  }
+  if(box.cornerAssembly||box.decor){
     const addPoly=(poly:[number,number][],y:number,thickness:number,mat:THREE.Material,id:string)=>{
       const shape=new THREE.Shape();
       poly.forEach(([x,z],i)=>i?shape.lineTo(x*CM,-normalSign*z*CM):shape.moveTo(x*CM,-normalSign*z*CM));
@@ -1752,8 +1789,8 @@ function buildBox3D(ctx: {
     };
     for(const c of buildUnitCarcasses(box,wall,blockedZones))for(const p of c.parts){
       const [x,y,z,X,Y,Z]=p.stock;
-      if(p.kind==='corner-door'&&doorsHidden)continue;
-      if(p.planPolygonXZ)addPoly(p.planPolygonXZ,y,Y-y,mats.matCarcass,p.id);
+      if((p.kind==='corner-door'||p.id.startsWith('decor-glass-frame-'))&&doorsHidden)continue;
+      if(p.planPolygonXZ)addPoly(p.planPolygonXZ,y,Y-y,box.decor?boxBodyMat:mats.matCarcass,p.id);
       if(p.panelSegmentXZ){
         const [[sx,sz],[ex,ez]]=p.panelSegmentXZ;
         const mat=p.kind==='plinth'?mats.matPlinth:p.kind==='corner-door'||p.kind==='trim-front'?boxBodyMat:mats.matCarcass;
@@ -1761,13 +1798,42 @@ function buildBox3D(ctx: {
         mesh.position.set(bx+(sx+ex)/2*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(sz+ez)/2*CM);
         mesh.rotation.y=-Math.atan2(normalSign*(ez-sz),ex-sx);
         mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;
-        grp.add(mesh);interactables.push(mesh);
+        if(p.kind==='corner-door'){
+          const right=Boolean(p.id.startsWith('corner-door-1-')),pivot=new THREE.Group(),angle=mesh.rotation.y,len=(X-x)*CM;
+          pivot.position.set(bx+(right?ex:sx)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(right?ez:sz)*CM);pivot.rotation.y=angle;
+          mesh.position.set((right?-1:1)*len/2,0,0);mesh.rotation.y=0;pivot.add(mesh);
+          if(box.preferredHandleStyle!=='handleless'&&box.preferredHandleStyle!=='hidden'){
+            const pull=new THREE.Mesh(new THREE.BoxGeometry(.014,Math.min(.2,(Y-y)*CM*.38),.025),mats.matSteel);
+            pull.position.set((right?-1:1)*Math.max(.025,len-.045),box.type==='wall'||box.type==='wall-deep'?-(Y-y)*CM*.32:box.type==='base'?(Y-y)*CM*.32:0,normalSign*.02);pivot.add(pull);
+          }
+          grp.add(pivot);
+          const anim:AnimatedDoorHandle={doorId:box.id+'_'+p.id,group:pivot,kind:right?'hinge-right':'hinge-left',normalSign,baseX:pivot.position.x,baseY:pivot.position.y,baseZ:pivot.position.z,baseRotX:0,baseRotY:angle,maxAngle:1.5};
+          animatedDoors.push(anim);applyAnimatedDoorProgress(anim,doorOpenProgress);
+        }else grp.add(mesh);
+        interactables.push(mesh);
       }
     }
-    if(box.countertopCm>0)addPoly(cornerAssemblyPlan(box).polygon,bodyH/CM,box.countertopCm,mats.matCountertop,'corner-countertop');
+    if(box.decor){
+      const o=box.decor;
+      if(o.glass&&!doorsHidden)for(const door of box.doors){
+        const bands=Math.ceil(bodyH/1.9);
+        for(let j=0;j<bands;j++){
+          const h=bodyH/bands,mesh=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.02,door.widthCm*CM-.085),Math.max(.02,h-.085),.004),mats.matGlass);
+          mesh.position.set(bx+(door.startCm+door.widthCm/2)*CM,bodyBottomY+(j+.5)*h,normalSign*bd);grp.add(mesh);
+          const pull=new THREE.Mesh(new THREE.BoxGeometry(.014,.11,.025),mats.matSteel);pull.position.set(bx+(door.startCm+(door.hingeSide==='right'?4:door.widthCm-4))*CM,bodyBottomY+(j+.5)*h,normalSign*(bd+.018));grp.add(pull);
+        }
+      }
+      if(o.light){const strip=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.05,bw-.05),.009,.012),new THREE.MeshBasicMaterial({color:0xffe6b0}));strip.position.set(bx+bw/2,bodyBottomY+bodyH-.025,normalSign*.045);grp.add(strip);}
+      if(box.plinth>0){const kick=new THREE.Mesh(new THREE.BoxGeometry(bw,plinthM,Math.max(.03,bd-.08)),mats.matPlinth);kick.position.set(bx+bw/2,by+plinthM/2,normalSign*bd/2);grp.add(kick);}
+    }
+    if(box.countertopCm>0)addPoly(box.decor?decorPolygon(box):cornerAssemblyPlan(box).polygon,bodyH/CM,box.countertopCm,mats.matCountertop,'detail-countertop');
     return grp;
   }
 
+  if(wall.island&&!wall.island.secondary&&!islandSlab(wall,project.walls)&&box.countertopCm>0&&wall.island.overhangCm>0){
+    const o=wall.island.overhangCm*CM,extra=new THREE.Mesh(new THREE.BoxGeometry(bw,topPadM,o),mats.matCountertop);
+    extra.position.set(bx+bw/2,by+bh-topPadM/2,-normalSign*o/2);extra.castShadow=true;grp.add(extra);
+  }
   // 1. Plinth (recessed 4cm, cut around floor appliances!)
   if (plinthM > 0.005 && !['base','closet','tall'].includes(box.type)) {
     let spans: Array<{ s: number; e: number }> = [{ s: box.offsetX, e: box.offsetX + box.width }];
@@ -2090,7 +2156,8 @@ function buildBox3D(ctx: {
   }
 
   // 4. Countertop Stone Slab (flush width, corner overhang trim, independent top/bottom front edge profiles)
-  if (topPadM > 0.005) {
+  const primaryIsland=wall.island&&project.walls.find(w=>w.island?.groupId===wall.island!.groupId&&!w.island.secondary);
+  if (topPadM > 0.005 && !(primaryIsland&&islandSlab(primaryIsland,project.walls))) {
     const slabD = bd + 0.02;
     const ctTopEdge = project.settings?.countertopTopEdge ?? 'square';
     const ctBottomEdge = project.settings?.countertopBottomEdge ?? 'square';

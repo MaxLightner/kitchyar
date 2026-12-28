@@ -1,3 +1,4 @@
+import {buildDecorParts} from './detailUnits';
 import { sharedWardrobeSeam, wardrobeHeightSeams, wardrobeSeamClear } from './wardrobeGeometry';
 import { builtinInstallation, isBuiltIn } from './builtinInstallation';
 import { FRIDGE_MODELS } from './constants';
@@ -49,6 +50,7 @@ export function buildFridgeSurround(box:CabinetBox,wall:Wall):UnitCarcass[]{
  * Coordinates are cm, relative to the run. A machine opening has no blanks. */
 export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):UnitCarcass[]{
   if(box.cornerAssemblyOwnerId)return [];
+  if(box.decor)return [{unit:resolveCabinetUnits(box,wall,zones)[0],x0:0,x1:box.width,parts:buildDecorParts(box)}];
   if(box.cornerAssembly)return [{unit:{...surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),kind:'corner'},x0:0,x1:box.width,parts:buildCornerAssemblyParts(box)}];
   if(box.type==='fridge')return buildFridgeSurround(box,wall);
   const frame=getBoxFrameInsets(box);

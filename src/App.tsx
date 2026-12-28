@@ -1,3 +1,6 @@
+import {DetailControls,type DetailTab} from './components/DetailControls';
+import {createIsland} from './cad/islandLayout';
+import type {DetailResult} from './cad/detailUnits';
 import { changeSelectedUnitDepth } from './cad/unitDepth';
 import {ColorBar} from './components/ColorBar';
 import { updateFrontSettings, type DoorSettingsPatch } from './cad/frontLeafModel';
@@ -519,6 +522,8 @@ export default function App() {
   // Tool options live cleanly in state and are controlled from SideInspector
   const [drawBoxKind, setDrawBoxKind] = useState<BoxKind>('base');
   const [drawCornerSide,setDrawCornerSide]=useState<'left'|'right'|undefined>();
+  const [drawIsland,setDrawIsland]=useState(false);
+  const [detailTab,setDetailTab]=useState<DetailTab|null>(null);
   const [doorOrient, setDoorOrient] = useState<Orientation>('vertical');
   const frontCutOrient:Orientation='horizontal';
   const setFrontCutOrient=(_orientation:Orientation)=>{};
@@ -1072,7 +1077,11 @@ export default function App() {
     [activeWall, project, commitState, showToast, tool]
   );
 
+  const applyDetailAction=(fn:(p:ProjectState)=>DetailResult)=>{const source=getProject(),r=fn(source);if(r.ok)commitState(r.next,true,source);showToast(r.message);};
+  const openDetails=(tab:DetailTab)=>requestTransition(()=>{setDrawIsland(false);setDrawCornerSide(undefined);setDetailTab(tab);setTool('select');});
+  const startIsland=()=>requestTransition(()=>{setDetailTab(null);setDrawCornerSide(undefined);setDrawBoxKind('base');setDrawIsland(true);setTool('cab-draw');showToast('ابتدا و انتهای محور جزیره را در پلان یا سه‌بعدی مشخص کنید');});
   const handlePlaceFreestandingRun=(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint):boolean=>{
+    if(drawIsland){const source=getProject(),r=createIsland(source,start,end);if(!r.ok){showToast(r.message);return false;}commitState(r.next,true,source);showToast(r.message);return true;}
     const next=cloneProject(getProject());
     const axis=createFreestandingRun(next,kind,start,end,drawCornerSide);
     if(!axis)return false;
@@ -2525,6 +2534,7 @@ export default function App() {
     wallId: string, dx: number, dy: number, component: boolean, commit: boolean, _sessionId?: string
   ) => {
     const base = dragCheckpointRef.current || getProject();
+    if(base.walls.find(w=>w.id===wallId)?.island){if(commit)showToast('برای حرکت جزیره از کنترل‌های گروه جزیره استفاده کنید');return;}
     const resolveWall = (x: number, _row: boolean, y = dy) => {
       const next = cloneProject(base);
       return moveConnectedWall(next.walls, wallId, x, y, component, true) ? next : null;
@@ -3708,9 +3718,9 @@ export default function App() {
               projectCountertopFinish={project.countertopFinish || 'dark-quartz'}
               onApplyFinish={handleApplyFinish}
               drawBoxKind={drawBoxKind}
-              onSelectDrawBoxKind={setDrawBoxKind}
+              onSelectDrawBoxKind={kind=>{setDrawBoxKind(kind);setDrawIsland(false);}}
               drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
-              onOpenCornerBuilder={tier=>{setDrawBoxKind(tier);setDrawCornerSide('left');setTool('cab-draw');}}
+              onOpenCornerBuilder={()=>openDetails('corner')}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -3890,7 +3900,7 @@ export default function App() {
               tool={tool}
               selectionMode={selectionMode}
               drawBoxKind={drawBoxKind}
-              onSelectDrawBoxKind={setDrawBoxKind}
+              onSelectDrawBoxKind={kind=>{setDrawBoxKind(kind);setDrawIsland(false);}}
               onFinalizeArWalls={(walls) => {
                 const base = getProject();
                 setMeasurement({label:'ارتفاع دیوار',initial:base.settings?.wallHeightCm||300,min:1,max:1000,base,resolve:height=>{const next=cloneProject(base);for(const wall of walls) if(!hasWallSegment(next.walls,wall)) next.walls.push({...wall,height});next.activeWallId=next.walls[next.walls.length-1]?.id||null;return next;}});
@@ -4110,7 +4120,7 @@ export default function App() {
               onMoveOpening={handleMoveOpening}
               onDeleteOpening={handleDeleteOpening}
               onCreateBoxesFromSweep={handleCreateBoxesFromSweep}
-                  onPlaceFreestandingRun={handlePlaceFreestandingRun} drawCornerSide={drawCornerSide}
+                  onPlaceFreestandingRun={handlePlaceFreestandingRun} drawCornerSide={drawCornerSide} forceFreeRun={drawIsland}
               onConfirmHiddenHandle={(action) => setHiddenHandleWarnModal({ onConfirm: action })}
               onExitToSelect={handleExitToSelect}
               onToast={showToast}
@@ -4303,7 +4313,7 @@ export default function App() {
                     showToast('ستون آزاد حذف شد');
                   }}
                   onCreateBoxesFromSweep={handleCreateBoxesFromSweep}
-                  onPlaceFreestandingRun={handlePlaceFreestandingRun} drawCornerSide={drawCornerSide}
+                  onPlaceFreestandingRun={handlePlaceFreestandingRun} drawCornerSide={drawCornerSide} forceFreeRun={drawIsland}
                   onPlaceApplianceFromPlan={handlePlaceAppliance}
                   onPlaceFridgeFromPlan={handlePlaceFridge}
                   onPlaceOpeningFromPlan={(wallId, offsetX) => handlePlaceOpening(wallId, offsetX)}
@@ -4604,13 +4614,16 @@ export default function App() {
           <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>requestTransition(()=>createProjectRevision(activeProjectId))}>⑂ ریویژن جدید</button>
         </div>}
           doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
-          unitPicker={tool==='finish'?<ColorBar cabinet={cabinetFinishBrush} used={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]} onCabinet={setCabinetFinishBrush} countertop={project.countertopFinish??countertopBrush} onCountertop={id=>{setCountertopBrush(id);handleApplyFinish('countertop',undefined,undefined,id);}} backsplash={project.backsplashFinish??backsplashBrush} onBacksplash={id=>{setBacksplashBrush(id);handleApplyFinish('backsplash',undefined,undefined,id);}} floor={project.settings?.floorFinish} onFloor={floorFinish=>commitState(prev=>({...prev,settings:{...(prev.settings??DEFAULT_PROJECT_SETTINGS),floorFinish}}),true)} equipment={project.settings?.equipmentFinish??'silver'} onEquipment={handleEquipmentFinish} />:tool==='cab-draw'?<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-16 inset-x-2 z-50 flex justify-center pointer-events-none">
+          unitPicker={detailTab&&tool==='select'?<DetailControls project={project} tab={detailTab} onTab={setDetailTab} onClose={()=>setDetailTab(null)} onApply={applyDetailAction} onDrawIsland={startIsland}/>:tool==='finish'?<ColorBar cabinet={cabinetFinishBrush} used={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]} onCabinet={setCabinetFinishBrush} countertop={project.countertopFinish??countertopBrush} onCountertop={id=>{setCountertopBrush(id);handleApplyFinish('countertop',undefined,undefined,id);}} backsplash={project.backsplashFinish??backsplashBrush} onBacksplash={id=>{setBacksplashBrush(id);handleApplyFinish('backsplash',undefined,undefined,id);}} floor={project.settings?.floorFinish} onFloor={floorFinish=>commitState(prev=>({...prev,settings:{...(prev.settings??DEFAULT_PROJECT_SETTINGS),floorFinish}}),true)} equipment={project.settings?.equipmentFinish??'silver'} onEquipment={handleEquipmentFinish} />:tool==='cab-draw'?<div data-testid="unit-kind-picker" dir="rtl" className="absolute bottom-full mb-16 inset-x-2 z-50 flex justify-center pointer-events-none">
             <div className="pointer-events-auto flex flex-wrap justify-center gap-1 rounded-xl border bg-white p-1.5 shadow-xl">
-              {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind&&!drawCornerSide?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
+              {([['base','زمینی'],['wall','هوایی ساده'],['wall-deep','هوایی پله‌ای'],['tall','قدی']] as const).map(([kind,label])=><button key={kind} type="button" data-testid={'unit-kind-'+kind} aria-pressed={drawBoxKind===kind} onClick={()=>{setDrawBoxKind(kind);setDrawCornerSide(undefined);setDrawIsland(false);}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawBoxKind===kind&&!drawCornerSide&&!drawIsland?'bg-indigo-600 text-white':'bg-white')}>{label}</button>)}
               {drawCornerSide&&<button type="button" onClick={()=>setDrawCornerSide(side=>side==='left'?'right':'left')} className="rounded-lg border px-3 py-2 text-sm font-bold bg-indigo-50">جهت کنج: {drawCornerSide==='left'?'چپ':'راست'}</button>}
-              {(['base','wall','tall'] as const).map(tier=><button type="button" key={tier} data-testid={'unit-kind-corner-'+tier} onClick={()=>{setDrawBoxKind(tier);setDrawCornerSide('left');}} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawCornerSide&&drawBoxKind===tier?'bg-indigo-600 text-white':'bg-white')}>{tier==='base'?'کنج زمینی':tier==='wall'?'کنج هوایی':'کنج قدی'}</button>)}
+              <button type="button" data-testid="unit-kind-corner" className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>openDetails('corner')}>کنج</button>
+              <button type="button" className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>openDetails('decor')}>دکور</button>
+              <button type="button" data-testid="unit-kind-island" className={'rounded-lg border px-3 py-2 text-sm font-bold '+(drawIsland?'bg-indigo-600 text-white':'bg-white')} onClick={startIsland}>جزیره</button>
+              <button type="button" className="rounded-lg border px-3 py-2 text-sm font-bold" onClick={()=>openDetails('island')}>اپن</button>
             </div>
-          </div>:((selectedAppliance?.kind==='gas'&&selectedAppliancePart!=='hood')||selectedAppliance?.kind==='sink')?<ApplianceModelBar kind={selectedAppliance.kind} currentId={selectedAppliance.kind==='gas'?selectedAppliance.cooktopModel:selectedAppliance.sinkModel} onPickGas={handleSetSelectedCooktopModel} onPickSink={handleChangeSelectedApplianceSinkModel}/>:false}
+          </div>:((selectedAppliance?.kind==='gas'&&selectedAppliancePart!=='hood')||selectedAppliance?.kind==='sink')?<ApplianceModelBar kind={selectedAppliance.kind} currentId={selectedAppliance.kind==='gas'?selectedAppliance.cooktopModel:selectedAppliance.sinkModel} onPickGas={handleSetSelectedCooktopModel} onPickSink={handleChangeSelectedApplianceSinkModel}/>:tool==='select'?<div className="absolute bottom-full mb-16 inset-x-2 flex justify-center pointer-events-none z-40"><button type="button" className="pointer-events-auto rounded-lg border bg-white shadow px-3 py-2 text-sm font-bold" onClick={()=>setDetailTab(project.activeBoxId?'decor':'accessories')}>جزئیات یونیت / دکور هوشمند</button></div>:false}
           activeTool={tool}
           diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
           onDiningSeats={setDiningSeats} onRotateDining={rotateDining}
