@@ -3277,15 +3277,15 @@ export default function App() {
 
   const handleApplyStylePreset = useCallback(
     (preset: KitchenStylePreset, applyCabinetModel: boolean) => {
-      if (!applyAll && !project.activeBoxId) { showToast('ابتدا باکس انتخاب کنید یا اعمال سراسری را روشن کنید'); return; }
-      const applied = applyKitchenStylePreset(project, preset, applyCabinetModel, applyAll ? undefined : project.activeBoxId || undefined);
+      // A kitchen style is a whole-room recipe, independent of the color brush scope.
+      const applied = applyKitchenStylePreset(project, preset, applyCabinetModel);
       if (!applied) return;
       commitState(applied.next, true);
-      if (applyCabinetModel && applyAll) setHoodKind(preset.defaultHoodKind);
+      if (applyCabinetModel) setHoodKind(preset.defaultHoodKind);
       setStyleGalleryOpen(false);
       showToast(`استایل «${preset.title}» روی پروژه اعمال شد`);
     },
-    [project, commitState, showToast, applyAll]
+    [project, commitState, showToast]
   );
 
   const smartEquipmentLabels: Record<SmartEquipment,string>={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'ماشین لباسشویی',dishwasher:'ماشین ظرفشویی','builtin-oven':'فر توکار',microwave:'مایکروفر توکار'};

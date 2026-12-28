@@ -117,3 +117,55 @@ test('ruler measures a physical pencil seam and changes it rather than the cabin
  assert.ok(next);assert.equal(next.walls[0].boxes[0].height,200);
  assert.ok(horizontalFrontSeams(next.walls[0],next.walls[0].boxes[0]).some(s=>Math.abs(s.y-(a.y-90))<.1));
 });
+
+test('style applies across walls even when a legacy caller passes the selected box',()=>{
+  const {wall,box}=cabinet();
+  const otherWall=createWall('B',0,300,250,300),upper=createEmptyBox('wall',0,100);
+  upper.doors=[{id:'left',kind:'door',startCm:0,widthCm:50,hingeSide:'left',drawerRatios:[]},{id:'right',kind:'door',startCm:50,widthCm:50,hingeSide:'right',drawerRatios:[]}];
+  upper.finish='charcoal';otherWall.boxes=[upper];
+  const p={walls:[wall,otherWall],cornerOwners:{},activeBoxId:box.id,activeWallId:wall.id,selectedDoorId:null,doorsLocked:false} as ProjectState;
+  const r=applyKitchenStylePreset(p,'reference-classic',true,box.id)!;
+  assert.equal(r.next.cabinetFinish,'greige');
+  const b=r.next.walls[1].boxes[0];
+  assert.equal(b.finish,undefined);
+  assert.equal(b.handles.length,2);
+  assert.ok(b.handles.find(h=>h.doorId==='left')!.xRatio>.5);
+  assert.ok(b.handles.find(h=>h.doorId==='right')!.xRatio<.5);
+  assert.ok(b.handles.every(h=>h.yRatio>.65));
+});
+test('tall cabinet physical doors respect 190 cm and short upper door opens upward',async()=>{
+  const {getDoorFrontPanels}=await import('./doorRules');
+  const {frontPanelHandles}=await import('./frontLeafModel');
+  const {wall,box}=cabinet();box.height=210;box.doors[0].widthCm=50;
+  box.doors[0].hingeSide='right';
+  applyHandlesToBoxDoors(box,null,'simple','vertical');
+  const fronts=getDoorFrontPanels(box,box.doors[0],wall);
+  assert.equal(fronts.length,2);
+  assert.ok(fronts.every(p=>p.door.frontLeafHeightCm!<=190));
+  const top=fronts.find(p=>p.trimTop===0)!;
+  const main=fronts.find(p=>p.trimBottom===0)!;
+  assert.equal(top.door.kind,'lift');
+  assert.equal(frontPanelHandles(box,top.door)[0].orient,'horizontal');
+  const h=frontPanelHandles(box,main.door)[0];
+  assert.equal(h.lengthCm,40);assert.ok(h.xRatio<.5);
+});
+test('both hinges, upper lift and stale handles normalize to physical opening edges',async()=>{
+  const {normalizeKitchenHandles}=await import('./frontLeafModel');
+  const box=createEmptyBox('wall',0,90);
+  box.doors=[{id:'a',kind:'door',startCm:0,widthCm:45,hingeSide:'left',drawerRatios:[]},{id:'b',kind:'door',startCm:45,widthCm:45,hingeSide:'right',drawerRatios:[]}];
+  applyHandlesToBoxDoors(box,null,'simple','vertical');
+  box.handles[0].xRatio=.1;box.handles[1].xRatio=.9;box.handles.forEach(h=>h.yRatio=.5);
+  normalizeKitchenHandles(box);
+  assert.ok(box.handles[0].xRatio>.5&&box.handles[1].xRatio<.5);
+  assert.ok(box.handles.every(h=>h.yRatio>.65));
+});
+
+test('a tall cabinet can use a bottom drawer and a single upper door under 190cm',async()=>{
+ const {getDoorFrontPanels}=await import('./doorRules');
+ const {wall,box}=cabinet();box.height=210;box.doors[0].widthCm=50;
+ box.doors[0].lowerDrawers={count:1,heightCm:25,layout:'equal'};
+ const fronts=getDoorFrontPanels(box,box.doors[0],wall);
+ assert.equal(fronts.length,2);
+ assert.equal(fronts[0].door.kind,'drawer');assert.equal(fronts[1].door.kind,'door');
+ assert.ok(fronts[1].door.frontLeafHeightCm!<=190);
+});

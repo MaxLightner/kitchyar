@@ -1,3 +1,4 @@
+import { normalizeKitchenHandles } from './frontLeafModel';
 import { CABINET_FINISHES, DEFAULT_PROJECT_SETTINGS } from './constants';
 import { applyHandlesToBoxDoors, clearHoodUnitForGas, createEmptyBox, syncHoodUnitAboveGas, uid } from './doorRules';
 import {
@@ -243,7 +244,7 @@ export function applyKitchenStylePreset(
   project: ProjectState,
   presetOrId: string | KitchenStylePreset,
   applyCabinetModel = true,
-  selectedId?: string,
+  _legacySelectedId?: string,
 ): { next: ProjectState; preset: KitchenStylePreset } | null {
   const preset =
     typeof presetOrId === 'string'
@@ -252,7 +253,6 @@ export function applyKitchenStylePreset(
   if (!preset) return null;
 
   const next: ProjectState = JSON.parse(JSON.stringify(project));
-  if (!selectedId) {
   if (applyCabinetModel) next.designStyle = preset.designStyle;
   next.cabinetFinish = preset.cabinetFinish;
   next.cabinetTexture = preset.cabinetFinish === 'natural-oak' ? 'oak' : preset.cabinetFinish === 'walnut' ? 'walnut' : 'smooth';
@@ -272,17 +272,14 @@ export function applyKitchenStylePreset(
     next.settings.defaultHoodKind = preset.defaultHoodKind;
   }
 
-  }
-  const selectedGroup = selectedId ? next.walls.flatMap(w => w.boxes).find(b => b.id === selectedId)?.tierGroupId : undefined;
-  const targetId = selectedGroup || selectedId;
   for (const wall of next.walls) {
     // Two-tier reshaping remains explicit; simple visual presets keep countertops and cabinet geometry.
     if (applyCabinetModel) {
-      if (preset.twoTierWallCabinets) applyTwoTierWallCabinets(wall, targetId);
-      else restoreSingleTier(wall, targetId);
+      if (preset.twoTierWallCabinets) applyTwoTierWallCabinets(wall);
+      else restoreSingleTier(wall);
     }
     for (const box of wall.boxes) {
-      if (box.type === 'fridge' || (targetId && box.id !== targetId && box.tierGroupId !== targetId)) continue;
+      if (box.type === 'fridge') continue;
       if (box.type === 'wall' && preset.upperCabinetFinish) {
         box.finish = preset.upperCabinetFinish;
       } else if (box.type === 'wall-deep') {
@@ -291,21 +288,27 @@ export function applyKitchenStylePreset(
         } else if (preset.upperCabinetFinish) {
           box.finish = preset.upperCabinetFinish;
         } else {
-          if (selectedId) box.finish = preset.cabinetFinish;
-          else delete box.finish;
+          delete box.finish;
         }
       } else {
-        if (selectedId) box.finish = preset.cabinetFinish;
-        else delete box.finish;
+        delete box.finish;
       }
 
       delete box.color;
       delete box.texture;
       delete box.reflection;
       delete box.roughness;
-      if (selectedId && preset.roughness) { box.roughness = preset.roughness.cabinet; box.reflection = preset.reflection?.cabinet ?? 1.55 - preset.roughness.cabinet * 1.2; }
       for (const door of box.doors) {
         delete door.finish;
+        // Style overrides cover independently editable physical leaves too;
+        // keep their opening mechanism, not stale material/handle overrides.
+        for(const leaf of Object.values(door.frontLeafSettings??{})){
+          delete leaf.finish;
+          delete leaf.handle;
+          if(leaf.hardwareKind==='push-to-open'&&preset.handleStyle!=='handleless')leaf.hardwareKind='hinged';
+          if(leaf.hardwareKind==='hinged'&&preset.handleStyle==='handleless'&&leaf.kind!=='lift')leaf.hardwareKind='push-to-open';
+          if(applyCabinetModel&&leaf.doorStyle!=='glass'&&leaf.doorStyle!=='glass-grid')leaf.doorStyle=preset.doorStyle;
+        }
         if (!applyCabinetModel) continue;
         if (door.kind === 'door' || door.kind === 'drawer' || door.kind === 'lift') {
           if (door.doorStyle !== 'glass' && door.doorStyle !== 'glass-grid' && door.hardwareKind !== 'pantry-pullout') {
@@ -320,9 +323,11 @@ export function applyKitchenStylePreset(
       applyHandlesToBoxDoors(box, [...horizontalIds], preset.handleStyle, 'horizontal');
       applyHandlesToBoxDoors(box, box.doors.filter(door => !horizontalIds.has(door.id)).map(door => door.id),
         preset.handleStyle, 'vertical');
+      // Short top leaves receive horizontal pulls in the physical projection.
+      normalizeKitchenHandles(box, true);
 
     }
-    if (!applyCabinetModel || selectedId) continue;
+    if (!applyCabinetModel) continue;
     for (const app of wall.appliances) {
       if (app.kind === 'gas') {
         clearHoodUnitForGas(wall, app.offsetX, app.offsetX + app.width, app.id);
@@ -332,7 +337,7 @@ export function applyKitchenStylePreset(
     }
   }
 
-  if (!selectedId && (!next.cabinetFinish || !CABINET_FINISHES[next.cabinetFinish])) {
+  if (!next.cabinetFinish || !CABINET_FINISHES[next.cabinetFinish]) {
     next.cabinetFinish = 'warm-white';
   }
 

@@ -424,7 +424,7 @@ let equipmentEdgeNormalTexture: THREE.CanvasTexture | undefined;
 
 function libraryTexture(path:string,srgb:boolean,onReady?:()=>void){
   let t=libraryTextures.get(path);
-  if(!t){t=new THREE.TextureLoader().load(assetUrl(path),()=>onReady?.());t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;shareKitchenTexture(t);libraryTextures.set(path,t);}
+  if(!t){t=new THREE.TextureLoader().load(assetUrl(path),()=>onReady?.());t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;shareKitchenTexture(t);libraryTextures.set(path,t);}
   return t;
 }
 export function libraryMaps(a:AssetMaterial,onReady?:()=>void){

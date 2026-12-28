@@ -1,3 +1,4 @@
+import { normalizeKitchenHandles } from './frontLeafModel';
 import { editWardrobe, installed } from './wardrobeLayout';
 import { alignAboveFridge } from './fridgePlacement';
 import { MIN_DOOR_CM, MAX_DOOR_CM, MIN_PANTRY_CM, CORNER_FILLER_CM } from './constants';
@@ -237,8 +238,9 @@ export function attachUnitContents(box:CabinetBox,addHandles=false,prior?:Cabine
   if(addHandles)for(const d of box.doors){
     if(['open','rail','fridge'].includes(d.kind))continue;
     const h=d.kind==='drawer'||d.kind==='lift';
-    for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style:'simple',lengthCm:16,orient:h?'horizontal':'vertical',xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:h ? .5 : isUpper(box) ? .82 : .18});
+    for(let row=0;row<(h?d.drawerRatios.length+1:1);row++)if(!box.handles.some(x=>x.doorId===d.id&&x.rowIndex===row))box.handles.push({id:uid('hnd'),doorId:d.id,rowIndex:row,style:'simple',lengthCm:16,orient:h?'horizontal':'vertical',xRatio:h ? .5 : d.hingeSide==='right' ? .14 : .86,yRatio:d.kind==='lift' ? .82 : h ? .5 : isUpper(box) ? .82 : .18});
   }
+  if(addHandles)normalizeKitchenHandles(box);
 }
 // Wardrobe authoring is an independent structural solver; its bays are canonical.
 function wardrobePlanBays(box:CabinetBox,wall:Wall,zones:BlockedZone[]):LiveBay[]|null{

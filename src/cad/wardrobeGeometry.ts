@@ -4,7 +4,7 @@ import type { CabinetBox, Wall } from './types';
 export const isTallRun = (box: CabinetBox) => box.type === 'closet' || box.type === 'tall';
 export const isSharedWardrobe = (box: CabinetBox) => isTallRun(box) &&
   (box.constructionMode === 'shared' || (box.type === 'closet' && box.constructionMode !== 'independent'));
-export const maxHingedDoorCm = (box: CabinetBox) => Math.max(120, Math.min(210, box.maxHingedDoorCm ?? 210));
+export const maxHingedDoorCm = (box: CabinetBox) => Math.max(120, Math.min(box.type==='tall'?190:210, box.maxHingedDoorCm ?? (box.type==='tall'?190:210)));
 const solid = (kind: string) => !['machine','hood','corner','corner-void','filler'].includes(kind);
 // A shared partition is centred on the logical seam, not two adjacent boards.
 export function sharedWardrobeSeam(box: CabinetBox, at: number): boolean {
@@ -25,6 +25,20 @@ export function wardrobeOpeningBounds(box: CabinetBox, start: number, end: numbe
 export function wardrobeHeightSeams(box:CabinetBox,wall?:Wall):number[]{
   if(!isTallRun(box))return [];
   const h=box.height-box.plinth-box.countertopCm, cap=maxHingedDoorCm(box);
+  // Kitchen tall cabinets use a full-height main leaf plus a useful small
+  // upper compartment. Do not shrink the cabinet or change its alignment.
+  // Explicit wardrobe/closet designs retain their authored layout rules.
+  if(box.type==='tall'&&!box.wardrobePlan){
+    const cuts:number[]=[];let y=0;
+    const drawerHeights=box.doors.filter(d=>d.kind==='door').map(d=>d.lowerDrawers&&!d.lowerDrawers.inside?Math.max(18,Math.min(h-30,d.lowerDrawers.heightCm)):0);
+    // If every front has the same external drawer band, that band already
+    // divides the tall cabinet. Use its real manufacturing seam.
+    if(drawerHeights.length&&drawerHeights[0]>=18&&drawerHeights.every(v=>Math.abs(v-drawerHeights[0])<.05)){
+      y=drawerHeights[0];cuts.push(y);
+    }
+    while(h-y>cap+.05){y+=Math.min(cap,h-y-18);cuts.push(y);}
+    return cuts;
+  }
   const origin=box.elevY+box.plinth;
   const adjacent=wall?.boxes.filter(b=>b.id!==box.id&&['base','wall','wall-deep'].includes(b.type)&&Math.min(Math.abs(b.offsetX+b.width-box.offsetX),Math.abs(box.offsetX+box.width-b.offsetX))<=5)??[];
   const base=adjacent.filter(b=>b.type==='base');

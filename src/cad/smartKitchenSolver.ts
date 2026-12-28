@@ -1,3 +1,4 @@
+import { normalizeKitchenHandles } from './frontLeafModel';
 import { MAX_DOOR_CM, MAX_LIFT_DOOR_CM, MIN_DOOR_CM, MIN_LIFT_DOOR_CM } from './constants';
 import { getCornerBlockedZonesForWall } from './cornerLogic';
 import {
@@ -225,6 +226,17 @@ function ensureApplianceSpanReady(
   return { doorsAdded, syncedCount };
 }
 
+// Score the actual manufacturable fronts rather than only the number of boxes.
+export function smartFrontBalanceCost(box:CabinetBox,wall:Wall,zones:BlockedZone[]):number{
+  const bays=planLiveUnitBays(box,wall,zones);
+  const widths=bays.flatMap(b=>liveBayFronts(b,'flat',box))
+    .filter(d=>d.kind==='door'&&d.hardwareKind!=='pantry-pullout').map(d=>d.widthCm);
+  const mean=widths.length?widths.reduce((a,b)=>a+b,0)/widths.length:50;
+  const variance=widths.length?widths.reduce((a,b)=>a+(b-mean)**2,0)/widths.length:0;
+  const small=widths.reduce((n,w)=>n+Math.max(0,40-w)**2,0);
+  return bays.reduce((n,bay)=>n+(bay.kind==='corner'&&!bay.corner?100000:bay.kind==='filler'?150+(bay.end-bay.start)*4:bay.kind==='pantry'?30:0),0)+variance*.65+small*.35;
+}
+
 function installMissingSmartHandles(
   box: CabinetBox,
   defaultStyle: HandleStyle
@@ -336,22 +348,22 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     for(const wall of next.walls){
       const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
       for(const box of wall.boxes.filter(b=>b.type==='base'&&b.liveUnitLayout)){
-        for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&(a.kind==='washing'||a.kind==='dishwasher'))){
+        for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&['washing','dishwasher','sink','gas'].includes(a.kind))){
           const original=app.offsetX;
           const usable=getBoxEquipmentFrontSpan(box,zones);
-          const cost=(w:Wall,b:CabinetBox,x:number)=>planLiveUnitBays(b,w,zones).reduce((n,bay)=>n+(bay.kind==='corner'&&!bay.corner?100000:bay.kind==='filler'?150+(bay.end-bay.start)*4:bay.kind==='pantry'?20:0),0)+Math.abs(x-original)*.15;
+          const cost=(w:Wall,b:CabinetBox,x:number)=>smartFrontBalanceCost(b,w,zones)+Math.abs(x-original)*.18;
           let best=original,bestCost=cost(wall,box,original);
           const candidates=[box.offsetX,box.offsetX+box.width-app.width];
           for(let offset=-30;offset<=30;offset++)candidates.push(original+offset);
           for(const x of candidates){
-            if(x<box.offsetX+usable.startCm-.05||x+app.width>box.offsetX+usable.endCm+.05)continue;
+            if(Math.abs(x-original)>30.05||x<box.offsetX+usable.startCm-.05||x+app.width>box.offsetX+usable.endCm+.05)continue;
             const trial=structuredClone(wall),b=trial.boxes.find(q=>q.id===box.id)!;
             const move=moveApplianceHierarchically(trial,next.walls.map(w=>w.id===wall.id?trial:w),app.id,x,next.cornerOwners,{exact:true});
             if(!move||Math.abs(move.offsetX-x)>.05)continue;
             const score=cost(trial,b,x);
             if(score<bestCost-.01){best=x;bestCost=score;}
           }
-          if(Math.abs(best-original)>.05){app.offsetX=best;syncedAppliances++;}
+          if(Math.abs(best-original)>.05&&moveApplianceHierarchically(wall,next.walls,app.id,best,next.cornerOwners,{exact:true}))syncedAppliances++;
         }
       }
     }
@@ -426,7 +438,9 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
         if(box.smartGenerated)for(const door of box.doors)door.doorStyle=targetDoorStyle;
         placedDoors+=added;
         const handles=installMissingSmartHandles(box,targetHandleStyle);
+        const corrected=normalizeKitchenHandles(box,true);
         placedHandles+=handles;
+        if(corrected)changedBoxes++;
         const shelves=populateSmartShelvesForBox(box,wall,blockedZones);
         attachUnitContents(box);
         if(added||handles||shelves)changedBoxes++;
@@ -500,6 +514,8 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
       // Smart internal shelving for wall lift, wall hinged (1..3), and base non-sink hinged (1)
       const shelvesAdded = populateSmartShelvesForBox(box, wall, blockedZones);
       const handlesAdded = installMissingSmartHandles(box, targetHandleStyle);
+      const corrected=normalizeKitchenHandles(box,true);
+      if(corrected)changedBoxes++;
       placedHandles += handlesAdded;
 
       if (

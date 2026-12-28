@@ -1,4 +1,4 @@
-import { projectedLeaf, frontPanelHandles, hardwareAllowed } from './frontLeafModel';
+import { projectedLeaf, frontPanelHandles, hardwareAllowed, normalizeFrontHandle } from './frontLeafModel';
 import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
 import { builtinInstallation, isUpper as isUpperInstallation } from './builtinInstallation';
 import { sinkSupport, applianceSupport, trayDeckSupported } from './sinkGeometry';
@@ -3827,12 +3827,19 @@ function getPhysicalDoorSections(box:CabinetBox,door:DoorUnit,wall:Wall,includeI
   return raw.flatMap(panel=>{
     if(panel.door.kind!=='door')return [panel];
     const low=panel.trimBottom,high=h-panel.trimTop,cap=maxHingedDoorCm(box);
-    const seams=wardrobeHeightSeams(box,wall).filter(y=>wardrobeSeamClear(box,wall,door.startCm,door.startCm+door.widthCm,y)).map(y=>y-inset.bottom).filter(y=>y>low+.05&&y<high-.05);
+    const seams=(box.type==='tall'&&door.lowerDrawers&&!door.lowerDrawers.inside&&high-low<=cap+.05?[]:wardrobeHeightSeams(box,wall)).filter(y=>wardrobeSeamClear(box,wall,door.startCm,door.startCm+door.widthCm,y)).map(y=>y-inset.bottom).filter(y=>y>low+.05&&y<high-.05);
     const pts=[low,...seams,high];
     // A large equipment-free compartment can still require a shorter leaf.
     for(let i=1;i<pts.length;i++)if(pts[i]-pts[i-1]>cap+.05)pts.splice(i,0,pts[i-1]+Math.min(cap,pts[i]-pts[i-1]-35));
     if(pts.length===2)return [panel];
-    return pts.slice(1).map((y,i)=>({...panel,trimBottom:pts[i],trimTop:h-y,compartmentKey:(panel.compartmentKey??'wardrobe-height')+':'+i}));
+    return pts.slice(1).map((y,i)=>{
+      const sectionHeight=y-pts[i];
+      const autoTop=box.type==='tall'&&!door.lowerDrawers&&!door.frontCutHinges&&
+        i===pts.length-2&&sectionHeight>=15&&sectionHeight<=MAX_LIFT_LEAF_HEIGHT_CM+.05&&
+        panel.door.widthCm<=MAX_LIFT_DOOR_CM&&panel.door.hardwareKind!=='pantry-pullout';
+      return {...panel,door:autoTop?{...panel.door,kind:'lift' as const,hardwareKind:'hinged' as const,hingeSide:undefined,drawerRatios:[]}:panel.door,
+        trimBottom:pts[i],trimTop:h-y,compartmentKey:(panel.compartmentKey??'wardrobe-height')+':'+i};
+    });
   });
 }
 
@@ -3856,7 +3863,7 @@ export function getDoorFrontPanels(box:CabinetBox,source:DoorUnit,wall:Wall,incl
       });
     }
     // Automatically separated tall fronts also receive a separate identity.
-    if(d.kind==='door'&&(raw.length>1||panel.compartmentKey)&&panel.compartmentKey!=='wardrobe-inside'){
+    if((d.kind==='door'||d.kind==='lift')&&(raw.length>1||panel.compartmentKey)&&panel.compartmentKey!=='wardrobe-inside'){
       const id=source.id+':section:'+section;
       return [{...panel,door:projectedLeaf(box,source,d,id,0,span,base+low)}];
     }
@@ -5888,6 +5895,11 @@ export function applyHandlesToBoxDoors(
       count++;
     }
   }
+  // Use the same hinge/height invariant as the renderer and smart solver.
+  box.handles=box.handles.map(h=>{
+    const door=targets.find(d=>d.id===h.doorId);
+    return door?normalizeFrontHandle(box,door,h,!sampleSpot):h;
+  });
   return count;
 }
 

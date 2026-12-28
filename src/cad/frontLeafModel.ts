@@ -1,11 +1,64 @@
 import {assetHandle,type LibraryHandleFinishId} from './assetLibrary';
 import type { CabinetBox, CabinetFinishId, DoorStyle, DoorUnit, FrontLeafSettings, HandleItem, HandleStyle, HardwareKind, Orientation } from './types';
 import { MIN_PANTRY_CM, MAX_LIFT_DOOR_CM, MAX_LIFT_LEAF_HEIGHT_CM } from './constants';
-import { defaultHandleLengthCm } from './handleGeometry';
+import { allowedHandleOrient, defaultHandleLengthCm } from './handleGeometry';
 
 export type DoorSettingsPatch = { hardware?:HardwareKind; style?:HandleStyle; orientation?:Orientation; x?:number; y?:number; length?:number; finish?:CabinetFinishId; doorStyle?:DoorStyle; handleFinish?:LibraryHandleFinishId };
 const upper=(b:CabinetBox)=>b.type==='wall'||b.type==='wall-deep';
 export const frontHeight=(box:CabinetBox,door:DoorUnit)=>door.frontLeafHeightCm??box.height-box.plinth-box.countertopCm;
+
+// Ratios are measured from the top/left of the actual leaf, not the entire box.
+// The hinge determines the opening edge; a physical handle can never sit on
+// the hinge side. Preserve deliberate handle type and manual lengths.
+export function normalizeFrontHandle(box:CabinetBox,door:DoorUnit,h:HandleItem,smart=false):HandleItem {
+  if(h.style==='handleless')return {...h,lengthCm:0};
+  const next={...h};
+  const pantry=door.hardwareKind==='pantry-pullout';
+  const isUpper=upper(box), tall=box.type==='tall'||box.type==='closet';
+  const height=Math.max(1,frontHeight(box,door)),width=Math.max(1,door.widthCm);
+  if(door.kind==='lift'&&!pantry){
+    next.orient=allowedHandleOrient(next.style,'horizontal');
+    next.xRatio=.5;next.yRatio=.82;
+    if(next.style==='long-bar'&&smart&&tall){next.style='simple';next.lengthCm=18;}
+    return next;
+  }
+  if(door.kind==='drawer')return next;
+  if(door.kind!=='door')return next;
+  if(pantry){next.xRatio=.5;next.yRatio=.5;return next;}
+  const hinge=door.hingeSide??(h.xRatio<.35?'right':'left');
+  if(smart&&tall&&height>100&&next.style==='simple'){
+    next.style='long-bar';next.orient='vertical';next.lengthCm=40;
+  }
+  const profile=next.style==='f-profile'||assetHandle(next.style)?.mount==='profile';
+  if(profile&&next.orient==='horizontal'){
+    next.xRatio=.5;next.yRatio=isUpper ? .90 : tall ? .5 : .10;
+    return next;
+  }
+  const margin=next.orient==='horizontal'?Math.min(.5,(Math.max(0,next.lengthCm)/2+.8)/width):.12;
+  const edge=smart ? .12 : Math.min(.32,Math.max(.07,Math.min(next.xRatio,1-next.xRatio)));
+  next.xRatio=hinge==='left'?Math.min(1-edge,1-margin):Math.max(edge,margin);
+  if(isUpper)next.yRatio=.84;
+  else if(smart&&tall&&height>100)next.yRatio=.55;
+  else if(smart&&!tall)next.yRatio=.16;
+  // Keep vertical handles within the leaf, including short overhead doors.
+  if(next.orient==='vertical'){
+    const limit=Math.min(.5,(Math.max(0,next.lengthCm)/2+.6)/height);
+    next.yRatio=Math.max(limit,Math.min(1-limit,next.yRatio));
+  }
+  return next;
+}
+export function normalizeKitchenHandles(box:CabinetBox,smart=false):number {
+  let changed=0;
+  box.handles=box.handles.map(h=>{
+    const d=box.doors.find(d=>d.id===h.doorId);
+    if(!d)return h;
+    const v=normalizeFrontHandle(box,d,h,smart);
+    if(JSON.stringify(v)!==JSON.stringify(h))changed++;
+    return v;
+  });
+  return changed;
+}
+
 export function hardwareAllowed(box:CabinetBox,door:DoorUnit,hardware:HardwareKind):boolean{
   if(['fridge','drawer','open','rail'].includes(door.kind))return false;
   if(hardware==='hinged'||hardware==='push-to-open')return true;
@@ -21,13 +74,17 @@ export function projectedLeaf(box:CabinetBox,parent:DoorUnit,shape:DoorUnit,id:s
   const hardware=settings?.hardwareKind??shape.hardwareKind;
   const old=box.handles.find(h=>h.doorId===parent.id&&h.rowIndex===row)??box.handles.find(h=>h.doorId===parent.id);
   const handle=settings?.handle??old;
+  const projected={...shape,...settings,kind,hardwareKind:hardware,frontLeafHeightCm:height,frontLeafBottomCm:bottom};
+  // An automatically projected short upper section is its own top-hinged
+  // door, with a short horizontal pull, even if the parent tall door uses 40cm.
+  const autoHandle=handle?normalizeFrontHandle(box,projected,handle,!settings?.handle):undefined;
   return {...shape,...settings,id,kind:hardware==='pantry-pullout'?'door':kind,hardwareKind:hardware,frontLeafParentId:parent.id,frontLeafRow:row,frontLeafHeightCm:height,frontLeafBottomCm:bottom,
-    frontLeafHandle:handle?{...handle,id:id+':handle',doorId:id,rowIndex:0}:undefined,
+    frontLeafHandle:autoHandle?{...autoHandle,id:id+':handle',doorId:id,rowIndex:0}:undefined,
     // A mechanical bifold is a linked two-panel mechanism, not a free pencil split.
     drawerRatios:hardware==='lift-bifold'?[.5]:[],frontCutHinges:false,tallDoorSplit:false,lowerDrawers:undefined,drawerBand:undefined};
 }
 export function frontPanelHandles(box:CabinetBox,door:DoorUnit):HandleItem[]{
-  if(!door.frontLeafParentId)return box.handles.filter(h=>h.doorId===door.id);
+  if(!door.frontLeafParentId)return box.handles.filter(h=>h.doorId===door.id).map(h=>normalizeFrontHandle(box,door,h));
   if(!door.frontLeafHandle)return [];
   return door.hardwareKind==='lift-bifold'?[door.frontLeafHandle,{...door.frontLeafHandle,id:door.id+':handle:1',rowIndex:1}]:[door.frontLeafHandle];
 }
@@ -74,7 +131,7 @@ export function updateFrontSettings(box:CabinetBox,parent:DoorUnit,front:DoorUni
     if(next.hardwareKind==='pantry-pullout'||next.hardwareKind==='corner'){next.kind='door';if(next.hardwareKind==='pantry-pullout')next.hingeSide=undefined;}
     if(next.hardwareKind==='lift-bifold'){next.kind='lift';next.hingeSide=undefined;}
   }
-  if(old||handleEdited)next.handle={id:old?.id??front.id+':handle',doorId:front.id,rowIndex:0,style,orient,xRatio:x,yRatio:y,lengthCm:length,finish:patch.handleFinish??old?.finish};
+  if(old||handleEdited)next.handle=normalizeFrontHandle(box,{...front,...next,kind:front.kind==='drawer'?'drawer':next.kind??front.kind},{id:old?.id??front.id+':handle',doorId:front.id,rowIndex:0,style,orient,xRatio:x,yRatio:y,lengthCm:length,finish:patch.handleFinish??old?.finish});
   if(leaf){
     parent.frontLeafSettings={...parent.frontLeafSettings,[front.id]:next};
   }else{

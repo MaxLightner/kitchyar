@@ -2316,7 +2316,7 @@ function buildBox3D(ctx: {
             id:front.door.id+':drawer:'+rowIndex,doorId:front.door.id,rowIndex,xRatio:.5,yRatio:.5,
             orient:'horizontal' as const,style:'simple' as const,lengthCm:16
           }))
-        } : box,
+        } : {...box,handles:frontPanelHandles(box,front.door)},
         door: front.door,
         animationId: inside?front.door.id+":inside":front.trimTop || front.trimBottom ? front.door.id + ":section:" + front.door.startCm + ":" + front.trimBottom : front.door.id,
         blockedZones,

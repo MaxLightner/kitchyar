@@ -41,7 +41,9 @@ test('every selectable style finish is backed by the curated catalog and include
     const m=catalogMdfMaterial(id)!;
     assert.ok(!names.has(m.files.albedo));names.add(m.files.albedo);
     assert.ok(existsSync('public/assets/kitchyar-library/'+m.files.albedo),m.files.albedo);
-    assert.equal(m.files.thumbnail,m.files.albedo);
+    assert.notEqual(m.files.thumbnail,m.files.albedo);
+    assert.ok(existsSync('public/assets/kitchyar-library/'+m.files.thumbnail),m.files.thumbnail);
+    assert.ok(m.files.thumbnail.startsWith('catalog-mdf/thumbs/'));
     assert.ok(m.productUrl.startsWith('https://mdfsearch.ir/'));
     assert.equal(CABINET_FINISHES[id].hex,m.hex);
     assert.equal(CABINET_FINISHES[id].roughness,m.roughness);

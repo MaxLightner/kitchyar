@@ -36,7 +36,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3028.webp",
-      "thumbnail": "catalog-mdf/agt-3028.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3028.webp"
     }
   },
   "cashmere": {
@@ -56,7 +56,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3019.webp",
-      "thumbnail": "catalog-mdf/agt-3019.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3019.webp"
     }
   },
   "greige": {
@@ -76,7 +76,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3013.webp",
-      "thumbnail": "catalog-mdf/agt-3013.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3013.webp"
     }
   },
   "sage-green": {
@@ -96,7 +96,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3015.webp",
-      "thumbnail": "catalog-mdf/agt-3015.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3015.webp"
     }
   },
   "navy-matte": {
@@ -116,7 +116,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3011.webp",
-      "thumbnail": "catalog-mdf/agt-3011.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3011.webp"
     }
   },
   "charcoal": {
@@ -136,7 +136,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3048.webp",
-      "thumbnail": "catalog-mdf/agt-3048.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3048.webp"
     }
   },
   "natural-oak": {
@@ -156,7 +156,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-2222.webp",
-      "thumbnail": "catalog-mdf/visspan-c-2222.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-2222.webp"
     }
   },
   "walnut": {
@@ -176,7 +176,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-925.webp",
-      "thumbnail": "catalog-mdf/visspan-c-925.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-925.webp"
     }
   },
   "mdf_oak_01": {
@@ -196,7 +196,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-758.webp",
-      "thumbnail": "catalog-mdf/visspan-c-758.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-758.webp"
     }
   },
   "mdf_oak_02": {
@@ -216,7 +216,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-2221.webp",
-      "thumbnail": "catalog-mdf/visspan-c-2221.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-2221.webp"
     }
   },
   "mdf_oak_03": {
@@ -236,7 +236,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-935.webp",
-      "thumbnail": "catalog-mdf/visspan-c-935.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-935.webp"
     }
   },
   "mdf_oak_04": {
@@ -256,7 +256,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-936.webp",
-      "thumbnail": "catalog-mdf/visspan-c-936.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-936.webp"
     }
   },
   "mdf_walnut_01": {
@@ -276,7 +276,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/visspan-c-956.webp",
-      "thumbnail": "catalog-mdf/visspan-c-956.webp"
+      "thumbnail": "catalog-mdf/thumbs/visspan-c-956.webp"
     }
   },
   "mdf_solid_01": {
@@ -296,7 +296,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3027.webp",
-      "thumbnail": "catalog-mdf/agt-3027.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3027.webp"
     }
   },
   "mdf_solid_02": {
@@ -316,7 +316,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3026.webp",
-      "thumbnail": "catalog-mdf/agt-3026.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3026.webp"
     }
   },
   "mdf_supermat_01": {
@@ -336,7 +336,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3022.webp",
-      "thumbnail": "catalog-mdf/agt-3022.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3022.webp"
     }
   },
   "mdf_concrete_01": {
@@ -356,7 +356,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3057.webp",
-      "thumbnail": "catalog-mdf/agt-3057.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3057.webp"
     }
   },
   "mdf_concrete_02": {
@@ -376,7 +376,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3056.webp",
-      "thumbnail": "catalog-mdf/agt-3056.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3056.webp"
     }
   },
   "mdf_concrete_03": {
@@ -396,7 +396,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3069.webp",
-      "thumbnail": "catalog-mdf/agt-3069.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3069.webp"
     }
   },
   "mdf_concrete_04": {
@@ -416,7 +416,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/agt-3058.webp",
-      "thumbnail": "catalog-mdf/agt-3058.webp"
+      "thumbnail": "catalog-mdf/thumbs/agt-3058.webp"
     }
   },
   "mdf_gloss_01": {
@@ -436,7 +436,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/pakchoob-701.webp",
-      "thumbnail": "catalog-mdf/pakchoob-701.webp"
+      "thumbnail": "catalog-mdf/thumbs/pakchoob-701.webp"
     }
   },
   "mdf_gloss_02": {
@@ -456,7 +456,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/pakchoob-749.webp",
-      "thumbnail": "catalog-mdf/pakchoob-749.webp"
+      "thumbnail": "catalog-mdf/thumbs/pakchoob-749.webp"
     }
   },
   "mdf_gloss_04": {
@@ -476,7 +476,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/pakchoob-738.webp",
-      "thumbnail": "catalog-mdf/pakchoob-738.webp"
+      "thumbnail": "catalog-mdf/thumbs/pakchoob-738.webp"
     }
   },
   "mdf_stone_03": {
@@ -496,7 +496,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/pakchoob-208.webp",
-      "thumbnail": "catalog-mdf/pakchoob-208.webp"
+      "thumbnail": "catalog-mdf/thumbs/pakchoob-208.webp"
     }
   },
   "mdf_stone_01": {
@@ -516,7 +516,7 @@ export const catalogMdf: Readonly<Partial<Record<CabinetFinishId, CatalogMdfMate
     "coverageEstimated": true,
     "files": {
       "albedo": "catalog-mdf/pakchoob-207.webp",
-      "thumbnail": "catalog-mdf/pakchoob-207.webp"
+      "thumbnail": "catalog-mdf/thumbs/pakchoob-207.webp"
     }
   }
 };
