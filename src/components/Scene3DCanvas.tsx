@@ -919,7 +919,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
           wallPreviewGroup.add(new THREE.Line(geometry,ghostMatWire));
           wallPreviewGroup.visible=true;
         } else if (lenM >= 0.0001) {
-          const wallHM = (cur.project.settings?.wallHeightCm || 265) * CM;
+          const wallHM = (cur.project.settings?.wallHeightCm || 300) * CM;
           const prevGeo = new THREE.BoxGeometry(lenM, wallHM, 0.14);
           const prevMesh = new THREE.Mesh(
             prevGeo,
@@ -1093,8 +1093,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
               kindNow === 'wall' ? cur.project.settings?.wallCabElevCm ?? preset.elevY : preset.elevY;
 
             const bodies=kindNow==='wall-deep'?[
-              {height:25,elev:cur.project.settings?.wallCabElevCm??145,depth:32},
-              {height:75,elev:(cur.project.settings?.wallCabElevCm??145)+25,depth:58}
+              {height:25,elev:cur.project.settings?.wallCabElevCm??150,depth:32},
+              {height:75,elev:(cur.project.settings?.wallCabElevCm??150)+25,depth:58}
             ]:[{height:boxH,elev:boxElev,depth:preset.depth}];
             for(const body of bodies){
             const bays=kindNow==='base'||kindNow==='wall'||kindNow==='wall-deep'?
@@ -1251,7 +1251,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
             : kind === 'wall' ? cur.project.settings?.wallCabHeightCm ?? preset.height : preset.height;
           const elev = kind === 'wall' ? cur.project.settings?.wallCabElevCm ?? preset.elevY : preset.elevY;
           if(kind==='wall-deep'){
-            const bottom=cur.project.settings?.wallCabElevCm??145;
+            const bottom=cur.project.settings?.wallCabElevCm??150;
             addGhostBox(starter.startCm,bottom,0,starter.widthCm,25,32,ghostMatIndigo);
             addGhostBox(starter.startCm,bottom+25,0,starter.widthCm,75,58,ghostMatIndigo);
           }else addGhostBox(starter.startCm, elev, 0, starter.widthCm, height, preset.depth, ghostMatIndigo);

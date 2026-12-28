@@ -46,7 +46,7 @@ function ResearchCard({ reference }: {reference: StyleResearchReference}) {
           <img src={photo} alt={reference.title} className="max-h-[70vh] w-full object-contain"/>
           <p className="text-sm p-2">{reference.sourceTitle}</p>
         </div>
-      </div>
+      </div>}
       <div className="p-3 space-y-2 flex-1">
         <h4 className="text-sm font-black text-slate-900">{reference.title}</h4>
         <p className="text-[13px] leading-5 text-slate-600">{reference.frontAppearance}</p>

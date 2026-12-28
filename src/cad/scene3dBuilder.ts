@@ -922,7 +922,8 @@ export function buildKitchen3DScene(
     }
   }
 
-  const ceilingHeightM = (project.settings?.wallHeightCm ?? project.walls[0]?.height ?? 265) * CM;
+  const roomWalls=project.walls.filter(w=>!w.cabinetAxis);
+  const ceilingHeightM = (roomWalls.length?Math.max(...roomWalls.map(w=>w.height)):(project.settings?.wallHeightCm??300)) * CM;
   const ceilingIntensity = project.settings?.ceilingAreaIntensity ??
     (project.settings?.ceilingLightIntensities?.[0] ?? 12);
   const ceilingControls = addCeilingFillLights(root, vertices, ceilingHeightM, ceilingIntensity);

@@ -623,7 +623,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
 
   const s = pxPerCm;
   const wallW = (wall?.length || 300) * s;
-  const wallH = (wall?.height || 265) * s;
+  const wallH = (wall?.height || 300) * s;
   const originX = -wallW / 2;
   const floorY = wallH / 2 - 14;
   const tPx = (SHEET_MM / 10) * s;

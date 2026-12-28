@@ -255,7 +255,7 @@ export function freestandingRunGeometry(start:FreeRunPoint,end:FreeRunPoint,kind
 export function createFreestandingRun(project:Pick<ProjectState,'walls'|'settings'>,kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint,corner?:'left'|'right'):Wall|null{
   if(!isFreestandingKind(kind)||![start.x,start.y,end.x,end.y].every(Number.isFinite))return null;
   const g=freestandingRunGeometry(start,end,kind,corner);
-  const axis=createWall('Independent unit run',g.start.x,g.start.y,g.finish.x,g.finish.y,1,Math.max(265,...project.walls.filter(w=>!w.cabinetAxis).map(w=>w.height)));
+  const axis=createWall('Independent unit run',g.start.x,g.start.y,g.finish.x,g.finish.y,1,(project.walls.some(w=>!w.cabinetAxis)?Math.max(...project.walls.filter(w=>!w.cabinetAxis).map(w=>w.height)):project.settings?.wallHeightCm??300));
   axis.cabinetAxis=true;
   const box=createEmptyBox(kind,0,g.width,{settings:project.settings});
   box.liveUnitLayout=true;box.manualCornerSide=corner;

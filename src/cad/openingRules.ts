@@ -46,7 +46,7 @@ export function createWallOpening(
 export function createRoomColumn(
   xCm: number,
   yCm: number,
-  wallHeightCm = 265,
+  wallHeightCm = 300,
   overrides?: Partial<Pick<RoomColumn, 'widthCm' | 'depthCm' | 'heightCm'>>
 ): RoomColumn {
   return {

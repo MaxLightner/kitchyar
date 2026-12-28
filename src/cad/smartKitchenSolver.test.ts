@@ -162,11 +162,11 @@ test('tall and fridge upper follow regular or stepped upper top, not unrelated t
   const upper=createEmptyBox('wall',200,250);upper.height=90;
   const tall=createEmptyBox('tall',450,100);tall.height=300;
   w.boxes=[upper,tall];
-  assert.equal(getWallTopAlignmentCm(w,[w]),235);
+  assert.equal(getWallTopAlignmentCm(w,[w]),240);
   assert.equal(placeFridgeOnWall(w,[w],'fridge-sbs-homebar',0,{}).ok,true);
   const f=w.boxes.find(b=>b.type==='fridge')!,over=w.boxes.find(b=>b.linkedToBoxId===f.id)!;
   assert.equal(over.elevY,195);
-  assert.equal(over.elevY+over.height,235);
+  assert.equal(over.elevY+over.height,240);
   const normal=createWall('default',0,0,400,0,1,320);
   assert.ok(placeFridgeOnWall(normal,[normal],'fridge-sbs-homebar',0,{}).ok);
   const normalUpper=normal.boxes.find(b=>b.linkedToBoxId)!;
@@ -220,11 +220,11 @@ test('automatic design reserves full sink deck and never overlaps bowl; compact 
   assert.equal(overlapsSinkDeck(machine,sink),false);
  }
  // No full-deck space on either side: a tray-backed machine is legal.
- const w=createWall('compact',0,0,110,0),b=createEmptyBox('base',0,110);b.liveUnitLayout=true;w.boxes=[b];
+ const w=createWall('compact',0,0,125,0),b=createEmptyBox('base',0,125);b.liveUnitLayout=true;w.boxes=[b];
  w.appliances=[{id:'sink',kind:'sink',boxId:b.id,offsetX:0,width:106,sinkModel:'steel-tray-right'}];
  const result=applySmartKitchenDesign(makeProject([w]),{equipment:['washing'],compactFallback:true}).next;
  const wall=result.walls[0],sink=wall.appliances.find(a=>a.kind==='sink')!,machine=wall.appliances.find(a=>a.kind==='washing');
- if(machine){assert.equal(sinkMachineConflict(machine,sink,wall),false);assert.ok(overlapsSinkDeck(machine,sink));}
+ assert.ok(machine,'Compact layout must use the tray when the independent opening cannot fit');assert.equal(sinkMachineConflict(machine,sink,wall),false);assert.ok(overlapsSinkDeck(machine,sink));
 });
 test('style-aware smart shell varies tall storage, finish, hood and top height before layout',async()=>{
  const {KITCHEN_STYLE_PRESETS}=await import('./stylePresets');

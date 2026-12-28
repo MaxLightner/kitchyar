@@ -537,7 +537,7 @@ export const OPENING_DEFAULTS: Record<
 > = {
   window: { label: 'پنجره', width: 120, elevY: 105, height: 120 },
   door: { label: 'درب ورودی / اتاق', width: 90, elevY: 0, height: 210 },
-  column: { label: 'ستون / داکت', width: 45, elevY: 0, height: 265, depthCm: DEFAULT_COLUMN_DEPTH_CM },
+  column: { label: 'ستون / داکت', width: 45, elevY: 0, height: 300, depthCm: DEFAULT_COLUMN_DEPTH_CM },
 };
 
 export const DRAWER_PATTERNS: DrawerPattern[] = [

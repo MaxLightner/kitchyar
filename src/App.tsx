@@ -1547,10 +1547,14 @@ export default function App() {
       const clampedCm = COUNTERTOP_THICKNESS_OPTIONS.reduce<number>((closest, option) =>
         Math.abs(option - patch.countertopCm!) < Math.abs(closest - patch.countertopCm!) ? option : closest,
         COUNTERTOP_THICKNESS_OPTIONS[0]);
+      const delta=clampedCm-curSettings.countertopCm;
       next.settings.countertopCm = clampedCm;
+      next.settings.baseHeightCm=curSettings.baseHeightCm+delta;
+      next.settings.wallCabElevCm=curSettings.wallCabElevCm+delta;
       next.walls.forEach((w) => {
         w.boxes.forEach((b) => {
           if (b.type === 'base') {
+            b.height+=clampedCm-b.countertopCm;
             b.countertopCm = clampedCm;
           }
         });
@@ -3793,7 +3797,7 @@ export default function App() {
               onSetFridgeFrameDepth={handleSetFridgeFrameDepth}
               onSetFridgeConcealed={handleSetFridgeConcealed}
               onAddUpperCrownAndUnderboard={handleAddUpperCrownAndUnderboard}
-              countertopCm={project.settings?.countertopCm ?? 3}
+              countertopCm={project.settings?.countertopCm ?? 5}
               countertopTopEdge={project.settings?.countertopTopEdge ?? 'square'}
               countertopBottomEdge={project.settings?.countertopBottomEdge ?? 'square'}
               onUpdateCountertopSettings={handleUpdateCountertopSettings}

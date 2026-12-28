@@ -153,7 +153,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
         const center=(sp.start+sp.end-width)/2;
         const positions=[sp.start,sp.end-width,center,...[30,45,60,90].flatMap(k=>[sp.start+k,sp.end-width-k])]
           .filter(x=>x>=sp.start-.05&&x+width<=sp.end+.05)
-          .filter(x=>[x-sp.start,sp.end-x-width].every(g=>g<.1||g>=30-.1));
+          .filter(x=>kind==='washing'||kind==='dishwasher'||[x-sp.start,sp.end-x-width].every(g=>g<.1||g>=30-.1));
         for(const x of positions){
           const window=kind==='sink'?(wall.openings??[]).find(o=>o.kind==='window'&&o.elevY>=b.height&&x+width/2>=o.offsetX&&x+width/2<=o.offsetX+o.width):undefined;
           const sink=kind==='dishwasher'?wall.appliances.find(a=>a.kind==='sink'):undefined;

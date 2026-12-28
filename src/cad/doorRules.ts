@@ -2770,8 +2770,12 @@ export function placeApplianceWithCabinetRules(
     const snapped = chooseLiveOffset(targetBox, wall, kind, width, desiredClamped, minX, maxX,
       x => !overlapsAny(x) && sinkClearance.every(([a,b]) => x+width<=a+.005 || x>=b-.005),
       directHit?.id);
-    if (snapped === undefined) return { ok:false, message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد' };
-    offsetX=snapped;
+    if(snapped===undefined){
+      // A real independent opening is better than a tray overlap. In the
+      // automatic first pass, allow a small filler rather than reject a safe fit.
+      if(!(isMachine&&opts?.avoidSinkTray&&safeMachineX!==undefined&&!overlapsAny(safeMachineX)))return {ok:false,message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد'};
+      offsetX=safeMachineX;
+    }else offsetX=snapped;
   }
   if(targetBox.units?.length && (targetBox.type==='base'||isBuiltIn&&isUpperInstallation(targetBox)) && !cornerSide){
     if(overlapsAny(offsetX))return {ok:false,message:'فضای کافی برای دستگاه وجود ندارد'};
@@ -3083,13 +3087,15 @@ export function optimizeBoxWithAppliances(
     ...wall.appliances.filter(app => !looseApps.includes(app) && app.kind !== 'sink')
       .map((app): ApplianceSpan => [app.offsetX, app.offsetX + app.width]),
   ];
+  const fullSinkSpans:ApplianceSpan[]=wall.appliances.filter(a=>a.kind==='sink').map(a=>[a.offsetX-1,a.offsetX+a.width+1]);
   const plan = new Map<ApplianceItem, number>();
   for (const app of looseApps) {
-    const adjacent = sinkSpans.flatMap(([a,b]) => [a - app.width, b])
-      .sort((a,b) => Math.abs(a - app.offsetX) - Math.abs(b - app.offsetX));
-    const offset = adjacent.find(x => x >= minX && x + app.width <= maxX &&
-      occupied.every(([a,b]) => x + app.width <= a + 0.005 || x >= b - 0.005))
-      ?? nearestClearApplianceOffset(app.offsetX, minX, maxX - app.width, app.width, occupied);
+    const find=(spans:ApplianceSpan[],blockers:ApplianceSpan[])=>{
+      const adjacent=spans.flatMap(([a,b])=>[a-app.width,b]).sort((a,b)=>Math.abs(a-app.offsetX)-Math.abs(b-app.offsetX));
+      return adjacent.find(x=>x>=minX&&x+app.width<=maxX&&blockers.every(([a,b])=>x+app.width<=a+.005||x>=b-.005))
+        ?? nearestClearApplianceOffset(app.offsetX,minX,maxX-app.width,app.width,blockers);
+    };
+    const offset=find(fullSinkSpans,[...occupied,...fullSinkSpans])??find(sinkSpans,occupied);
     if (offset === undefined) {
       return { ok: false, message: 'برای چیدمان تجهیزات با فاصلهٔ ۱ سانتی‌متر از یونیت سینک جا نیست' };
     }

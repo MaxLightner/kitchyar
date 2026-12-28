@@ -1798,7 +1798,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                           <input
                             type="number"
                             min={0}
-                            max={activeWall?.height || 265}
+                            max={activeWall?.height || 300}
                             value={selectedOpening.elevY}
                             onChange={(e) => props.onUpdateOpeningNumeric('elevY', Number(e.target.value))}
                             className="w-full h-8 px-2 border border-slate-300 rounded-md font-bold tabular-nums bg-slate-50"
@@ -1811,7 +1811,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                           <input
                             type="number"
                             min={40}
-                            max={activeWall?.height || 265}
+                            max={activeWall?.height || 300}
                             value={selectedOpening.height}
                             onChange={(e) => props.onUpdateOpeningNumeric('height', Number(e.target.value))}
                             className="w-full h-8 px-2 border border-slate-300 rounded-md font-bold tabular-nums bg-slate-50"
