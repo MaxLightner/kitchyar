@@ -64,20 +64,31 @@ export function alignRulerPoint(wall: Wall, a: MeasurePoint, b: MeasurePoint, ax
   return {...b, x:a.x+delta*v.nx, z:a.z+delta*v.ny, localX:a.localX};
 }
 
-export function rulerMovingIndex(a:MeasurePoint,b:MeasurePoint):0|1{return a.heightSeam&&!b.heightSeam?0:1;}
-export function rulerEditable(a: MeasurePoint,b: MeasurePoint) {
-  if (!a.wallId || a.wallId!==b.wallId || !a.edge || !b.edge || measureDistance(a,b)<0.05) return false;
-  const vertical = a.edge==='top' || a.edge==='bottom';
-  if (vertical && (a.heightSeam||b.heightSeam)) return true;
-  if (vertical) return !!a.boxId && a.boxId===b.boxId && !a.appId && !b.appId &&
-    !a.doorId && !b.doorId && a.edge!==b.edge && (!a.plan || a.edge==='bottom');
-  if (a.boxId && a.boxId===b.boxId && !a.appId && !b.appId) {
-    return ((!a.doorId && !b.doorId) || (!!a.doorId && a.doorId===b.doorId)) && a.edge!==b.edge;
-  }
-  return !!(b.boxId || b.appId || (!a.boxId && !a.appId && a.edge!==b.edge));
+/** Test a fixed -> moving direction. A front seam moves only when it is
+ * the target, never by stretching the whole tall cabinet. */
+function rulerDirectionEditable(a:MeasurePoint,b:MeasurePoint){
+  if(!a.wallId||a.wallId!==b.wallId||!a.edge||!b.edge||measureDistance(a,b)<.05||!!a.plan!==!!b.plan)return false;
+  const vertical=a.edge==='top'||a.edge==='bottom';
+  if(vertical!== (b.edge==='top'||b.edge==='bottom'))return false;
+  if(vertical&&(a.heightSeam||b.heightSeam))return !!b.heightSeam;
+  if(vertical)return !!a.boxId&&a.boxId===b.boxId&&!a.appId&&!b.appId&&!a.doorId&&!b.doorId&&a.edge!==b.edge&&(!a.plan||a.edge==='bottom');
+  if(a.boxId&&a.boxId===b.boxId&&!a.appId&&!b.appId)return ((!a.doorId&&!b.doorId)||(!!a.doorId&&a.doorId===b.doorId))&&a.edge!==b.edge;
+  return !!(b.boxId||b.appId||(!a.boxId&&!a.appId&&a.edge!==b.edge));
 }
-export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoint,value:number):ProjectState|null{
- if(!rulerEditable(a,b)||!Number.isFinite(value)||value<0)return null;
+export function rulerMovingIndex(a:MeasurePoint,b:MeasurePoint,preferred:0|1=1):0|1{
+  const points=[a,b];if(rulerDirectionEditable(points[1-preferred],points[preferred]))return preferred;
+  const other=preferred===0?1:0;
+  return rulerDirectionEditable(points[1-other],points[other])?other:preferred;
+}
+export function rulerEditable(a:MeasurePoint,b:MeasurePoint,preferred:0|1=1){
+  const moving=rulerMovingIndex(a,b,preferred);return moving===0?rulerDirectionEditable(b,a):rulerDirectionEditable(a,b);
+}
+export function rulerCanReverse(a:MeasurePoint,b:MeasurePoint,preferred:0|1=1){
+  const moving=rulerMovingIndex(a,b,preferred);return moving===0?rulerDirectionEditable(a,b):rulerDirectionEditable(b,a);
+}
+export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoint,value:number,preferred:0|1=1):ProjectState|null{
+ if(!rulerEditable(a,b,preferred)||!Number.isFinite(value)||value<0)return null;
+ if(rulerMovingIndex(a,b,preferred)===0)[a,b]=[b,a];
  const next:ProjectState=JSON.parse(JSON.stringify(base)),w=next.walls.find(w=>w.id===b.wallId);
  if(!w)return null;
  const u1=a.localX!,u2=b.localX!,horizontal=b.edge==='left'||b.edge==='right';
@@ -111,7 +122,7 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
    else if(box){const wanted=box.offsetX+delta;const r=moveBoxHierarchically(w,next.walls,box.id,wanted,next.cornerOwners,{exact:true,columns:next.columns});if(!r||Math.abs(r.offsetX-wanted)>.2)return null;}
    else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);const x=end==='end'?w.x2Cm:w.x1Cm,y=end==='end'?w.y2Cm:w.y1Cm;if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],x+delta*v.tx,y+delta*v.ty,true))return null;}
  }else{
-   const point=b.heightSeam?b:a.heightSeam?a:undefined;
+   const point=b.heightSeam?b:undefined;
     if(point?.heightSeam){const other=point===b?a:b;const owner=w.boxes.find(b=>b.id===point.boxId);const y=other.y+(point.y>=other.y?value:-value);return owner&&resizeHorizontalFrontSeam(w,owner,point.heightSeam.doorId,point.heightSeam.y,y)?next:null;}
     if(!box||a.boxId!==b.boxId||value<25)return null;
    if(a.plan){box.depth=value;return next;}
@@ -134,6 +145,8 @@ export interface MeasureRuler {
   id: string;
   axis: RulerAxis;
   points: [MeasurePoint, MeasurePoint];
+  /** Endpoint under the last drag; old saved rulers default to endpoint B. */
+  moving?:0|1;
 }
 export type RulerHit = {id: string; node?: 0 | 1};
 export type RulerGesture = (point: MeasurePoint | null, phase: 'start'|'move'|'end'|'cancel', hit?: RulerHit) => void;

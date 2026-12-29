@@ -70,6 +70,16 @@ const mock=()=>{
     await page.locator('button').filter({hasText:/^2D$/}).click();
     assert.equal(await page.locator('canvas').count(),1);
     result.checks.push({phase:'2D',stats:await page.evaluate(()=>window.__xrStats)});
+    await page.getByTestId('rail-delete').click();
+    assert.equal(await page.getByTestId('rail-delete').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.walls.length;}),1);
+    await page.locator('[data-wall-click]').first().click();
+    await page.getByTestId('overlap-pick-option').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('rail-select').click();
+    assert.equal(await page.getByTestId('rail-delete').getAttribute('aria-pressed'),'false');
+    result.checks.push({phase:'eraser activates and opens a menu without deleting selected wall'});
+
     await page.getByRole('button',{name:'بازگشت',exact:true}).click();
     await page.waitForFunction(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.walls.length===0;});
     await page.getByRole('button',{name:'تکرار',exact:true}).click();
@@ -94,6 +104,17 @@ const mock=()=>{
     await page.evaluate(()=>window.__xrSession.end());
     await page.waitForSelector('[data-testid="scene-3d-root"][data-xr-active="0"]');
     result.checks.push({phase:'session ended',stats:await page.evaluate(()=>window.__xrStats),canvas:await page.locator('canvas').count()});
+    await page.getByTestId('rail-select').click();
+    await page.getByTestId('ceiling-settings').click();
+    assert.equal(await page.getByTestId('ceiling-inspector').count(),0);
+    await page.getByTestId('rail-settings').click();
+    await page.getByTestId('ceiling-inspector').waitFor();
+    await page.getByTestId('ceiling-add').click();
+    await page.getByTestId('ceiling-cove').check();
+    await page.getByTestId('edit-confirm').click();
+    await page.waitForFunction(()=>{const id=localStorage.getItem('kichiyar_active_project_id_v2');return JSON.parse(localStorage.getItem('kichiyar_projects_v2')).find(p=>p.id===id)?.state.ceiling?.cove===true;});
+    result.checks.push({phase:'ceiling selected without floating dialog, edited and saved via side inspector'});
+
     assert.deepEqual(result.errors,[]);
     assert.deepEqual(result.consoleErrors.filter(error=>!error.includes('404 (Not Found)')),[]);
   }catch(error){result.failure=String(error);await page.screenshot({path:'xr-check-failure.png'});result.buttons=await page.locator('button').allTextContents();process.exitCode=1;}

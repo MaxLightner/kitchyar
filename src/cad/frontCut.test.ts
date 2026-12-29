@@ -205,3 +205,30 @@ test('eraser selects an individual seam without erasing the door or neighboring 
  assert.ok(applyEraseAction(wall,action,[wall],{}).ok);assert.equal(box.doors.length,before);
  assert.equal(box.doors.find(d=>d.id==='left')!.drawerRatios.length,n-1);assert.equal(box.doors.find(d=>d.id==='right')!.drawerRatios.length,0);
 });
+
+test('ruler follows the dragged endpoint between two height seams and preserves tall carcass',async()=>{
+ const {rulerPoint,rulerMovingIndex,rulerCanReverse,applyRulerDistance}=await import('./ruler');
+ const {wall,box}=cabinet();box.height=180;box.doors[0].widthCm=50;
+ assert.ok(applyHorizontalPencil(wall,box,40,40,60,'free'));assert.ok(applyHorizontalPencil(wall,box,40,40,120,'free'));
+ const seams=horizontalFrontSeams(wall,box).sort((a,b)=>a.y-b.y);
+ const a=rulerPoint(wall,{x:40, y:seams[0].y,z:0,wallId:wall.id,boxId:box.id,doorId:box.doors[0].id},'vertical');
+ const b=rulerPoint(wall,{x:40, y:seams[1].y,z:0,wallId:wall.id,boxId:box.id,doorId:box.doors[0].id},'vertical');
+ assert.ok(a.heightSeam&&b.heightSeam);assert.equal(rulerMovingIndex(a,b,0),0);assert.equal(rulerMovingIndex(a,b,1),1);assert.ok(rulerCanReverse(a,b,0));
+ const p={walls:[wall],cornerOwners:{},activeWallId:wall.id,activeBoxId:box.id,selectedDoorId:null,doorsLocked:false} as ProjectState;
+ const first=applyRulerDistance(p,a,b,45,0)!;assert.ok(first);const one=horizontalFrontSeams(first.walls[0],first.walls[0].boxes[0]);
+ assert.ok(one.some(s=>Math.abs(s.y-(b.y-45))<.1));assert.ok(one.some(s=>Math.abs(s.y-b.y)<.1));
+ const second=applyRulerDistance(p,a,b,45,1)!;assert.ok(second);const two=horizontalFrontSeams(second.walls[0],second.walls[0].boxes[0]);assert.ok(two.some(s=>Math.abs(s.y-(a.y+45))<.1));assert.ok(two.some(s=>Math.abs(s.y-a.y)<.1));
+ assert.equal(first.walls[0].boxes[0].height,180);assert.equal(second.walls[0].boxes[0].height,180);
+});
+test('top door uses its movable bottom seam irrespective of the order of measuring',async()=>{
+ const {rulerPoint,rulerMovingIndex,rulerCanReverse,applyRulerDistance}=await import('./ruler');
+ const {wall,box}=cabinet();box.height=220;box.doors[0].widthCm=50;
+ const seam=horizontalFrontSeams(wall,box).at(-1)!;assert.ok(seam);
+ const a=rulerPoint(wall,{x:40,y:seam.y,z:0,wallId:wall.id,boxId:box.id,doorId:box.doors[0].id},'vertical');
+ const b=rulerPoint(wall,{x:40,y:220,z:0,wallId:wall.id,boxId:box.id,doorId:box.doors[0].id},'vertical');
+ assert.ok(a.heightSeam);assert.ok(!b.heightSeam);assert.equal(rulerMovingIndex(a,b,1),0);assert.ok(!rulerCanReverse(a,b,1));
+ const p={walls:[wall],cornerOwners:{},activeWallId:wall.id,activeBoxId:box.id,selectedDoorId:null,doorsLocked:false} as ProjectState;
+ const height=b.y-a.y-5,next=applyRulerDistance(p,a,b,height,1)!;assert.ok(next);
+ assert.equal(next.walls[0].boxes[0].height,220);
+ assert.ok(horizontalFrontSeams(next.walls[0],next.walls[0].boxes[0]).some(s=>Math.abs(s.y-(a.y+5))<.1));
+});

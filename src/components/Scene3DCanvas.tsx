@@ -208,6 +208,8 @@ interface Scene3DCanvasProps {
   doorToolbarHost?: HTMLDivElement | null;
   hideFloor?: boolean;
   onSelectCeiling?:()=>void;
+  onDeleteCeiling?:()=>void;
+  onDeleteWall?:(wallId:string)=>void;
   hideBacksplash?: boolean;
   onSelectWallAndBox: (
     wallId: string,
@@ -2381,6 +2383,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         return;
       }
 
+      if(data.kind==='ceiling'&&cur.tool==='eraser'){cur.offerSelection(actionX,actionY,[{id:'ceiling',icon:'surface',label:'حذف سقف',select:()=>cur.onDeleteCeiling?.()}],true);return;}
+
       if (data.kind === 'dining' && data.diningId) {
         if(cur.tool==='eraser')cur.offerSelection(actionX,actionY,[{id:'dining:'+data.diningId,icon:'dining',label:'حذف وسیله',select:()=>cur.onDeleteDining(data.diningId!)}],true);
         return;
@@ -2823,6 +2827,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
 
       if (cur.tool === 'eraser') {
         const candidates=eraseOptions(wall,{boxId:data.boxId,doorId:data.doorId,appId:data.appId,openingId:data.openingId,frameId:data.frameId,shelfId:data.shelfId,handleId:data.handleId,seamCm:data.seamCm,x:hitXCm,y:hitYCm});
+        if(data.kind==='wall'&&!candidates.length){cur.offerSelection(actionX,actionY,[{id:'wall:'+wall.id,icon:'box',label:'حذف دیوار',select:()=>cur.onDeleteWall?.(wall.id)}],true);return;}
         cur.offerSelection(actionX,actionY,candidates.map(action=>({id:action.id,icon:action.icon,label:action.label,select:()=>{let result={ok:false,message:''};cur.onMutateWallById(wall.id,w=>{result=applyEraseAction(w,action,cur.project.walls,cur.project.cornerOwners);},true);if(result.message)cur.onToast(result.message);}})),true);
         return;
       }
@@ -3200,9 +3205,9 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const line=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,delta.length(),12),mat);
         line.position.copy(points[0]).addScaledVector(delta,.5);
         line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());line.renderOrder=1000;group.add(line);
-        if(rulerEditable(...ruler.points)){const moving=rulerMovingIndex(...ruler.points),direction=points[moving].clone().sub(points[1-moving]).normalize();const arrow=new THREE.Mesh(new THREE.ConeGeometry(.037,.085,12),mat);arrow.position.copy(points[0]).lerp(points[1],.5);arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);arrow.renderOrder=1001;group.add(arrow);}
+        if(rulerEditable(...ruler.points,ruler.moving)){const moving=rulerMovingIndex(...ruler.points,ruler.moving),direction=points[moving].clone().sub(points[1-moving]).normalize();const arrow=new THREE.Mesh(new THREE.ConeGeometry(.037,.085,12),mat);arrow.position.copy(points[0]).lerp(points[1],.5);arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);arrow.renderOrder=1001;group.add(arrow);}
       }
-      for(const p of points){const dot=new THREE.Mesh(new THREE.SphereGeometry(.023,12,12),mat);dot.position.copy(p);dot.renderOrder=1001;group.add(dot);}
+      for(const [i,p] of points.entries()){const fixed=rulerEditable(...ruler.points,ruler.moving)&&i!==rulerMovingIndex(...ruler.points,ruler.moving);const endMat=fixed?new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,depthWrite:false}):mat;if(fixed)materials.push(endMat);const dot=new THREE.Mesh(new THREE.SphereGeometry(fixed?.018:.027,12,12),endMat);dot.position.copy(p);dot.renderOrder=1001;group.add(dot);}
       const canvas=document.createElement('canvas');canvas.width=256;canvas.height=72;const ctx=canvas.getContext('2d');
       if(ctx){
         ctx.fillStyle='#ffffff';ctx.fillRect(0,0,256,72);ctx.fillStyle=ruler.id===props.activeRulerId?'#dc2626':'#0f766e';

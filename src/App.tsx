@@ -19,7 +19,7 @@ import { updateFrontSettings, type DoorSettingsPatch } from './cad/frontLeafMode
 import {createFreestandingRun,type FreeRunPoint} from './cad/cabinetPlacement';
 import { fillCabinetGap } from './cad/fillCabinetGap';
 import { resizeHorizontalFrontSeam } from './cad/frontCut';
-import {measureDistance,rulerEditable,rulerMovingIndex,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
+import {measureDistance,rulerEditable,rulerMovingIndex,rulerCanReverse,applyRulerDistance,alignRulerPoint,rulerPoint,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture} from './cad/ruler';
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
 import type { CabinetLighting } from './cad/types';
 import { SelectionPicker, type OfferSelection, type PickCandidate, type SurfaceSelection } from './components/SelectionPicker';
@@ -399,10 +399,9 @@ export default function App() {
   const [smartReport,setSmartReport]=useState<string[]|null>(null);
   const [doorToolbarHost,setDoorToolbarHost]=useState<HTMLDivElement|null>(null);
   const [hideFloor,setHideFloor]=useState(false);
-  const [ceilingSettingsOpen,setCeilingSettingsOpen]=useState(false);
+  const [ceilingSelected,setCeilingSelected]=useState(false);
   const [alignDialog,setAlignDialog]=useState<{source:ProjectState;ids:string[];result:AlignResult;move:boolean}|null>(null);
-  const [ceilingDraft,setCeilingDraft]=useState<KitchenCeiling|null>(null);
-  const openCeilingSettings=()=>{setCeilingDraft(project.ceiling??createKitchenCeiling(project,undefined,project.kitchenRegion));setCeilingSettingsOpen(true);};
+
   const [hideBacksplash,setHideBacksplash]=useState(false);
   const [measurementError, setMeasurementError] = useState('');
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -436,7 +435,7 @@ export default function App() {
       forceNewRuler.current=false;
       const id='ruler-'+Date.now()+'-'+(++rulerSerial.current);
       rulerDrag.current={id,axis:rulerAxis,fixed:p,node:1,candidate:null};
-      setActiveRulerId(id);setDraftRuler({id,axis:rulerAxis,points:[p,p]});
+      setActiveRulerId(id);setDraftRuler({id,axis:rulerAxis,points:[p,p],moving:1});
       return;
     }
     const drag=rulerDrag.current;if(!drag)return;
@@ -453,14 +452,14 @@ export default function App() {
           const angle=wall.angle*Math.PI/180;
           const localX=(raw.x-wall.x1Cm)*Math.cos(angle)+(raw.z-wall.y1Cm)*Math.sin(angle);
           const loose=alignRulerPoint(wall,drag.fixed,{...raw,localX},drag.axis);
-          setDraftRuler({id:drag.id,axis:drag.axis,points:drag.node===0?[loose,drag.fixed]:[drag.fixed,loose]});
+          setDraftRuler({id:drag.id,axis:drag.axis,points:drag.node===0?[loose,drag.fixed]:[drag.fixed,loose],moving:drag.node});
         }
       }
     }else if(phase==='end'){drag.candidate=null;}
     const candidate=drag.candidate;
     if(candidate){
       const points:[MeasurePoint,MeasurePoint]=drag.node===0?[candidate,drag.fixed]:[drag.fixed,candidate];
-      const next={id:drag.id,axis:drag.axis,points};
+      const next={id:drag.id,axis:drag.axis,points,moving:rulerMovingIndex(...points,drag.node)};
       if(phase==='move')setDraftRuler(next);
       if(phase==='end' && measureDistance(...points)>.05){
         publishRulers([...rulersRef.current.filter(r=>r.id!==drag.id),next]);
@@ -504,6 +503,7 @@ export default function App() {
   const closeOverlap = useCallback(() => setOverlap(null), []);
   const chooseOverlap = useCallback((candidate: PickCandidate) => {
     closeOverlap();
+    setCeilingSelected(false);
     setSelectedSurface(null);
     setSelectedAppliancePart(null);
     setProject(p => (p.selectedDiningId || p.multiSelection)
@@ -1387,7 +1387,19 @@ export default function App() {
     }, true);
   };
 
+  const selectCeiling=()=>{
+    closeOverlap();setSelectedSurface(null);setSelectedAppliancePart(null);
+    setProject(p=>({...p,activeWallId:null,activeBoxId:null,selectedDiningId:null,selectedDoorId:null,selectedOpeningId:null,selectedColumnId:null,selectedApplianceId:null,selectedShelfId:null,selectedHandleId:null,selectedFrameId:null,selectedUnit:null,selectedUnitDivider:null,multiSelection:undefined}));
+    setCeilingSelected(true);
+  };
+  const updateCeiling=(patch:Partial<KitchenCeiling>)=>commitState(p=>({...p,ceiling:{...(p.ceiling??createKitchenCeiling(p,undefined,p.kitchenRegion)),...patch}}),true);
+  const deleteCeiling=()=>commitState(p=>({...p,ceiling:undefined}),true);
+  useEffect(()=>{if(project.activeWallId||project.activeBoxId||project.selectedColumnId||project.selectedDiningId||project.selectedOpeningId||project.selectedApplianceId||project.selectedDoorId||project.multiSelection)setCeilingSelected(false);},[project.activeWallId,project.activeBoxId,project.selectedColumnId,project.selectedDiningId,project.selectedOpeningId,project.selectedApplianceId,project.selectedDoorId,project.multiSelection]);
+  useEffect(()=>{setCeilingSelected(false);},[activeProjectId,screen,viewMode]);
+  useEffect(()=>{if(tool!=='select'&&tool!=='move')setCeilingSelected(false);},[tool]);
+
   const selectSurface = (surface: SurfaceSelection | null) => {
+    if(surface)setCeilingSelected(false);
     setSelectedSurface(surface);
     if (!surface) return;
     setProject(p => ({
@@ -1399,6 +1411,7 @@ export default function App() {
   };
 
   const selectDining = useCallback((id: string | null) => {
+    if(id)setCeilingSelected(false);
     setProject(prev => {
       if (id === prev.selectedDiningId || (!id && !prev.selectedDiningId)) return prev;
       if (!id) return { ...prev, selectedDiningId: null };
@@ -3193,7 +3206,7 @@ export default function App() {
       skeleton: 'یونیت‌بندی و طبقه: اسکرول روی باکس = تعداد طبقه | مرز دو درب = دیواره یونیت',
       frame: `فریم (${frameWidthCm}cm): اسکرول = عرض ۳ تا ۱۱cm | کلیک یا درگ روی لبه‌های آزاد و درز درب‌ها`,
       handle: 'دستگیره: کلیک بیرون باکس = چرخش ۹۰° | انتخاب چند درب = نصب گروهی دستگیره',
-      eraser: 'پاک‌کن: حذف فریم، دستگیره، طبقه، یونیت، پنجره/درب/ستون، تجهیز، درب، باکس یا دیوار خالی',
+      eraser: 'پاک‌کن: روی آبجکت یا خط تقسیم بزنید و نوع حذف را از منو انتخاب کنید',
     };
     return map[tool];
   }, [tool, sinkModel, gasWidth, applianceKind, openingKind, doorTargetWidth, frameWidthCm, doorStyleBrush, hardwareBrush, shelfOrient, furnitureKind, frontCutOrient]);
@@ -3747,6 +3760,7 @@ export default function App() {
           <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden relative z-20 ${floorScanActive ? 'bg-transparent' : 'bg-slate-50'}`}>
             <SideInspector
               activeTool={tool}
+              ceilingSelected={ceilingSelected} ceiling={project.ceiling} onUpdateCeiling={updateCeiling} onDeleteCeiling={deleteCeiling}
               diningSelected={Boolean(project.selectedDiningId)}
               selectedDiningSeats={selectedDiningSeats}
               selectedDiningShape={selectedDiningItem?.kind === 'tv' ? undefined : selectedDiningItem?.shape}
@@ -3949,7 +3963,7 @@ export default function App() {
                 <button data-testid="rail-zoom-selected" type="button" aria-label="زوم روی انتخاب" title="زوم روی انتخاب" disabled={!hasAnySelection} onClick={handleZoomToSelected} className="h-9 w-9 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><ZoomIn size={18}/></button>
               </div>
               {viewMode==='3d'&&<div className="absolute bottom-2 right-2 z-40 flex gap-1">
-                <button type="button" data-testid="ceiling-settings" title="تنظیمات سقف" aria-label="تنظیمات سقف" onClick={openCeilingSettings} className="h-11 px-2 rounded-lg border shadow bg-white/95 text-sm font-bold">سقف</button>
+                <button type="button" data-testid="ceiling-settings" title="انتخاب یا افزودن سقف" aria-label="انتخاب یا افزودن سقف" aria-pressed={ceilingSelected} onClick={()=>{if(tool==='select'||tool==='move')selectCeiling();else requestTransition(()=>{setTool('select');selectCeiling();});}} className={'h-11 px-2 rounded-lg border shadow text-sm font-bold '+(ceilingSelected?'bg-indigo-600 text-white':'bg-white/95')}>سقف</button>
                 <button type="button" data-testid="toggle-floor-visible" title="نمایش یا مخفی کردن کف" aria-label="مخفی کردن کف" aria-pressed={hideFloor} onClick={()=>setHideFloor(v=>!v)} className={'h-11 w-11 rounded-lg border shadow flex items-center justify-center '+(hideFloor?'bg-indigo-600 text-white':'bg-white/95')}><Grid3X3 size={22}/></button>
                 <button type="button" data-testid="toggle-backsplash-visible" title="نمایش یا مخفی کردن کاشی بین کابینتی" aria-label="مخفی کردن کاشی بین کابینتی" aria-pressed={hideBacksplash} onClick={()=>setHideBacksplash(v=>!v)} className={'h-11 w-11 rounded-lg border shadow flex items-center justify-center '+(hideBacksplash?'bg-indigo-600 text-white':'bg-white/95')}><BrickWall size={22}/></button>
               </div>}
@@ -3970,7 +3984,7 @@ export default function App() {
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
               doorToolbarHost={viewMode==='3d'?doorToolbarHost:null}
-              hideFloor={hideFloor} hideBacksplash={hideBacksplash} onSelectCeiling={openCeilingSettings}
+              hideFloor={hideFloor} hideBacksplash={hideBacksplash} onSelectCeiling={selectCeiling} onDeleteCeiling={deleteCeiling}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
               onPlaceDining={placeDining} onMoveDining={moveDining}
               onSelectDining={selectDining} onDeleteDining={deleteDining}
@@ -4139,7 +4153,7 @@ export default function App() {
               }
               onAddRoomColumn={handleAddRoomColumn}
               onUpdateRoomColumn={handleUpdateRoomColumn}
-              onDeleteRoomColumn={handleDeleteSelectedColumn}
+              onDeleteRoomColumn={colId=>{commitState(p=>({...p,columns:(p.columns??[]).filter(c=>c.id!==colId),selectedColumnId:p.selectedColumnId===colId?null:p.selectedColumnId}),true);showToast('ستون آزاد حذف شد');}} onDeleteWall={handleDeleteWall}
               onSelectShelf={(wallId, boxId, shelfId) =>
                 setProject((p) => ({
                   ...p,
@@ -4734,14 +4748,6 @@ export default function App() {
 
       {pendingTransition&&<div data-testid="edit-tool-transition" role="dialog" aria-modal="true" dir="rtl" className="fixed inset-0 z-[250] flex items-center justify-center bg-black/50 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-4"><h2 className="font-bold text-lg">تغییرات این مرحله ثبت نشده‌اند</h2><div className="flex gap-2"><button data-testid="edit-transition-confirm" type="button" className="flex-1 rounded-lg bg-emerald-700 text-white font-bold p-3" onClick={()=>{finishEdit(true);setPendingTransition(null);pendingTransition();}}>تأیید و ادامه</button><button data-testid="edit-transition-cancel" type="button" className="flex-1 rounded-lg border font-bold p-3" onClick={()=>{finishEdit(false);setPendingTransition(null);pendingTransition();}}>لغو تغییرات</button></div></section></div>}
       {alignDialog&&<div role="dialog" aria-modal="true" aria-label="هم‌عرض‌سازی یونیت‌ها" dir="rtl" className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4"><section className="w-full max-w-sm bg-white rounded-xl p-4 space-y-3"><h2 className="font-bold text-lg">هم‌عرض‌سازی یونیت‌ها</h2><p className="text-sm">{alignDialog.result.message}</p>{alignDialog.result.ok&&<div className="flex gap-1">{Array.from({length:Math.min(12,alignDialog.result.doors??0)},(_,i)=><div key={i} className="flex-1 h-14 bg-amber-100 border border-amber-400 text-xs grid place-items-center">{alignDialog.result.width}</div>)}</div>}<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={alignDialog.move} onChange={e=>{const move=e.target.checked;setAlignDialog({...alignDialog,move,result:alignSelectedUnits(alignDialog.source,alignDialog.ids,move)});}}/>اجازه جابه‌جایی محدود تجهیزات</label><div className="flex gap-2"><button className="flex-1 border rounded p-2" onClick={()=>setAlignDialog(null)}>لغو</button><button disabled={!alignDialog.result.ok} className="flex-1 rounded bg-indigo-600 text-white p-2 disabled:opacity-40" onClick={()=>{commitState(alignDialog.result.next,true,alignDialog.result.next);confirmDraft();setAlignDialog(null);}}>تأیید</button></div></section></div>}
-      {ceilingSettingsOpen&&ceilingDraft&&<div dir="rtl" role="dialog" aria-modal="true" aria-label="تنظیمات سقف" className="fixed inset-0 z-[110] bg-black/40 flex items-center justify-center p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 space-y-3 shadow-xl">
-        <h2 className="text-lg font-bold">سقف آشپزخانه</h2>
-        <label className="block text-sm font-bold">متریال سقف<select className="w-full border rounded p-2 mt-1" value={ceilingDraft.finish} onChange={e=>setCeilingDraft({...ceilingDraft,finish:e.target.value as CabinetFinishId})}>{(['warm-white','greige','natural-oak','walnut','charcoal'] as CabinetFinishId[]).map(id=><option key={id} value={id}>{CABINET_FINISHES[id].label}</option>)}</select></label>
-        {([['spots','هالوژن توکار'],['linear','نور خطی'],['cove','نور مخفی ساده']] as const).map(([key,label])=><label key={key} className="flex gap-2 items-center text-sm"><input type="checkbox" checked={ceilingDraft[key]} onChange={e=>setCeilingDraft({...ceilingDraft,[key]:e.target.checked})}/>{label}</label>)}
-        <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={!ceilingDraft.hidden} onChange={e=>setCeilingDraft({...ceilingDraft,hidden:!e.target.checked})}/>نمایش سقف</label>
-        <div className="flex gap-2"><button className="flex-1 border rounded p-2" onClick={()=>setCeilingSettingsOpen(false)}>لغو</button><button data-testid="ceiling-confirm" className="flex-1 bg-indigo-600 text-white rounded p-2 font-bold" onClick={()=>{commitState(p=>({...p,ceiling:ceilingDraft}),true);confirmDraft();setCeilingSettingsOpen(false);}}>تأیید</button></div>
-        {project.ceiling&&<button className="w-full text-red-700 border rounded p-2" onClick={()=>{commitState(p=>({...p,ceiling:undefined}),true);confirmDraft();setCeilingSettingsOpen(false);}}>حذف سقف</button>}
-      </section></div>}
       {smartReport&&<div role="dialog" aria-modal="true" aria-label="گزارش تکمیل طرح" dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl space-y-3"><h2 className="font-extrabold">نتیجه تکمیل طرح</h2>{smartReport.map(m=><p key={m} className="text-sm">{m}</p>)}<button type="button" className="w-full h-10 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>setSmartReport(null)}>بستن</button></section></div>}
       {smartEquipment!==null&&!smartStylePicker&&<div role="dialog" aria-modal="true" aria-label="تکمیل هوشمند آشپزخانه" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" dir="rtl">
         <section className="w-full max-w-2xl max-h-[90dvh] overflow-auto rounded-xl bg-white shadow-2xl p-4 space-y-3">
@@ -4770,23 +4776,23 @@ export default function App() {
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
       {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex max-w-[90vw] flex-wrap items-center justify-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg">
-        <span className="text-sm font-bold">{activeRuler?measureDistance(...activeRuler.points).toFixed(1)+' cm':'از لبه اول بکشید و روی لبه دوم رها کنید'}</span>
+        <span className="text-sm font-bold">{activeRuler?measureDistance(...activeRuler.points).toFixed(1)+' cm':'از لبه ثابت به لبه متحرک بکشید'}</span>
         <button type="button" className="border rounded px-2 py-1 font-bold" onClick={()=>{cancelRulerDrag();setActiveRulerId(null);setRulerAxis(a=>a==='horizontal'?'vertical':'horizontal');}}>{rulerAxis==='horizontal'?'افقی':'عمودی'}</button>
         <button type="button" className="rounded bg-indigo-600 text-white px-3 py-1" onClick={()=>{cancelRulerDrag();forceNewRuler.current=true;setActiveRulerId(null);}}>خط‌کش جدید</button>
-        <button type="button" disabled={!activeRuler||!rulerEditable(...activeRuler.points)} className="rounded bg-emerald-700 text-white px-3 py-1 disabled:opacity-40" onClick={()=>{
+        <button type="button" disabled={!activeRuler||!rulerEditable(...activeRuler.points,activeRuler.moving)} className="rounded bg-emerald-700 text-white px-3 py-1 disabled:opacity-40" onClick={()=>{
           if(!activeRuler)return;
           const base=getProject(),[a,b]=activeRuler.points,id=activeRuler.id,old=measureDistance(a,b);
           let applied=old;
-          setMeasurementError('');setMeasurement({label:'فاصله',initial:old,min:0,max:10000,base,resolve:v=>{applied=v;return applyRulerDistance(base,a,b,v);},onApplied:()=>{
+          setMeasurementError('');setMeasurement({label:'فاصله',initial:old,min:0,max:10000,base,resolve:v=>{applied=v;return applyRulerDistance(base,a,b,v,activeRuler.moving);},onApplied:()=>{
             const ratio=old>0?applied/old:1;
-            const moving=rulerMovingIndex(a,b)===0?a:b,fixed=moving===a?b:a;
+            const moving=rulerMovingIndex(a,b,activeRuler.moving)===0?a:b,fixed=moving===a?b:a;
             const y=fixed.y+(moving.y-fixed.y)*ratio;
             const point={...moving,x:fixed.x+(moving.x-fixed.x)*ratio,y,z:fixed.z+(moving.z-fixed.z)*ratio,localX:fixed.localX!==undefined&&moving.localX!==undefined?fixed.localX+(moving.localX-fixed.localX)*ratio:moving.localX,heightSeam:moving.heightSeam?{...moving.heightSeam,y}:undefined};
             publishRulers(rulersRef.current.map(r=>r.id===id?{...r,points:moving===a?[point,b]:[a,point]}:r));
             showToast('اندازه اعمال شد');
           }});
         }}>تغییر</button>
-        <button type="button" disabled={!activeRuler||activeRuler.points.some(p=>p.heightSeam)||!rulerEditable(activeRuler.points[1],activeRuler.points[0])} className="border rounded px-2 py-1 disabled:opacity-40" onClick={()=>{if(activeRuler)publishRulers(rulersRef.current.map(r=>r.id===activeRuler.id?{...r,points:[r.points[1],r.points[0]]}:r));}}>معکوس جهت</button>
+        <button type="button" disabled={!activeRuler||!rulerCanReverse(...activeRuler.points,activeRuler.moving)} className="border rounded px-2 py-1 disabled:opacity-40" onClick={()=>{if(activeRuler)publishRulers(rulersRef.current.map(r=>r.id===activeRuler.id?{...r,moving:rulerMovingIndex(...r.points,r.moving)===0?1:0}:r));}}>معکوس جهت</button>
         <button type="button" disabled={!activeRuler} className="border rounded px-2 py-1 disabled:opacity-40" onClick={()=>{cancelRulerDrag();publishRulers(rulersRef.current.filter(r=>r.id!==activeRulerId));setActiveRulerId(null);}}>حذف خط‌کش</button>
         <button type="button" className="border border-red-300 text-red-700 rounded px-2 py-1" onClick={clearRulers}>پاک کردن همه</button>
         <button type="button" className="border rounded px-2 py-1" onClick={()=>{forceNewRuler.current=false;cancelRulerDrag();setTool('select');}}>لغو</button>

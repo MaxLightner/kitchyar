@@ -5945,9 +5945,9 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
           return <g key={r.id} pointerEvents="none">
             <line data-ruler-id={r.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={22} pointerEvents={tool==='measure'?'stroke':'none'} vectorEffect="non-scaling-stroke"/>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
-            {rulerEditable(a,b)&&<path d="M -11 -8 L 10 0 L -11 8 Z" transform={`translate(${(x1+x2)/2} ${(y1+y2)/2}) rotate(${Math.atan2(y2-y1,x2-x1)*180/Math.PI+(rulerMovingIndex(a,b)===0?180:0)})`} stroke="white" strokeWidth={1.5} fill={color} pointerEvents="none"/>}
+            {rulerEditable(a,b,r.moving)&&<path d="M -11 -8 L 10 0 L -11 8 Z" transform={`translate(${(x1+x2)/2} ${(y1+y2)/2}) rotate(${Math.atan2(y2-y1,x2-x1)*180/Math.PI+(rulerMovingIndex(a,b,r.moving)===0?180:0)})`} stroke="white" strokeWidth={1.5} fill={color} pointerEvents="none"/>}
             <text x={(x1+x2)/2} y={(y1+y2)/2-12} textAnchor="middle" fontSize={16} fontWeight={800} fill={color} stroke="white" strokeWidth={4} paintOrder="stroke">{measureDistance(a,b).toFixed(1)} cm</text>
-            {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={10} fill={color} stroke="white" strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
+            {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={10} fill={rulerEditable(a,b,r.moving)&&n!==rulerMovingIndex(a,b,r.moving)?'white':color} stroke={rulerEditable(a,b,r.moving)&&n!==rulerMovingIndex(a,b,r.moving)?color:'white'} strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
           </g>;
         })}
       {cabinetPreview&&tool==='cab-draw'&&<g pointerEvents="none"><line x1={originX+cabinetPreview.start*s} x2={originX+cabinetPreview.end*s} y1={floorY-45*s} y2={floorY-45*s} stroke="#4f46e5" strokeWidth={5}/><text x={originX+(cabinetPreview.start+cabinetPreview.end)*s/2} y={floorY-45*s-8} textAnchor="middle" fill="#4f46e5" fontSize={14}>{Math.abs(cabinetPreview.end-cabinetPreview.start).toFixed(1)} cm</text></g>}

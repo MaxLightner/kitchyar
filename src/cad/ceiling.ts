@@ -42,28 +42,55 @@ export function ceilingVisualLayout(project:ProjectState){
   }
   return inside;
  };
+ // Merge contiguous physical runs rather than restarting a light at every unit.
+ // All fixtures share a single axis per connected run, including stepped uppers.
+ type Run={start:number;end:number;depth:number;upperDepth:number};
+ const runs=(boxes:typeof project.walls[number]['boxes']):Run[]=>{
+  const out:Run[]=[];
+  for(const b of [...boxes].sort((a,b)=>a.offsetX-b.offsetX)){
+   const last=out.at(-1),start=b.offsetX,end=start+b.width,high=b.type!=='base'?b.depth:0;
+   if(last&&start<=last.end+3){last.end=Math.max(last.end,end);last.depth=Math.max(last.depth,b.depth);last.upperDepth=Math.max(last.upperDepth,high);}
+   else out.push({start,end,depth:b.depth,upperDepth:high});
+  }return out;
+ };
+ // Clip straight runs to the actual ceiling outline; do not lose an entire
+ // strip merely because an endpoint crosses the room/selected region.
+ const clipped=(a:Point,b:Point)=>{
+  const length=Math.hypot(b.x-a.x,b.y-a.y),segments:{a:Point;b:Point}[]=[];
+  if(length<2)return segments;
+  const count=Math.max(2,Math.ceil(length/5));let first:Point|undefined,last:Point|undefined;
+  for(let i=0;i<=count;i++){
+   const p={x:a.x+(b.x-a.x)*i/count,y:a.y+(b.y-a.y)*i/count};
+   if(fits(p)){first??=p;last=p;}
+   else if(first&&last){if(Math.hypot(last.x-first.x,last.y-first.y)>=15)segments.push({a:first,b:last});first=last=undefined;}
+  }
+  if(first&&last&&Math.hypot(last.x-first.x,last.y-first.y)>=15)segments.push({a:first,b:last});
+  return segments;
+ };
  for(const w of project.walls){
-  if(w.cabinetAxis&&!w.island||w.island?.secondary)continue;
-  const v=getWallVectors(w);
+  if(w.cabinetAxis&&(!w.island||w.island.sideDecor||w.island.edgeModule)||w.island?.secondary)continue;
+  const v=getWallVectors(w),at=(x:number,depth:number)=>({x:w.x1Cm+x*v.tx+depth*v.nx,y:w.y1Cm+x*v.ty+depth*v.ny});
+  const cabinets=w.boxes.filter(b=>!b.cornerAssemblyOwnerId&&!b.linkedToBoxId&&['base','wall','wall-deep','tall','fridge'].includes(b.type));
   if(!w.cabinetAxis){
-   const cabinets=w.boxes.filter(b=>!b.cornerAssemblyOwnerId&&!b.cornerAssembly&&!b.linkedToBoxId&&['base','wall','wall-deep','tall','fridge'].includes(b.type));
-   const seams=[...new Set(cabinets.flatMap(b=>[b.offsetX,b.offsetX+b.width]))].sort((a,b)=>a-b);
-   let run:{start:number;end:number;depth:number}|undefined;const runs:typeof run[]=[];
-   for(let i=0;i<seams.length-1;i++){const start=seams[i],end=seams[i+1],mid=(start+end)/2;
-    const covering=cabinets.filter(b=>mid>=b.offsetX&&mid<=b.offsetX+b.width);if(!covering.length){if(run)runs.push(run);run=undefined;continue;}
-    const high=covering.filter(b=>b.type!=='base');const depth=Math.max(...(high.length?high:covering).map(b=>b.depth))+12;
-    if(run&&Math.abs(run.depth-depth)<1&&Math.abs(run.end-start)<.1)run.end=end;else{if(run)runs.push(run);run={start,end,depth};}
-   }if(run)runs.push(run);
-   for(const s of runs){if(!s||s.end-s.start<30)continue;const pos=(x:number)=>({x:w.x1Cm+x*v.tx+s.depth*v.nx,y:w.y1Cm+x*v.ty+s.depth*v.ny});
-    const a=pos(s.start+8),b=pos(s.end-8);if(fits(a)&&fits(b)&&fits(pos((s.start+s.end)/2)))coves.push({a,b});
+   for(const run of runs(cabinets)){
+    if(run.end-run.start<35)continue;
+    // The hidden light is slightly in front of the cabinet crown, not on the wall.
+    // A tall cabinet reaching the ceiling cannot hide the luminous line behind its own face.
+    const offset=(run.upperDepth||run.depth)+9;
+    coves.push(...clipped(at(run.start+8,offset),at(run.end-8,offset)));
    }
   }
-  for(const b of w.boxes.filter(b=>b.type==='base'&&!b.cornerAssemblyOwnerId&&!b.cornerAssembly)){
-   const pos=(x:number)=>({x:w.x1Cm+x*v.tx+(w.island?b.depth/2:b.depth+22)*v.nx,y:w.y1Cm+x*v.ty+(w.island?b.depth/2:b.depth+22)*v.ny});
-   const start=b.offsetX+25,end=b.offsetX+b.width-25;if(end<=start)continue;
-   const count=Math.max(1,Math.round((end-start)/85));
-   for(let i=0;i<count;i++){const p=pos(start+(end-start)*(i+.5)/count);if(fits(p)&&!spots.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<45))spots.push(p);}
-   const a=pos(start),z=pos(end);if(fits(a)&&fits(z)&&fits(pos((start+end)/2))&&end-start>55)lines.push({a,b:z});
+  const base=cabinets.filter(b=>b.type==='base');
+  for(const run of runs(base)){
+   if(run.end-run.start<40)continue;
+   const offset=w.island?run.depth/2:run.depth+20,margin=Math.min(32,(run.end-run.start)/4);
+   const start=run.start+margin,end=run.end-margin;
+   const count=Math.max(1,Math.round((end-start)/85)+1);
+   for(let i=0;i<count;i++){
+    const p=at(count===1?(start+end)/2:start+(end-start)*i/(count-1),offset);
+    if(fits(p)&&!spots.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<50))spots.push(p);
+   }
+   if(end-start>45)lines.push(...clipped(at(start,offset),at(end,offset)));
   }
  }
  if(!spots.length&&poly.length>=3){const p={x:poly.reduce((s,p)=>s+p.x,0)/poly.length,y:poly.reduce((s,p)=>s+p.y,0)/poly.length};if(fits(p))spots.push(p);}

@@ -1,3 +1,4 @@
+import type {KitchenCeiling} from '../cad/ceiling';
 import {assetThumbnail,assetHandle,assetMaterial,mdfIds,backsplashIds,countertopIds,libraryHandleFinishes} from '../cad/assetLibrary';
 import { createPortal } from 'react-dom';
 import { frontPanelHandles, hardwareAllowed, type DoorSettingsPatch } from '../cad/frontLeafModel';
@@ -183,6 +184,10 @@ function DoorSettings({door,box,onChange,multiCount,projectFinish,usedFinishes}:
 }
 
 interface SideInspectorProps {
+  ceilingSelected?:boolean;
+  ceiling?:KitchenCeiling;
+  onUpdateCeiling?:(patch:Partial<KitchenCeiling>)=>void;
+  onDeleteCeiling?:()=>void;
   onSetDoorSettings?:(patch:DoorSettingsPatch,multi:boolean)=>void;
   diningSelected?: boolean;
   selectedDiningSeats?: DiningSeats;
@@ -442,7 +447,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
   const cabinetLighting = activeBox && (activeBox.type === 'wall' || activeBox.type === 'wall-deep')
     ? getCabinetLighting(activeBox) : null;
   const toolSettings = activeTool !== 'select' && activeTool !== 'move';
-  const objectSettings = !toolSettings && !props.selectedSurface && !props.diningSelected;
+  const objectSettings = !toolSettings && !props.selectedSurface && !props.diningSelected && !props.ceilingSelected;
   const showFridge = objectSettings && !hasSubItem && activeBox?.type === 'fridge';
   // Selection updates only the context badge; inspector visibility is manual.
 
@@ -547,9 +552,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
         </button>
       )}
 
-      <button type="button" data-testid="rail-delete" onClick={props.onDeleteCurrentSelection}
-        disabled={!props.hasAnySelection} aria-label="حذف مورد انتخاب‌شده" title="حذف (Delete)"
-        className={railBtnCls(false) + ' text-red-600 disabled:opacity-35 disabled:cursor-not-allowed'}>
+      <button type="button" data-testid="rail-delete" onClick={()=>props.onSelectTool?.(activeTool==='eraser'?'select':'eraser')}
+        aria-pressed={activeTool==='eraser'} aria-label="ابزار پاک‌کن" title="پاک‌کن: انتخاب آبجکت برای حذف"
+        className={railBtnCls(activeTool==='eraser') + (activeTool==='eraser'?'':' text-red-600')}>
         <Trash2 className="w-4 h-4" />
       </button>
 
@@ -579,7 +584,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           <span className="absolute -bottom-1 -left-1 px-1 min-w-[16px] h-4 rounded-full bg-slate-900 text-white text-[11px] font-black leading-4 text-center tabular-nums">
             {multiCount > 0 ? multiCount : getToolBadge()}
           </span>
-        ) : (hasSubItem || activeBox || selectedUnit) ? (
+        ) : (hasSubItem || activeBox || selectedUnit || props.ceilingSelected) ? (
           <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
         ) : null}
       </button>
@@ -601,7 +606,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-b border-slate-200 shrink-0">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-slate-800">
               {renderToolIcon()}
-              <span>تنظیمات</span>
+              <span>{props.ceilingSelected?'تنظیمات سقف':'تنظیمات'}</span>
             </span>
             <button
               type="button"
@@ -614,6 +619,18 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           </div>
 
           <div className="p-3 overflow-y-auto no-scrollbar space-y-3 text-[13px]">
+            {props.ceilingSelected&&<section data-testid="ceiling-inspector" className="space-y-4" dir="rtl">
+              {!props.ceiling?<button type="button" data-testid="ceiling-add" className="w-full rounded-lg bg-indigo-600 text-white p-2 font-bold" onClick={()=>props.onUpdateCeiling?.({hidden:false})}>ایجاد سقف ساده</button>:<>
+                <label className="block font-bold">متریال سقف
+                  <select data-testid="ceiling-finish" className="w-full border rounded-lg p-2 mt-2 bg-white" value={props.ceiling.finish} onChange={e=>props.onUpdateCeiling?.({finish:e.target.value as CabinetFinishId})}>{[...new Set<CabinetFinishId>(['warm-white','greige','natural-oak','walnut','charcoal',props.ceiling.finish])].map(id=><option key={id} value={id}>{CABINET_FINISHES[id].label}</option>)}</select>
+                </label>
+                <div className="font-bold border-t pt-3">نورپردازی سقف</div>
+                {([['spots','هالوژن توکار'],['linear','نور خطی'],['cove','نور مخفی ساده']] as const).map(([key,label])=><label key={key} className="flex gap-2 items-center min-h-9 border-b"><input data-testid={'ceiling-'+key} type="checkbox" className="size-4 accent-indigo-600" checked={props.ceiling![key]} onChange={e=>props.onUpdateCeiling?.({[key]:e.target.checked})}/>{label}</label>)}
+                <label className="flex gap-2 items-center min-h-9"><input data-testid="ceiling-visible" type="checkbox" className="size-4 accent-indigo-600" checked={!props.ceiling.hidden} onChange={e=>props.onUpdateCeiling?.({hidden:!e.target.checked})}/>نمایش سقف</label>
+                <button type="button" data-testid="ceiling-remove" className="w-full text-red-700 border border-red-300 rounded-lg p-2" onClick={props.onDeleteCeiling}>حذف سقف</button>
+              </>}
+            </section>}
+
             {toolSettings && (
               <div className="space-y-3 pb-2 border-b border-slate-200">
                 {activeTool === 'cab-draw' && (

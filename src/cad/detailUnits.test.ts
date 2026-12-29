@@ -154,3 +154,14 @@ test('side-facing display above a peninsula preserves tall oven and is actual cu
  assert.ok(collectCutMasterParts(r.next).some(c=>c.boxId===d.boxes[0].id&&c.sourceItemId?.startsWith('decor-shelf-')));
  assert.equal(r.next.walls[0].appliances[0].id,'oven-test');
 });
+
+test('ceiling uses matte diffuse pigment even if supplied a reflective cabinet material; rows are continuous',()=>{
+ const p=room();const w=p.walls[0];w.boxes=[createEmptyBox('base',0,100),createEmptyBox('base',100,100),createEmptyBox('base',200,100)];
+ p.ceiling=createKitchenCeiling(p);p.ceiling.linear=true;p.ceiling.cove=true;
+ const layout=ceilingVisualLayout(p);assert.equal(layout.lines.length,1);assert.equal(layout.coves.length,1);
+ assert.ok(Math.abs(layout.coves[0].a.y)>30);assert.ok(Math.abs(layout.lines[0].b.x-layout.lines[0].a.x)>180);
+ const material=new THREE.MeshPhysicalMaterial({color:0xbcb2a1,metalness:1,roughness:.05,clearcoat:1,envMapIntensity:4});
+ const mesh=buildCeiling3D(p,material).hits[0] as THREE.Mesh;
+ const matte=mesh.material as THREE.MeshLambertMaterial;
+ assert.equal(matte.type,'MeshLambertMaterial');assert.equal(matte.envMap,null);assert.equal(matte.color.getHex(),material.color.getHex());
+});
