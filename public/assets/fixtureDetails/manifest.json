@@ -1,0 +1,3550 @@
+{
+  "version": 1,
+  "schema": "KitchyAR.fixture-details.v1",
+  "modelCount": 33,
+  "totalModelBytes": 2818684,
+  "totalThumbnailBytes": 61892,
+  "units": "m",
+  "coordinateSystem": "+Y up, +Z front, +X right",
+  "root": "public/assets/fixtureDetails/",
+  "runtimeExternalDependencies": false,
+  "defaultAutoPlacement": false,
+  "assets": [
+    {
+      "id": "pendant_classic_lantern",
+      "nameFa": "آویز فانوسی کلاسیک",
+      "category": "pendant",
+      "source": {
+        "provider": "Poly Haven",
+        "creator": "Poly Haven contributors",
+        "url": "https://polyhaven.com/a/lantern_chandelier_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "sourceBytes": 1480125,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/pendant_classic_lantern-v1.glb",
+      "thumbnail": "thumbs/pendant_classic_lantern.webp",
+      "bytes": 232016,
+      "triangles": 4500,
+      "meshes": 1,
+      "materialSlots": [
+        "finish_baked__lantern_chandelier_01",
+        "glass__lantern_chandelier_01_glass",
+        "emissive__lantern_chandelier_01_lamp"
+      ],
+      "materialMapping": {
+        "finish_baked__lantern_chandelier_01": "finish_baked",
+        "glass__lantern_chandelier_01_glass": "glass",
+        "emissive__lantern_chandelier_01_lamp": "emissive"
+      },
+      "textures": 2,
+      "dimensionsM": {
+        "width": 0.5792,
+        "height": 0.8787,
+        "depth": 0.5746
+      },
+      "boundsCm": {
+        "widthCm": 57.92,
+        "heightCm": 87.87,
+        "depthCm": 57.46
+      },
+      "boundsM": {
+        "min": [
+          -0.2896,
+          -0.87872,
+          -0.28732
+        ],
+        "max": [
+          0.2896,
+          0.0,
+          0.28732
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "1859cea889057a8164e5850cb8c969f9407b6d6f16ef1d5d53dc5ccab6797a5a",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 3184,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.87872,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "original_uv",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "pendant_cone_generic",
+      "nameFa": "آویز مخروطی با لبه برنجی",
+      "category": "pendant",
+      "style": "modern",
+      "notes": "آویز جزیره",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/pendant_cone_generic-v1.glb",
+      "thumbnail": "thumbs/pendant_cone_generic.webp",
+      "bytes": 57436,
+      "triangles": 1632,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__dark",
+        "metal__brass",
+        "emissive"
+      ],
+      "materialMapping": {
+        "metal__dark": "metal",
+        "metal__brass": "metal",
+        "emissive": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.326,
+        "height": 0.71,
+        "depth": 0.326
+      },
+      "boundsCm": {
+        "widthCm": 32.6,
+        "heightCm": 71.0,
+        "depthCm": 32.6
+      },
+      "boundsM": {
+        "min": [
+          -0.163,
+          -0.71,
+          -0.163
+        ],
+        "max": [
+          0.163,
+          0.0,
+          0.163
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "1ac99f91446ce282262a145a70239ceff4cf3fc6cc6bb87e46267e9b035a7e87",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 896,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.71,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "pendant_dome_black",
+      "nameFa": "آویز گنبدی مشکی",
+      "category": "pendant",
+      "source": {
+        "provider": "3DAssets.dev",
+        "creator": "3DAssets.dev team (AI-assisted source asset)",
+        "url": "https://3dassets.dev/assets/bedroom-and-living-room-furniture-pendant-lamp-dome-af25ab66",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "sourceBytes": 32820,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/pendant_dome_black-v1.glb",
+      "thumbnail": "thumbs/pendant_dome_black.webp",
+      "bytes": 62988,
+      "triangles": 706,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__dark__black",
+        "glass__glass",
+        "emissive__linen"
+      ],
+      "materialMapping": {
+        "metal__dark__black": "metal",
+        "glass__glass": "glass",
+        "emissive__linen": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.3876,
+        "height": 1.072,
+        "depth": 0.3837
+      },
+      "boundsCm": {
+        "widthCm": 38.76,
+        "heightCm": 107.2,
+        "depthCm": 38.37
+      },
+      "boundsM": {
+        "min": [
+          -0.19379,
+          -1.072,
+          -0.19183
+        ],
+        "max": [
+          0.19379,
+          0.0,
+          0.19183
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "e882bac0b0ed717c037ab35363004b1e945879034ab8e17a8ebdf508c1db2407",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 838,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -1.072,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "pendant_enamel",
+      "nameFa": "آویز لعابی",
+      "category": "pendant",
+      "source": {
+        "provider": "3DAssets.dev",
+        "creator": "3DAssets.dev team (AI-assisted source asset)",
+        "url": "https://3dassets.dev/assets/village-hall-and-community-events-ceiling-pendant-ligh-7acec826",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "sourceBytes": 18748,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/pendant_enamel-v1.glb",
+      "thumbnail": "thumbs/pendant_enamel.webp",
+      "bytes": 32672,
+      "triangles": 380,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__white__white",
+        "metal__brass__yellow",
+        "metal__brass__brass",
+        "metal__dark__frame"
+      ],
+      "materialMapping": {
+        "metal__white__white": "metal",
+        "metal__brass__yellow": "metal",
+        "metal__brass__brass": "metal",
+        "metal__dark__frame": "metal"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.38,
+        "height": 1.155,
+        "depth": 0.38
+      },
+      "boundsCm": {
+        "widthCm": 38.0,
+        "heightCm": 115.5,
+        "depthCm": 38.0
+      },
+      "boundsM": {
+        "min": [
+          -0.19001,
+          -1.155,
+          -0.19001
+        ],
+        "max": [
+          0.19001,
+          0.0,
+          0.19001
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "7bd3a0ba59afa367b4cbed3b5157d8b10c311863f1899c69f74d55ef681f4523",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 684,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -1.155,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "pendant_linear_black",
+      "nameFa": "آویز خطی مشکی",
+      "category": "pendant",
+      "source": {
+        "provider": "3DAssets.dev",
+        "creator": "3DAssets.dev team (AI-assisted source asset)",
+        "url": "https://3dassets.dev/assets/tattoo-and-piercing-studio-ceiling-light-bar-fa0d499e",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "sourceBytes": 15068,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 0.7499999888241292,
+      "file": "glb/pendant_linear_black-v1.glb",
+      "thumbnail": "thumbs/pendant_linear_black.webp",
+      "bytes": 25116,
+      "triangles": 436,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__steel",
+        "metal__dark__dark",
+        "metal__white__white",
+        "emissive__light",
+        "metal__dark__magenta"
+      ],
+      "materialMapping": {
+        "metal__steel": "metal",
+        "metal__dark__dark": "metal",
+        "metal__white__white": "metal",
+        "emissive__light": "emissive",
+        "metal__dark__magenta": "metal"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.2,
+        "height": 0.2685,
+        "depth": 0.111
+      },
+      "boundsCm": {
+        "widthCm": 120.0,
+        "heightCm": 26.85,
+        "depthCm": 11.1
+      },
+      "boundsM": {
+        "min": [
+          -0.6,
+          -0.26848,
+          -0.05548
+        ],
+        "max": [
+          0.6,
+          0.0,
+          0.05548
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "67150b017b8827403313a7303c8400aedf2420d2ca2e147dbcd8246b53815ddb",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1240,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.26848,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "pendant_opal_globe",
+      "nameFa": "آویز مدرن گوی شیشه‌ای",
+      "category": "pendant",
+      "source": {
+        "provider": "Poly Haven",
+        "creator": "Poly Haven contributors",
+        "url": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "sourceBytes": 436065,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/pendant_opal_globe-v1.glb",
+      "thumbnail": "thumbs/pendant_opal_globe.webp",
+      "bytes": 131548,
+      "triangles": 4500,
+      "meshes": 1,
+      "materialSlots": [
+        "glass__modern_ceiling_lamp_01_glass",
+        "finish_baked__modern_ceiling_lamp_01",
+        "emissive__modern_ceiling_globe"
+      ],
+      "materialMapping": {
+        "glass__modern_ceiling_lamp_01_glass": "glass",
+        "finish_baked__modern_ceiling_lamp_01": "finish_baked",
+        "emissive__modern_ceiling_globe": "emissive"
+      },
+      "textures": 1,
+      "dimensionsM": {
+        "width": 0.4316,
+        "height": 0.9515,
+        "depth": 0.4317
+      },
+      "boundsCm": {
+        "widthCm": 43.16,
+        "heightCm": 95.15,
+        "depthCm": 43.17
+      },
+      "boundsM": {
+        "min": [
+          -0.21582,
+          -0.95152,
+          -0.21583
+        ],
+        "max": [
+          0.21582,
+          0.0,
+          0.21583
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "da9c357357860843666df452c9028b785bc4955924265de6fd1e9f5b6a163747",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 950,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.95152,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "original_uv",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "pendant_ring_generic",
+      "nameFa": "آویز حلقه‌ای برنجی",
+      "category": "pendant",
+      "style": "modern",
+      "notes": "آویز تزیینی",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/pendant_ring_generic-v1.glb",
+      "thumbnail": "thumbs/pendant_ring_generic.webp",
+      "bytes": 74644,
+      "triangles": 2240,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__brass",
+        "metal__dark",
+        "emissive"
+      ],
+      "materialMapping": {
+        "metal__brass": "metal",
+        "metal__dark": "metal",
+        "emissive": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.608,
+        "height": 0.6,
+        "depth": 0.608
+      },
+      "boundsCm": {
+        "widthCm": 60.8,
+        "heightCm": 60.0,
+        "depthCm": 60.8
+      },
+      "boundsM": {
+        "min": [
+          -0.304,
+          -0.6,
+          -0.304
+        ],
+        "max": [
+          0.304,
+          0.0,
+          0.304
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "940dde7c33d9cc8b769a0cb0ed86bff5ca90d658ac1ea8678e90708b53cabcc4",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 2814,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.6,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "chandelier_brass_drop",
+      "nameFa": "لوستر برنجی سه طبقه",
+      "category": "chandelier",
+      "source": {
+        "provider": "3DAssets.dev",
+        "creator": "3DAssets.dev team (AI-assisted source asset)",
+        "url": "https://3dassets.dev/assets/casino-floor-and-back-rooms-chandelier-e076d223",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "sourceBytes": 254664,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 0.4,
+      "file": "glb/chandelier_brass_drop-v1.glb",
+      "thumbnail": "thumbs/chandelier_brass_drop.webp",
+      "bytes": 263236,
+      "triangles": 2548,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__brass__brass",
+        "glass__glass",
+        "emissive__cream"
+      ],
+      "materialMapping": {
+        "metal__brass__brass": "metal",
+        "glass__glass": "glass",
+        "emissive__cream": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.7216,
+        "height": 0.8411,
+        "depth": 0.7199
+      },
+      "boundsCm": {
+        "widthCm": 72.16,
+        "heightCm": 84.11,
+        "depthCm": 71.99
+      },
+      "boundsM": {
+        "min": [
+          -0.3608,
+          -0.84105,
+          -0.35996
+        ],
+        "max": [
+          0.3608,
+          0.0,
+          0.35996
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "47b84dd26acd6e1d3f452ddf57685aef7b3d558154ece3c1a0ed57264c969281",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 3498,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.84105,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "chandelier_classic_candle",
+      "nameFa": "لوستر کلاسیک شمعی",
+      "category": "chandelier",
+      "source": {
+        "provider": "Poly Haven",
+        "creator": "Poly Haven contributors",
+        "url": "https://polyhaven.com/a/Chandelier_03",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "sourceBytes": 1364013,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/chandelier_classic_candle-v1.glb",
+      "thumbnail": "thumbs/chandelier_classic_candle.webp",
+      "bytes": 170848,
+      "triangles": 4500,
+      "meshes": 1,
+      "materialSlots": [
+        "finish_baked__chandelier_03",
+        "glass__chandelier_03_glass"
+      ],
+      "materialMapping": {
+        "finish_baked__chandelier_03": "finish_baked",
+        "glass__chandelier_03_glass": "glass"
+      },
+      "textures": 1,
+      "dimensionsM": {
+        "width": 0.7829,
+        "height": 1.0406,
+        "depth": 0.7863
+      },
+      "boundsCm": {
+        "widthCm": 78.29,
+        "heightCm": 104.06,
+        "depthCm": 78.63
+      },
+      "boundsM": {
+        "min": [
+          -0.39145,
+          -1.04067,
+          -0.39313
+        ],
+        "max": [
+          0.39145,
+          -3e-05,
+          0.39313
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "536ab696dedde8dc83e2b76b3e6cae1a685f4a97109dbee0b38c2feb573aa9db",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 3416,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -1.04067,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "original_uv",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "chandelier_classic_shades",
+      "nameFa": "لوستر کلاسیک شش‌شاخه",
+      "category": "chandelier",
+      "source": {
+        "provider": "Poly Haven",
+        "creator": "Poly Haven contributors",
+        "url": "https://polyhaven.com/a/Chandelier_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "sourceBytes": 1306295,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/chandelier_classic_shades-v1.glb",
+      "thumbnail": "thumbs/chandelier_classic_shades.webp",
+      "bytes": 213480,
+      "triangles": 4500,
+      "meshes": 1,
+      "materialSlots": [
+        "finish_baked__basecolor_classic_chandelier_1",
+        "emissive__lamps_classic_chandelier_1"
+      ],
+      "materialMapping": {
+        "finish_baked__basecolor_classic_chandelier_1": "finish_baked",
+        "emissive__lamps_classic_chandelier_1": "emissive"
+      },
+      "textures": 1,
+      "dimensionsM": {
+        "width": 0.7469,
+        "height": 0.7983,
+        "depth": 0.8161
+      },
+      "boundsCm": {
+        "widthCm": 74.69,
+        "heightCm": 79.83,
+        "depthCm": 81.61
+      },
+      "boundsM": {
+        "min": [
+          -0.37344,
+          -0.79832,
+          -0.40807
+        ],
+        "max": [
+          0.37344,
+          0.0,
+          0.40807
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMounted"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "2c33be20ba1666d8ed99635e40c22354edc98033126a221f2a27bd5c4c7cb5ab",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 4640,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.79832,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "placementNote": "Place ceiling attachment at ceiling underside; consider collision and usable clearance; not an electric fixture installation specification.",
+      "uvPolicy": {
+        "type": "original_uv",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "track_spots_four",
+      "nameFa": "ریل سقفی چهار اسپات",
+      "category": "track",
+      "source": {
+        "provider": "3DAssets.dev",
+        "creator": "3DAssets.dev team (AI-assisted source asset)",
+        "url": "https://3dassets.dev/assets/retail-store-fixtures-and-mall-ceiling-track-lighting--9cadd166",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "sourceBytes": 78496,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 0.8,
+      "file": "glb/track_spots_four-v1.glb",
+      "thumbnail": "thumbs/track_spots_four.webp",
+      "bytes": 163972,
+      "triangles": 1568,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__dark__dark",
+        "metal__metal",
+        "metal__white__carcass",
+        "metal__brass__accent"
+      ],
+      "materialMapping": {
+        "metal__dark__dark": "metal",
+        "metal__metal": "metal",
+        "metal__white__carcass": "metal",
+        "metal__brass__accent": "metal"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.6,
+        "height": 0.203,
+        "depth": 0.1133
+      },
+      "boundsCm": {
+        "widthCm": 160.0,
+        "heightCm": 20.3,
+        "depthCm": 11.33
+      },
+      "boundsM": {
+        "min": [
+          -0.8,
+          -0.203,
+          -0.05664
+        ],
+        "max": [
+          0.8,
+          0.0,
+          0.05664
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "a30198bb431764a5a7ab89ba27dbac6f0c501f16d8db042d7f9d4cd24ce34885",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 976,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.203,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "halogen_round_recessed",
+      "nameFa": "هالوژن گرد توکار",
+      "category": "recessed",
+      "style": "modern",
+      "notes": "فقط قسمت قابل دید در سقف؛ نور واقعی ایجاد نمی‌کند",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/halogen_round_recessed-v1.glb",
+      "thumbnail": "thumbs/halogen_round_recessed.webp",
+      "bytes": 39704,
+      "triangles": 1044,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__white",
+        "metal__dark",
+        "emissive"
+      ],
+      "materialMapping": {
+        "metal__white": "metal",
+        "metal__dark": "metal",
+        "emissive": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.09,
+        "height": 0.017,
+        "depth": 0.09
+      },
+      "boundsCm": {
+        "widthCm": 9.0,
+        "heightCm": 1.7,
+        "depthCm": 9.0
+      },
+      "boundsM": {
+        "min": [
+          -0.045,
+          -0.017,
+          -0.045
+        ],
+        "max": [
+          0.045,
+          0.0,
+          0.045
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "8ef23895f2f4038b3a600a345a63de9248b175833216bdbad1ae751b1503cb29",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1940,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.017,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "halogen_square_recessed",
+      "nameFa": "هالوژن مربعی توکار",
+      "category": "recessed",
+      "style": "modern",
+      "notes": "فقط پوسته تزئینی",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/halogen_square_recessed-v1.glb",
+      "thumbnail": "thumbs/halogen_square_recessed.webp",
+      "bytes": 22660,
+      "triangles": 340,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__white",
+        "metal__dark",
+        "emissive"
+      ],
+      "materialMapping": {
+        "metal__white": "metal",
+        "metal__dark": "metal",
+        "emissive": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.091,
+        "height": 0.0155,
+        "depth": 0.091
+      },
+      "boundsCm": {
+        "widthCm": 9.1,
+        "heightCm": 1.55,
+        "depthCm": 9.1
+      },
+      "boundsM": {
+        "min": [
+          -0.0455,
+          -0.0155,
+          -0.0455
+        ],
+        "max": [
+          0.0455,
+          0.0,
+          0.0455
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "0dfb5f42c4d50096b6f7cc5890166866675ebfe15c2708c4f98bc9aa82a9497d",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 2164,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.0155,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "led_surface_tube",
+      "nameFa": "اسپات استوانه‌ای روکار",
+      "category": "flush",
+      "style": "modern",
+      "notes": "بدون منبع نور واقعی",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/led_surface_tube-v1.glb",
+      "thumbnail": "thumbs/led_surface_tube.webp",
+      "bytes": 34640,
+      "triangles": 884,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__dark",
+        "metal__white",
+        "emissive"
+      ],
+      "materialMapping": {
+        "metal__dark": "metal",
+        "metal__white": "metal",
+        "emissive": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.11,
+        "height": 0.103,
+        "depth": 0.11
+      },
+      "boundsCm": {
+        "widthCm": 11.0,
+        "heightCm": 10.3,
+        "depthCm": 11.0
+      },
+      "boundsM": {
+        "min": [
+          -0.055,
+          -0.103,
+          -0.055
+        ],
+        "max": [
+          0.055,
+          0.0,
+          0.055
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "a7b8434fc20c3db61959d29f2b1f3881f2adb214c73b7e5753ced57c307ac5b2",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 2176,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.103,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "led_hidden_cove_100",
+      "nameFa": "نوار نور مخفی یک متر",
+      "category": "linear",
+      "style": "modern",
+      "notes": "قابل تغییر طول از محور X؛ روی سطح زیر کابینت یا سقف",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/led_hidden_cove_100-v1.glb",
+      "thumbnail": "thumbs/led_hidden_cove_100.webp",
+      "bytes": 17344,
+      "triangles": 216,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__white",
+        "emissive"
+      ],
+      "materialMapping": {
+        "metal__white": "metal",
+        "emissive": "emissive"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.0,
+        "height": 0.0134,
+        "depth": 0.022
+      },
+      "boundsCm": {
+        "widthCm": 100.0,
+        "heightCm": 1.34,
+        "depthCm": 2.2
+      },
+      "boundsM": {
+        "min": [
+          -0.5,
+          -0.0134,
+          -0.011
+        ],
+        "max": [
+          0.5,
+          0.0,
+          0.011
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling_or_underside",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "f8b478328f56ae40f8f0fdf2f188ae53bde2bc49a6867639d50ed346e74ad223",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 596,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.0134,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "X",
+        "note": "Width X is run length; do not change Y/Z cross-section"
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "led_linear_flush_100",
+      "nameFa": "نور خطی روکار ۱ متر",
+      "category": "linear",
+      "style": "modern",
+      "notes": "برای تنظیم طول فقط محور X تغییر کند",
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original generic geometry created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/led_linear_flush_100-v1.glb",
+      "thumbnail": "thumbs/led_linear_flush_100.webp",
+      "bytes": 32596,
+      "triangles": 432,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__dark",
+        "emissive",
+        "metal__white"
+      ],
+      "materialMapping": {
+        "metal__dark": "metal",
+        "emissive": "emissive",
+        "metal__white": "metal"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.0,
+        "height": 0.016,
+        "depth": 0.035
+      },
+      "boundsCm": {
+        "widthCm": 100.0,
+        "heightCm": 1.6,
+        "depthCm": 3.5
+      },
+      "boundsM": {
+        "min": [
+          -0.5,
+          -0.016,
+          -0.0175
+        ],
+        "max": [
+          0.5,
+          0.0,
+          0.0175
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling_or_underside",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "bda4c86fff8d4947b1c6982c02cf472f100b553849922e69c0b065464b3f0d1a",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 732,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.016,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "X",
+        "note": "Width X is run length; do not change Y/Z cross-section"
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "island_hood_90",
+      "nameFa": "هود جزیره‌ای ۹۰ سانتی",
+      "category": "island_hood",
+      "source": {
+        "provider": "3DAssets.dev",
+        "creator": "3DAssets.dev team (AI-assisted source asset)",
+        "url": "https://3dassets.dev/assets/home-appliances-and-utility-hood-island-900-2bf00337",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "sourceBytes": 46452,
+        "checked": "2026-12-29"
+      },
+      "normalizedScale": 1.0,
+      "file": "glb/island_hood_90-v1.glb",
+      "thumbnail": "thumbs/island_hood_90.webp",
+      "bytes": 95800,
+      "triangles": 900,
+      "meshes": 1,
+      "materialSlots": [
+        "metal__metal",
+        "metal__dark__dark",
+        "glass__glass",
+        "metal__brass__accent"
+      ],
+      "materialMapping": {
+        "metal__metal": "metal",
+        "metal__dark__dark": "metal",
+        "glass__glass": "glass",
+        "metal__brass__accent": "metal"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.9,
+        "height": 0.75,
+        "depth": 0.6085
+      },
+      "boundsCm": {
+        "widthCm": 90.0,
+        "heightCm": 75.0,
+        "depthCm": 60.85
+      },
+      "boundsM": {
+        "min": [
+          -0.45,
+          -0.75003,
+          -0.30426
+        ],
+        "max": [
+          0.45,
+          0.0,
+          0.30426
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "ceiling_top_center",
+      "attachment": {
+        "type": "ceiling",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          -1,
+          0
+        ],
+        "purpose": "ceilingMountedOverHob"
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "26566943c4c78074c0481be9f4294fcc7cfa141c2b4f28b634fd2efda3d6c6db",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 2218,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "lowestPoint": [
+          0,
+          -0.75003,
+          0
+        ],
+        "aboveHobCenter": [
+          0,
+          -0.75003,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Use nominal size; adjust placement height; do not stretch actual hood motor/canopy."
+      },
+      "clearanceNote": "Display visual only. Set mounting height to appliance manufacturer installation specification; never infer safety clearance from this model.",
+      "uvPolicy": {
+        "type": "planar_metric",
+        "note": "No texture needed except reduced CC0 atlas on a few Poly Haven assets."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_pilaster_fluted_tall",
+      "nameFa": "ستونک شیاردار قدی",
+      "category": "cabinet_pilaster",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_pilaster_fluted_tall-v1.glb",
+      "thumbnail": "thumbs/classic_pilaster_fluted_tall.webp",
+      "bytes": 51640,
+      "triangles": 1230,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.1,
+        "height": 2.1,
+        "depth": 0.044
+      },
+      "boundsCm": {
+        "widthCm": 10.0,
+        "heightCm": 210.0,
+        "depthCm": 4.4
+      },
+      "boundsM": {
+        "min": [
+          -0.05,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.05,
+          2.1,
+          0.044
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "530a8257e43efa4a019315ac523cb801fb7d94bb9559c7c832ebb4427529ea8c",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 378,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "Y",
+        "note": "Nominal piece; use corresponding short/tall version; avoid large stretching of carved caps."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_pilaster_turned_short",
+      "nameFa": "ستونک خراطی کوتاه",
+      "category": "cabinet_pilaster",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_pilaster_turned_short-v1.glb",
+      "thumbnail": "thumbs/classic_pilaster_turned_short.webp",
+      "bytes": 54596,
+      "triangles": 1532,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.095,
+        "height": 0.86,
+        "depth": 0.041
+      },
+      "boundsCm": {
+        "widthCm": 9.5,
+        "heightCm": 86.0,
+        "depthCm": 4.1
+      },
+      "boundsM": {
+        "min": [
+          -0.0475,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.0475,
+          0.86,
+          0.041
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "c79e92aa5584703ba5a79b1e902ed325a0639af725dc7c7e4109b92933bcfa83",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 850,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "Y",
+        "note": "Nominal piece; use corresponding short/tall version; avoid large stretching of carved caps."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "neoclassic_pilaster_panel",
+      "nameFa": "ستونک قاب‌دار نئوکلاسیک",
+      "category": "cabinet_pilaster",
+      "style": "neoclassic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/neoclassic_pilaster_panel-v1.glb",
+      "thumbnail": "thumbs/neoclassic_pilaster_panel.webp",
+      "bytes": 46580,
+      "triangles": 648,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.105,
+        "height": 0.87,
+        "depth": 0.04
+      },
+      "boundsCm": {
+        "widthCm": 10.5,
+        "heightCm": 87.0,
+        "depthCm": 4.0
+      },
+      "boundsM": {
+        "min": [
+          -0.0525,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.0525,
+          0.87,
+          0.04
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "3e56854bc7580e484c3726bae995e8ce058fa769048c6952770ca15f74a6edfa",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 548,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "Y",
+        "note": "Nominal piece; use corresponding short/tall version; avoid large stretching of carved caps."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_capital_dentil",
+      "nameFa": "سرستون دندانه‌ای",
+      "category": "cabinet_capital",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_capital_dentil-v1.glb",
+      "thumbnail": "thumbs/classic_capital_dentil.webp",
+      "bytes": 84380,
+      "triangles": 1188,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.18,
+        "height": 0.162,
+        "depth": 0.082
+      },
+      "boundsCm": {
+        "widthCm": 18.0,
+        "heightCm": 16.2,
+        "depthCm": 8.2
+      },
+      "boundsM": {
+        "min": [
+          -0.09,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.09,
+          0.162,
+          0.082
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "a9283dba4e38b7400c25eee9de0b3cd17e8664edc0105b89ac6a838968d277fc",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 3040,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_capital_scroll",
+      "nameFa": "سرستون حلزونی",
+      "category": "cabinet_capital",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_capital_scroll-v1.glb",
+      "thumbnail": "thumbs/classic_capital_scroll.webp",
+      "bytes": 117872,
+      "triangles": 3196,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.18,
+        "height": 0.166,
+        "depth": 0.073
+      },
+      "boundsCm": {
+        "widthCm": 18.0,
+        "heightCm": 16.6,
+        "depthCm": 7.3
+      },
+      "boundsM": {
+        "min": [
+          -0.09,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.09,
+          0.166,
+          0.073
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "7b4636142f334cb668f467fed704c47bb0d2fd228e43cca4403c4ddff66929fe",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 4110,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_cornice_dentil",
+      "nameFa": "تاج دندانه‌ای",
+      "category": "cabinet_cornice",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_cornice_dentil-v1.glb",
+      "thumbnail": "thumbs/classic_cornice_dentil.webp",
+      "bytes": 201588,
+      "triangles": 2868,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.0,
+        "height": 0.08,
+        "depth": 0.07
+      },
+      "boundsCm": {
+        "widthCm": 100.0,
+        "heightCm": 8.0,
+        "depthCm": 7.0
+      },
+      "boundsM": {
+        "min": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          1.0,
+          0.08,
+          0.07
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "run_back_left",
+      "attachment": {
+        "type": "cabinet_run",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "8d8345f5c4e962c8b19598d1cd5949c7715e50e0a7476f233bfc58f596d4b00b",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1324,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "runEnd": [
+          1.0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "X",
+        "note": "Tile dentil trim in full repeats; do not distort dentil teeth. For smooth run, X length scaling is allowed."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_cornice_ogee",
+      "nameFa": "تاج پروفیل منحنی",
+      "category": "cabinet_cornice",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_cornice_ogee-v1.glb",
+      "thumbnail": "thumbs/classic_cornice_ogee.webp",
+      "bytes": 20224,
+      "triangles": 280,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.0,
+        "height": 0.08,
+        "depth": 0.09
+      },
+      "boundsCm": {
+        "widthCm": 100.0,
+        "heightCm": 8.0,
+        "depthCm": 9.0
+      },
+      "boundsM": {
+        "min": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          1.0,
+          0.08,
+          0.09
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "run_back_left",
+      "attachment": {
+        "type": "cabinet_run",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "54728fda56e1968dcd3c1268d91700b645ed199f205a9a0506be720df45ac404",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1120,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "runEnd": [
+          1.0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "X",
+        "note": "Tile dentil trim in full repeats; do not distort dentil teeth. For smooth run, X length scaling is allowed."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "neoclassic_plinth_step",
+      "nameFa": "پاخور دوپله",
+      "category": "cabinet_plinth",
+      "style": "neoclassic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/neoclassic_plinth_step-v1.glb",
+      "thumbnail": "thumbs/neoclassic_plinth_step.webp",
+      "bytes": 16332,
+      "triangles": 220,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.0,
+        "height": 0.08,
+        "depth": 0.0269
+      },
+      "boundsCm": {
+        "widthCm": 100.0,
+        "heightCm": 8.0,
+        "depthCm": 2.69
+      },
+      "boundsM": {
+        "min": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          1.0,
+          0.08,
+          0.02687
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "run_back_left",
+      "attachment": {
+        "type": "cabinet_run",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "00df27cd971e9cce0e50ec004521f2965f2a8598e28bc8cbf9c95a0fb21838f3",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1008,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "runEnd": [
+          1.0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "X",
+        "note": "Tile dentil trim in full repeats; do not distort dentil teeth. For smooth run, X length scaling is allowed."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_rope_trim",
+      "nameFa": "نوار منبت پیچ‌خورده",
+      "category": "cabinet_trim",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_rope_trim-v1.glb",
+      "thumbnail": "thumbs/classic_rope_trim.webp",
+      "bytes": 156756,
+      "triangles": 3948,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.043,
+        "height": 0.8,
+        "depth": 0.0292
+      },
+      "boundsCm": {
+        "widthCm": 4.3,
+        "heightCm": 80.0,
+        "depthCm": 2.92
+      },
+      "boundsM": {
+        "min": [
+          -0.0215,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.0215,
+          0.8,
+          0.02919
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "6d4b211c71d3eb7dcd3bb3bd7761ff1c1dabed7c11576307045cf6fd294c03b8",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1174,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "neoclassic_bead_moulding",
+      "nameFa": "نوار قاب برجسته",
+      "category": "cabinet_trim",
+      "style": "neoclassic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/neoclassic_bead_moulding-v1.glb",
+      "thumbnail": "thumbs/neoclassic_bead_moulding.webp",
+      "bytes": 17892,
+      "triangles": 244,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 1.0,
+        "height": 0.038,
+        "depth": 0.018
+      },
+      "boundsCm": {
+        "widthCm": 100.0,
+        "heightCm": 3.8,
+        "depthCm": 1.8
+      },
+      "boundsM": {
+        "min": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          1.0,
+          0.038,
+          0.018
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "run_back_left",
+      "attachment": {
+        "type": "cabinet_run",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "5081fa627f98b5d4ad4656a04d1494969537f172daae7fea4a21173c6df7aed7",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 748,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ],
+        "runEnd": [
+          1.0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "X",
+        "note": "Tile dentil trim in full repeats; do not distort dentil teeth. For smooth run, X length scaling is allowed."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "neoclassic_frame_rect",
+      "nameFa": "قاب مستطیلی برجسته درب",
+      "category": "cabinet_frame",
+      "style": "neoclassic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/neoclassic_frame_rect-v1.glb",
+      "thumbnail": "thumbs/neoclassic_frame_rect.webp",
+      "bytes": 61708,
+      "triangles": 864,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.6,
+        "height": 0.72,
+        "depth": 0.023
+      },
+      "boundsCm": {
+        "widthCm": 60.0,
+        "heightCm": 72.0,
+        "depthCm": 2.3
+      },
+      "boundsM": {
+        "min": [
+          -0.3,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.3,
+          0.72,
+          0.023
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "5d66649858a75b3ef1f76517e928949559a3c186dc32a8bbe06da95ba8ea71bb",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1242,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_scroll_corbel",
+      "nameFa": "براکت منبت حلزونی",
+      "category": "cabinet_corbel",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_scroll_corbel-v1.glb",
+      "thumbnail": "thumbs/classic_scroll_corbel.webp",
+      "bytes": 51552,
+      "triangles": 1252,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.125,
+        "height": 0.224,
+        "depth": 0.138
+      },
+      "boundsCm": {
+        "widthCm": 12.5,
+        "heightCm": 22.4,
+        "depthCm": 13.8
+      },
+      "boundsM": {
+        "min": [
+          -0.0625,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.0625,
+          0.224,
+          0.138
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "3767e58c2199d8991474cede8b43d2eaab6143bfaf94b18000cd51d7f0a4ea73",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1974,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_door_corner",
+      "nameFa": "گوشه‌دکور قاب کلاسیک",
+      "category": "cabinet_applique",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_door_corner-v1.glb",
+      "thumbnail": "thumbs/classic_door_corner.webp",
+      "bytes": 56408,
+      "triangles": 1560,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.117,
+        "height": 0.133,
+        "depth": 0.016
+      },
+      "boundsCm": {
+        "widthCm": 11.7,
+        "heightCm": 13.3,
+        "depthCm": 1.6
+      },
+      "boundsM": {
+        "min": [
+          -0.0585,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.0585,
+          0.133,
+          0.016
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_bottom_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "28c877b5d89a84f8e138307dffed04af9beab9ad5c69eafa44662330a13f29c3",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 1788,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_leaf_spray",
+      "nameFa": "گل‌دکور شاخه و برگ",
+      "category": "cabinet_applique",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_leaf_spray-v1.glb",
+      "thumbnail": "thumbs/classic_leaf_spray.webp",
+      "bytes": 54448,
+      "triangles": 1700,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.1393,
+        "height": 0.0812,
+        "depth": 0.018
+      },
+      "boundsCm": {
+        "widthCm": 13.93,
+        "heightCm": 8.12,
+        "depthCm": 1.8
+      },
+      "boundsM": {
+        "min": [
+          -0.06964,
+          -0.0406,
+          -0.0
+        ],
+        "max": [
+          0.06964,
+          0.0406,
+          0.018
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "de65439e8d08939f47999f5d12f8f7208eeff5fb396bccb18092f72501a720e9",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 2634,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_rosette_8",
+      "nameFa": "گل‌دکور هشت‌پر",
+      "category": "cabinet_applique",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_rosette_8-v1.glb",
+      "thumbnail": "thumbs/classic_rosette_8.webp",
+      "bytes": 82760,
+      "triangles": 2652,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.09,
+        "height": 0.09,
+        "depth": 0.017
+      },
+      "boundsCm": {
+        "widthCm": 9.0,
+        "heightCm": 9.0,
+        "depthCm": 1.7
+      },
+      "boundsM": {
+        "min": [
+          -0.045,
+          -0.045,
+          -0.0
+        ],
+        "max": [
+          0.045,
+          0.045,
+          0.017
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "bfb3144969850852b1d8d594f2f302f771834a1c4e9b0d4fc6adb03f044c3e93",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 3790,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    },
+    {
+      "id": "classic_shell_fan",
+      "nameFa": "گل‌دکور صدف بادبزنی",
+      "category": "cabinet_applique",
+      "style": "classic",
+      "notes": null,
+      "source": {
+        "provider": "Ramach pack",
+        "creator": "Original parametric mesh created for KitchyAR",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "original": true,
+        "checked": "2026-12-29"
+      },
+      "file": "glb/classic_shell_fan-v1.glb",
+      "thumbnail": "thumbs/classic_shell_fan.webp",
+      "bytes": 73248,
+      "triangles": 2348,
+      "meshes": 1,
+      "materialSlots": [
+        "cabinet_body"
+      ],
+      "materialMapping": {
+        "cabinet_body": "cabinet_body"
+      },
+      "textures": 0,
+      "dimensionsM": {
+        "width": 0.1548,
+        "height": 0.111,
+        "depth": 0.02
+      },
+      "boundsCm": {
+        "widthCm": 15.48,
+        "heightCm": 11.1,
+        "depthCm": 2.0
+      },
+      "boundsM": {
+        "min": [
+          -0.07742,
+          -0.0555,
+          -0.0
+        ],
+        "max": [
+          0.07742,
+          0.0555,
+          0.02
+        ]
+      },
+      "upAxis": "+Y",
+      "frontAxis": "+Z",
+      "origin": "face_center",
+      "attachment": {
+        "type": "cabinet_face",
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "surfaceNormal": [
+          0,
+          0,
+          1
+        ]
+      },
+      "displayOnly": true,
+      "manufacturing": false,
+      "autoPlacement": false,
+      "sha256": "36dda19e2e2073d53924babaca5c688081466030c7beb72e15d8645637c5cdae",
+      "usesPunctualLights": false,
+      "thumbnailBytes": 3202,
+      "orientation": {
+        "up": "+Y",
+        "forward": "+Z",
+        "units": "m",
+        "handedness": "right"
+      },
+      "anchors": {
+        "attachment": [
+          0,
+          0,
+          0
+        ]
+      },
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "scalePolicy": {
+        "axis": "uniform",
+        "note": "Preview piece, not CNC profile. Keep depth proportional to width."
+      },
+      "uvPolicy": {
+        "type": "planar_metric",
+        "repeatMeters": 0.7,
+        "cabinetMaterialSlot": "cabinet_body",
+        "note": "Replace cabinet_body with cabinet material clone. Preserve existing UVs; recompute from world distance after length scaling to avoid stretching grain."
+      },
+      "runtimeLights": false,
+      "previewOnly": true
+    }
+  ]
+}

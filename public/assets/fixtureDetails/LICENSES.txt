@@ -1,0 +1,5 @@
+KitchyAR Fixture and Cabinet Detail Pack — sources and licenses
+All models: CC0-1.0. Original generic meshes were authored for this pack and dedicated under CC0-1.0. Ready-made assets from 3DAssets.dev (AI-assisted) and Poly Haven (contributors) are adapted under their published CC0 licenses. Source URLs and per-model credits are recorded in sources.csv and manifest.json. No Innerscene download is included.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://3dassets.dev/terms
+https://polyhaven.com/license
