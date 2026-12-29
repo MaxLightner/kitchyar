@@ -2820,10 +2820,15 @@ function buildDoor3D(ctx: {
           addBar(innerW, 0.014, 0, side * innerH / 6);
         }
       }
-    } else if (dStyle === 'cnc') {
-      const st = Math.min(0.055, pw * 0.16, ph / 4);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, doorThick * 0.72), doorCncInnerMat);
-      back.position.set(cx, cy, -normalSign * 0.002);
+    } else if (dStyle === 'cnc'||dStyle==='shaker') {
+      // A routed single blank. Clamp the profile for narrow leaves and shallow drawers.
+      const shaker=dStyle==='shaker';
+      const st=shaker?Math.min(.07,pw*.22,ph*.22):Math.min(.055,pw*.16,ph/4);
+      const recess=shaker?Math.min(.006,doorThick*.4):doorThick*.28;
+      const back = new THREE.Mesh(addDoorNormalDimensions(
+        new THREE.BoxGeometry(pw-2*st,ph-2*st,doorThick-recess),pw-2*st,ph-2*st),
+        shaker?doorBoxMats:doorCncInnerMat);
+      back.position.set(cx,cy,-normalSign*recess/2);
       const topR = new THREE.Mesh(addDoorNormalDimensions(new THREE.BoxGeometry(pw, st, doorThick), pw, st), doorBoxMats);
       topR.position.set(cx, cy + ph / 2 - st / 2, 0);
       const botR = new THREE.Mesh(addDoorNormalDimensions(new THREE.BoxGeometry(pw, st, doorThick), pw, st), doorBoxMats);
@@ -2832,7 +2837,27 @@ function buildDoor3D(ctx: {
       lR.position.set(cx - pw / 2 + st / 2, cy, 0);
       const rR = new THREE.Mesh(addDoorNormalDimensions(new THREE.BoxGeometry(st, ph - st * 2, doorThick), st, ph - st * 2), doorBoxMats);
       rR.position.set(cx + pw / 2 - st / 2, cy, 0);
-      targetParent.add(back, topR, botR, lR, rR);
+      // A small contact shadow inside the rebate, independent of shadow-map quality.
+      const halfW=pw/2-st,halfH=ph/2-st;
+      const fade=Math.min(shaker ? .012 : .018,halfW*.42,halfH*.42);
+      const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+      const bands=shaker?[[0,.46],[1,0]]:[[0,.55],[.38,.04],[.58,.31],[1,0]];
+      for(const [offset,opacity] of bands){
+        const u=halfW-offset*fade,v=halfH-offset*fade;
+        positions.push(-u,-v,0,u,-v,0,u,v,0,-u,v,0);
+        for(let i=0;i<4;i++)colors.push(0,0,0,opacity);
+      }
+      for(let ring=0;ring<bands.length-1;ring++)for(let i=0;i<4;i++){
+        const a=4*ring+i,b=4*ring+(i+1)%4;
+        indices.push(a,b,b+4,a,b+4,a+4);
+      }
+      const relief=new THREE.BufferGeometry();
+      relief.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      relief.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
+      relief.setIndex(indices);
+      const shade=new THREE.Mesh(relief,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:normalSign===1?THREE.FrontSide:THREE.BackSide}));
+      shade.position.set(cx,cy,normalSign*(doorThick/2-recess+.0003));
+      targetParent.add(shade,back, topR, botR, lR, rR);
       for (const m of [back, topR, botR, lR, rR]) {
         m.castShadow = true;
         m.receiveShadow = true;

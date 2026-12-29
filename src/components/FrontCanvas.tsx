@@ -2963,6 +2963,10 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
             : null);
 
     const renderDoorStyleOverlay = (rx: number, ry: number, rw: number, rh: number) => {
+      if (dStyle === 'shaker' && rw > 6 && rh > 6) {
+        const inset=Math.min(7*s,rw*.22,rh*.22);
+        return <rect pointerEvents="none" x={rx+inset} y={ry+inset} width={rw-2*inset} height={rh-2*inset} fill="rgba(30,41,59,.08)" stroke="#64748b"/>;
+      }
       if (dStyle === 'cnc' && rw > 16 && rh > 16) {
         const pad = Math.min(8, Math.max(4, rw * 0.14));
         return (

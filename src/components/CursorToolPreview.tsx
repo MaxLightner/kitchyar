@@ -431,7 +431,7 @@ export const CursorToolPreview: React.FC<CursorToolPreviewProps> = ({
     graphic = (
       <svg width="34" height="32" viewBox="0 0 36 34" className="shrink-0">
         <rect x="4" y="2" width="28" height="30" rx="2" fill="#f1f5f9" stroke="#475569" strokeWidth="1.5" />
-        {doorStyleBrush === 'cnc' && <rect x="9" y="7" width="18" height="20" fill="none" stroke="#4f46e5" strokeWidth="1.5" />}
+        {(doorStyleBrush === 'cnc'||doorStyleBrush==='shaker') && <rect x="9" y="7" width="18" height="20" fill="none" stroke="#4f46e5" strokeWidth="1.5" />}
         {(doorStyleBrush === 'glass' || doorStyleBrush === 'glass-grid') && (
           <rect x="8" y="6" width="20" height="22" fill="#bae6fd" stroke="#334155" strokeWidth="1.2" />
         )}

@@ -253,6 +253,7 @@ export const COUNTERTOP_FINISHES: Record<CountertopFinishId, CountertopFinishCon
 export const DOOR_STYLE_ORDER: DoorStyle[] = [
   'flat',
   'cnc',
+  'shaker',
   'glass',
   'glass-frosted',
   'glass-grid',
@@ -264,6 +265,7 @@ export const DOOR_STYLE_META: Record<
 > = {
   flat: { label: 'ساده (مدرن فلت)', shortLabel: 'ساده', desc: 'درب صاف مدرن' },
   cnc: { label: 'سی‌ان‌سی / قاب‌دار', shortLabel: 'سی‌ان‌سی', desc: 'طرح نئوکلاسیک و کلاسیک' },
+  shaker: { label:'شیکر قاب‌دار',shortLabel:'شیکر',desc:'نمای یک‌تکه با قاب تخت و پنل فرورفته، عرض قاب تا ۷ سانت' },
   glass: { label: 'شیشه یکپارچه شفاف', shortLabel: 'شفاف', desc: 'تمام در از شیشه شفاف، بدون قاب' },
   'glass-frosted': { label: 'شیشه یکپارچه مات', shortLabel: 'شیشه مات', desc: 'شیشه مات بدون قاب' },
   'glass-grid': { label: 'شیشه با فریم مشبک چوبی', shortLabel: 'مشبک چوبی', desc: 'قاب و شبکه چوبی کلاسیک/نئوکلاسیک با شیشه شفاف' },

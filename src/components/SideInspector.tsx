@@ -121,6 +121,8 @@ function FinishThumbnail({finish}:{finish:CabinetFinishId}){
 }
 function DoorStyleThumbnail({style}:{style:DoorStyle}){
   const glass=style.startsWith('glass');return <span className={'relative block w-12 h-16 rounded border-2 border-slate-600 '+(glass?'bg-sky-100/80':'bg-amber-100')}>
+    {style==='shaker'&&<span className="absolute inset-2 border border-stone-500 bg-amber-50 shadow-inner"/>}
+    {style==='cnc'&&<span className="absolute inset-2.5 rounded-sm border border-amber-700"/>}
     {(style==='cnc'||style==='glass-grid')&&<span className="absolute inset-1.5 border-2 border-slate-500 rounded-sm"/>}
     {style==='glass-grid'&&<><span className="absolute top-1.5 bottom-1.5 left-1/2 border-l-2 border-slate-500"/><span className="absolute left-1.5 right-1.5 top-1/2 border-t-2 border-slate-500"/></>}
     {glass&&<span className={'absolute inset-2 '+(style==='glass-frosted'?'bg-white/70':'bg-gradient-to-br from-white/70 to-transparent')}/>}
@@ -884,6 +886,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                               : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                           }`}
                         >
+                          <div className="float-right ml-2"><DoorStyleThumbnail style={st}/></div>
                           <div className="text-[13px] font-extrabold">{meta.label}</div>
                           <div className="text-[13px] opacity-75">{meta.desc}</div>
                         </button>
