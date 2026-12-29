@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ProjectState } from '../cad/types';
 import { initializeProjectUnits, synchronizeLiveUnitLayouts } from '../cad/liveUnitLayout';
+import {invalidIslandChange} from '../cad/islandLayout';
 
 type Update = ProjectState | ((previous: ProjectState) => ProjectState);
 export type EditorState = { project: ProjectState; committedProject: ProjectState; history: string[]; historyIdx: number; draft: string[]; draftIdx: number };
@@ -57,6 +58,10 @@ export function useProjectHistory(initialProject: ProjectState) {
     const prev=current.current;
     const project=typeof update==='function'?update(prev.project):update;
     synchronizeLiveUnitLayouts(prev.project,project,layoutBase??prev.project);
+    if(project!==prev.project&&project.walls.some(w=>w.island)){
+      const failure=invalidIslandChange(prev.project,project);
+      if(failure){if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('kitchyar-island-invalid',{detail:failure}));return;}
+    }
     publish(stageEditorChange(prev,project,pushHistory));
   },[publish]);
   const setProject=useCallback((update:Update)=>commitState(update,false),[commitState]);

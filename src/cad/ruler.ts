@@ -64,6 +64,7 @@ export function alignRulerPoint(wall: Wall, a: MeasurePoint, b: MeasurePoint, ax
   return {...b, x:a.x+delta*v.nx, z:a.z+delta*v.ny, localX:a.localX};
 }
 
+export function rulerMovingIndex(a:MeasurePoint,b:MeasurePoint):0|1{return a.heightSeam&&!b.heightSeam?0:1;}
 export function rulerEditable(a: MeasurePoint,b: MeasurePoint) {
   if (!a.wallId || a.wallId!==b.wallId || !a.edge || !b.edge || measureDistance(a,b)<0.05) return false;
   const vertical = a.edge==='top' || a.edge==='bottom';

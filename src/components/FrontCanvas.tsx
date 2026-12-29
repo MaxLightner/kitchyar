@@ -2,10 +2,11 @@ import { pickUnitAt } from '../cad/unitDepth';
 import {assetHandle,libraryHandleFinishes} from '../cad/assetLibrary';
 import { frontPanelHandles } from '../cad/frontLeafModel';
 import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
-import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
+import {measureDistance,rulerEditable,rulerMovingIndex,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { findFrontCut, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
+import {eraseOptions,applyEraseAction} from '../cad/eraser';
 import { HANDLE_STYLES, fitHandleLengthCm, allowedHandleOrient, defaultHandleLengthCm } from '../cad/handleGeometry';
 import { isFrontPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -1504,105 +1505,12 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
       return;
     }
 
-    // 0. Unified Priority Eraser Tool (must run before any resize/select handle checks!)
-    if (tool === 'eraser') {
-      const frameEl = target.closest('[data-frame-id]');
-      if (frameEl) {
-        const fId = frameEl.getAttribute('data-frame-id');
-        const bId = frameEl.getAttribute('data-box-id') || hit?.box.id;
-        if (bId && fId) {
-          onMutateWall((w) => {
-            const b = w.boxes.find((x) => x.id === bId);
-            if (b && b.frames) b.frames = b.frames.filter((f) => f.id !== fId);
-          }, true, 'فریم حذف شد');
-          onSelectFrame?.(bId, null);
-          return;
-        }
-      }
-      const handEl = target.closest('[data-handle-id]');
-      if (handEl && !confirmed) {
-        const hId = handEl.getAttribute('data-handle-id');
-        const bId = handEl.getAttribute('data-box-id') || hit?.box.id;
-        if (bId && hId) {
-          onMutateWall((w) => {
-            const b = w.boxes.find((x) => x.id === bId);
-            if (b) {
-              const removed = b.handles.find((h) => h.id === hId);
-              b.handles = b.handles.filter((h) => h.id !== hId);
-              if (removed && !b.handles.some((h) => h.doorId === removed.doorId)) {
-                const affDoor = b.doors.find((d) => d.id === removed.doorId);
-                if (affDoor) affDoor.hingeSide = undefined;
-              }
-            }
-          }, true, 'دستگیره حذف شد');
-          return;
-        }
-      }
-      const shelfEl = target.closest('[data-shelf-id]');
-      if (shelfEl) {
-        const sId = shelfEl.getAttribute('data-shelf-id');
-        const bId = shelfEl.getAttribute('data-box-id') || hit?.box.id;
-        if (bId && sId) {
-          onMutateWall((w) => {
-            const b = w.boxes.find((x) => x.id === bId);
-            if (b) b.shelves = b.shelves.filter((sh) => sh.id !== sId);
-          }, true, 'طبقه حذف شد');
-          return;
-        }
-      }
-      const unitEl = target.closest('[data-unit-div]');
-      if (unitEl) {
-        const uCm = Number(unitEl.getAttribute('data-unit-div'));
-        const bId = unitEl.getAttribute('data-box-id') || hit?.box.id;
-        if (bId && !Number.isNaN(uCm)) {
-          onMutateWall((w) => {
-            const b = w.boxes.find((x) => x.id === bId);
-            if (b) removeUnitDividerWithSync(b, uCm, blockedZones);
-          }, true, 'دیواره یونیت و اتصالات داخلی حذف شد');
-          onSelectUnitDivider?.(null);
-          return;
-        }
-      }
-      const openDel = target.closest('[data-opening-id]');
-      if (openDel) {
-        const oId = openDel.getAttribute('data-opening-id');
-        onMutateWall((w) => {
-          w.openings = (w.openings || []).filter((o) => o.id !== oId);
-        }, true, 'پنجره / درب / ستون حذف شد');
-        onSelectOpening(null);
-        return;
-      }
-      const appDel = target.closest('[data-app-id]');
-      if (appDel) {
-        const aId = appDel.getAttribute('data-app-id');
-        if (aId) {
-          onMutateWall((w) => {
-            deleteApplianceHierarchically(w, aId);
-          }, true, 'تجهیز و متعلقات یونیت آن حذف شد');
-          onSelectAppliance?.(null);
-        }
-        return;
-      }
-      const doorEl = target.closest('[data-door-id]');
-      if (doorEl && hit && hit.box.type !== 'fridge') {
-        const dId = doorEl.getAttribute('data-door-id')!;
-        let msg = '';
-        onMutateWall((w) => {
-          const b = w.boxes.find((x) => x.id === hit.box.id);
-          if (b) msg = eraseDoorWithRule(b, dId);
-        }, true);
-        if (msg) onToast(msg);
-        return;
-      }
-      if (hit) {
-        const bId = hit.box.id;
-        onMutateWall((w) => {
-          deleteBoxHierarchically(w, bId);
-        }, true, 'باکس و متعلقات آن حذف شدند');
-        onSelectBoxAndDoor(null, null);
-        return;
-      }
-      return;
+    if(tool==='eraser'){
+      const targets=svgPickTargets(e.currentTarget,e.clientX,e.clientY,'[data-app-id], [data-opening-id], [data-door-id], [data-frame-id], [data-shelf-id], [data-handle-id], [data-unit-div], [data-box-id]');
+      const options=targets.flatMap(el=>eraseOptions(wall,{boxId:el.getAttribute('data-box-id')??hit?.box.id,doorId:el.getAttribute('data-door-id')??undefined,appId:el.getAttribute('data-app-id')??undefined,openingId:el.getAttribute('data-opening-id')??undefined,frameId:el.getAttribute('data-frame-id')??undefined,shelfId:el.getAttribute('data-shelf-id')??undefined,handleId:el.getAttribute('data-handle-id')??undefined,seamCm:el.hasAttribute('data-unit-div')?Number(el.getAttribute('data-unit-div')):undefined,x:(pt.x-originX)/s,y:(floorY-pt.y)/s}));
+      if(hit)options.push(...eraseOptions(wall,{boxId:hit.box.id,x:(pt.x-originX)/s,y:(floorY-pt.y)/s}));
+      const choices=options.map(action=>({id:action.id,icon:action.icon,label:action.label,select:()=>{let result={ok:false,message:''};onMutateWall(w=>{result=applyEraseAction(w,action,allWalls,cornerOwners);},true);if(result.message)onToast(result.message);}}));
+      offerSelection(e.clientX,e.clientY,choices,true);return;
     }
 
     // 1. Interactive Opening Resize Handles
@@ -6037,6 +5945,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
           return <g key={r.id} pointerEvents="none">
             <line data-ruler-id={r.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={22} pointerEvents={tool==='measure'?'stroke':'none'} vectorEffect="non-scaling-stroke"/>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+            {rulerEditable(a,b)&&<path d="M -11 -8 L 10 0 L -11 8 Z" transform={`translate(${(x1+x2)/2} ${(y1+y2)/2}) rotate(${Math.atan2(y2-y1,x2-x1)*180/Math.PI+(rulerMovingIndex(a,b)===0?180:0)})`} stroke="white" strokeWidth={1.5} fill={color} pointerEvents="none"/>}
             <text x={(x1+x2)/2} y={(y1+y2)/2-12} textAnchor="middle" fontSize={16} fontWeight={800} fill={color} stroke="white" strokeWidth={4} paintOrder="stroke">{measureDistance(a,b).toFixed(1)} cm</text>
             {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={originX+(p.localX||0)*s} cy={floorY-p.y*s} r={10} fill={color} stroke="white" strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
           </g>;

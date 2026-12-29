@@ -2,6 +2,7 @@ import {applySmartFrames} from './smartFrames';
 import {createKitchenCeiling} from './ceiling';
 import {boxInKitchenRegion} from './kitchenRegion';
 import {planSmartDetails} from './smartDetailPlanning';
+import {edgeOf} from './islandLayout';
 import { normalizeKitchenHandles } from './frontLeafModel';
 import { applyKitchenStylePreset } from './stylePresets';
 import { DEFAULT_PROJECT_SETTINGS } from './constants';
@@ -402,6 +403,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
   }
 
   for (const wall of next.walls) {
+    if(wall.island?.edges&&edgeOf(wall,'front').kind!=='doors')continue;
     const blockedZones = getCornerBlockedZonesForWall(wall, next.walls, next.cornerOwners);
 
     // 1) Optimize loose dishwasher/washing positions AND nudge gas/sink to eliminate dead <30cm slivers

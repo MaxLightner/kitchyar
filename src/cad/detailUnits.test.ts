@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createWall,createEmptyBox} from './doorRules';
 import {initializeProjectUnits,synchronizeLiveUnitLayouts,frontsCoverSpan} from './liveUnitLayout';
 import {applyCornerDetail,applyDecorDetail,buildDecorParts} from './detailUnits';
-import {createIsland,createPeninsula,editIsland,islandSlab,validateIsland,islandBoardParts} from './islandLayout';
+import {createIsland,createPeninsula,createTallSideDecor,editIsland,editIslandEdge,edgeOf,islandSlab,validateIsland,islandBoardParts} from './islandLayout';
 import {decorateKitchen} from './decorObjects';
 import {applySmartKitchenDesign} from './smartKitchenSolver';
 import {collectCutMasterParts} from './cutMasterIds';
@@ -115,4 +115,42 @@ test('Align refuses unrelated fixed-width groups and preserves every original di
  p.walls[0].boxes=[a];p.walls[1].boxes=[b];for(const box of [a,b]){box.liveUnitLayout=true;box.doors=[{id:'fixed-'+box.id,startCm:0,widthCm:box.width,kind:'door',drawerRatios:[],doorStyle:'flat',hingeSide:'left'}];}initializeProjectUnits(p);
  const before=JSON.stringify(p),r=alignSelectedUnits(p,[a.doors[0].id,b.doors[0].id]);
  assert.equal(r.ok,false);assert.equal(JSON.stringify(p),before);assert.equal(r.next,p);
+});
+
+test('smart peninsula reserves its connection before filling adjacent walls',()=>{
+ const p=room();for(const w of p.walls)w.boxes=[];
+ const r=applySmartKitchenDesign(p,{equipment:[],details:{mode:'peninsula',peninsula:{wallId:p.walls[0].id,side:'right',length:120},decor:false,cornerMode:'none'}});
+ const pen=r.next.walls.find(w=>w.island?.attached);assert.ok(pen,r.summary);
+ assert.ok(validateIsland(r.next,pen.island!.groupId).ok);
+});
+test('each island edge is independent, physical and restored when changed',()=>{
+ let p=room();const r=createIsland(p,{x:150,y:240},{x:330,y:240});assert.ok(r.ok,r.message);p=r.next;
+ for(const [edge,kind] of [['back','panel'],['right','breakfast'],['left','decor'],['front','decor'],['front','panel'],['front','doors']] as const){
+  const result=editIslandEdge(p,edge,kind);assert.ok(result.ok,result.message);p=result.next;
+ }
+ const primary=p.walls.find(w=>w.island&&!w.island.edgeModule)!;
+ assert.ok(primary.boxes[0].doors.length);assert.equal(edgeOf(primary,'right').kind,'breakfast');assert.equal(edgeOf(primary,'back').kind,'panel');
+ assert.ok(p.walls.some(w=>w.island?.edgeModule?.edge==='left'&&w.boxes[0].decor));
+ assert.ok(collectCutMasterParts(p).some(c=>c.sourceItemId==='island-back'));
+});
+test('peninsula can attach at a closed wall end or exposed tall side',()=>{
+ for(const side of ['left','right'] as const){
+  const p=room();const w=p.walls[0];w.boxes=[createEmptyBox('base',0,500)];p.activeBoxId=w.boxes[0].id;
+  const r=createPeninsula(p,side,120);assert.ok(r.ok,r.message);
+  assert.ok(validateIsland(r.next,r.next.walls.find(x=>x.island)!.island!.groupId).ok);
+ }
+ const p=room(),w=p.walls[0];w.boxes=[createEmptyBox('tall',50,70)];p.activeBoxId=w.boxes[0].id;
+ w.appliances=[{id:'oven-test',kind:'builtin-oven',boxId:w.boxes[0].id,offsetX:55,width:60}];
+ const r=createPeninsula(p,'right',120);assert.ok(r.ok,r.message);
+ assert.equal(r.next.walls[0].appliances[0].id,'oven-test');
+});
+test('side-facing display above a peninsula preserves tall oven and is actual cutlist',()=>{
+ const p=room(),w=p.walls[0];w.boxes=[createEmptyBox('tall',50,70)];p.activeBoxId=w.boxes[0].id;
+ w.appliances=[{id:'oven-test',kind:'builtin-oven',boxId:w.boxes[0].id,offsetX:55,width:60}];
+ const pen=createPeninsula(p,'right',120);assert.ok(pen.ok,pen.message);
+ pen.next.activeBoxId=w.boxes[0].id;pen.next.activeWallId=w.id;
+ const r=createTallSideDecor(pen.next,'right');assert.ok(r.ok,r.message);
+ const d=r.next.walls.find(w=>w.island?.sideDecor)!;assert.ok(d.boxes[0].elevY>=90);
+ assert.ok(collectCutMasterParts(r.next).some(c=>c.boxId===d.boxes[0].id&&c.sourceItemId?.startsWith('decor-shelf-')));
+ assert.equal(r.next.walls[0].appliances[0].id,'oven-test');
 });

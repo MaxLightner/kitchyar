@@ -1,8 +1,8 @@
-import {islandFootprint} from '../cad/islandLayout';
+import {islandFootprint,islandBodyFootprint} from '../cad/islandLayout';
 import { pickUnitAt } from '../cad/unitDepth';
 import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam} from '../cad/doorRules';
-import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
+import {measureDistance,rulerEditable,rulerMovingIndex,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
 import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/diningLayout';
 import type { ArCalibrationState, DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
@@ -97,6 +97,7 @@ function DiningPlanSymbol({ item, scale, selected, ghost }: { item: FloorFurnitu
 
 interface PlanCanvasProps {
   placementResetSeq?:number;
+  onIslandEdgeSelect?:(wallId:string,edge:import('../cad/types').IslandEdge)=>void;
   arCalibration?: ArCalibrationState;
   onSetARReference?: (reference: ArCalibrationState) => void;
   offerSelection: OfferSelection;
@@ -210,6 +211,7 @@ interface PlanCanvasProps {
 }
 
 export const PlanCanvas: React.FC<PlanCanvasProps> = ({
+  onIslandEdgeSelect,
   placementResetSeq,
   arCalibration, onSetARReference, onRulerGesture, rulers, activeRulerId,
   offerSelection,
@@ -638,7 +640,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       const id = targetEl.closest('[data-dining-id]')?.getAttribute('data-dining-id');
       const item = diningSets.find(d => d.id === id);
       if (item) {
-        if (tool === 'eraser') { onDeleteDining(item.id); return; }
+        if (tool === 'eraser') { offerSelection(e.clientX,e.clientY,[{id:'dining:'+item.id,icon:'dining',label:'حذف وسیله',select:()=>onDeleteDining(item.id)}],true); return; }
         onSelectDining(item.id);
         if (tool !== 'move') return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -738,49 +740,19 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       return;
     }
 
-    // Unified priority Eraser in Plan view!
-    if (tool === 'eraser') {
-      const colEl = targetEl.closest('[data-plan-room-col-id]');
-      if (colEl) {
-        const colId = colEl.getAttribute('data-plan-room-col-id');
-        if (colId) {
-          onDeleteRoomColumn?.(colId);
-          return;
-        }
+    if(tool==='eraser'){
+      const targets=svgPickTargets(e.currentTarget,e.clientX,e.clientY,'[data-dining-id], [data-plan-room-col-id], [data-plan-app-id], [data-plan-opening-id], [data-plan-box-id]');
+      const choices:PickCandidate[]=[];
+      for(const el of targets){const col=el.getAttribute('data-plan-room-col-id'),app=el.getAttribute('data-plan-app-id'),opening=el.getAttribute('data-plan-opening-id'),box=el.getAttribute('data-plan-box-id'),w=el.getAttribute('data-plan-wall-id'),dining=el.getAttribute('data-dining-id');
+        if(col)choices.push({id:'column:'+col,icon:'box',label:'حذف ستون',select:()=>onDeleteRoomColumn?.(col)});
+        if(dining)choices.push({id:'dining:'+dining,icon:'dining',label:'حذف وسیله',select:()=>onDeleteDining(dining)});
+        if(w&&app)choices.push({id:'app:'+app,icon:'box',label:'حذف تجهیز',select:()=>onDeleteAppliance(w,app)});
+        if(w&&opening)choices.push({id:'opening:'+opening,icon:'opening',label:'حذف بازشو',select:()=>onDeleteOpening(w,opening)});
+        if(w&&box)choices.push({id:'box:'+box,icon:'box',label:'حذف باکس',select:()=>onDeleteBox(w,box)});
       }
-      const appEl = targetEl.closest('[data-plan-app-id]');
-      if (appEl) {
-        const aId = appEl.getAttribute('data-plan-app-id');
-        const wId = appEl.getAttribute('data-plan-wall-id');
-        if (aId && wId) {
-          onDeleteAppliance(wId, aId);
-          return;
-        }
-      }
-      const openEl = targetEl.closest('[data-plan-opening-id]');
-      if (openEl) {
-        const oId = openEl.getAttribute('data-plan-opening-id');
-        const wId = openEl.getAttribute('data-plan-wall-id');
-        if (oId && wId) {
-          onDeleteOpening(wId, oId);
-          return;
-        }
-      }
-      const boxEl = targetEl.closest('[data-plan-box-id]');
-      if (boxEl) {
-        const bId = boxEl.getAttribute('data-plan-box-id');
-        const wId = boxEl.getAttribute('data-plan-wall-id');
-        if (bId && wId) {
-          onDeleteBox(wId, bId);
-          return;
-        }
-      }
-      const wEl = targetEl.closest('[data-wall-move], [data-wall-click]');
-      if (wEl) {
-        const wId = wEl.getAttribute('data-wall-move') || wEl.getAttribute('data-wall-click');
-        if (wId) onDeleteWall(wId);
-        return;
-      }
+      const wallEl=targetEl.closest('[data-wall-move], [data-wall-click]'),wallId=wallEl?.getAttribute('data-wall-move')??wallEl?.getAttribute('data-wall-click');
+      if(wallId&&!choices.length)choices.push({id:'wall:'+wallId,icon:'box',label:'حذف دیوار',select:()=>onDeleteWall(wallId)});
+      offerSelection(e.clientX,e.clientY,choices,true);return;
     }
 
     // Place Fridge directly in Plan view (spaced double-click/tap required)!
@@ -2605,11 +2577,17 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
             <text x={ax+9} y={ay-8} fontSize={12} fontWeight={800} fill="#4338ca" stroke="white" strokeWidth={3} paintOrder="stroke">A (0,0)</text>
           </g>;
         })()}
+        {tool==='select'&&activeWallId&&displayWalls.filter(w=>w.id===activeWallId&&w.island&&!w.island.secondary&&!w.island.edgeModule&&!w.island.sideDecor).map(w=>{
+          const p=islandBodyFootprint(w);return <g key={'island-edge-pick-'+w.id}>{(['back','right','front','left'] as const).map((edge,i)=>{
+            const a=p[i],b=p[(i+1)%4],x=(a.x+b.x)*s/2,y=(a.y+b.y)*s/2;return <g key={edge} data-testid={'island-edge-'+edge} style={{cursor:'pointer'}} onPointerDown={e=>{e.stopPropagation();e.preventDefault();onIslandEdgeSelect?.(w.id,edge);}}><line x1={a.x*s} y1={a.y*s} x2={b.x*s} y2={b.y*s} stroke="#4f46e5" strokeWidth={3} strokeDasharray="5 3" pointerEvents="none"/><circle cx={x} cy={y} r={8} fill="#fff" stroke="#4f46e5" strokeWidth={2}/></g>
+          })}</g>;
+        })}
         {rulers?.filter(r=>r.points.every(p=>p.plan)).map(r=>{
           const [a,b]=r.points,x1=a.x*s,y1=a.z*s,x2=b.x*s,y2=b.z*s,active=r.id===activeRulerId,color=active?'#dc2626':'#0f766e';
           return <g key={r.id} pointerEvents="none">
             <line data-ruler-id={r.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth={22} pointerEvents={tool==='measure'?'stroke':'none'} vectorEffect="non-scaling-stroke" />
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+            {rulerEditable(a,b)&&<path d="M -11 -8 L 10 0 L -11 8 Z" transform={`translate(${(x1+x2)/2} ${(y1+y2)/2}) rotate(${Math.atan2(y2-y1,x2-x1)*180/Math.PI+(rulerMovingIndex(a,b)===0?180:0)})`} stroke="white" strokeWidth={1.5} fill={color} pointerEvents="none"/>}
             <text x={(x1+x2)/2} y={(y1+y2)/2-12} textAnchor="middle" fontSize={16} fontWeight={800} fill={color} stroke="white" strokeWidth={4} paintOrder="stroke">{measureDistance(a,b).toFixed(1)} cm</text>
             {r.points.map((p,n)=><circle key={n} data-ruler-id={r.id} data-ruler-node={n} cx={p.x*s} cy={p.z*s} r={10} fill={color} stroke="white" strokeWidth={2} pointerEvents={tool==='measure'?'all':'none'} style={{cursor:'grab'}}/>)}
           </g>;

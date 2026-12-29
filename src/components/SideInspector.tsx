@@ -1300,7 +1300,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                   <section className="space-y-2 text-slate-600">
                     <p className="leading-relaxed">
                       {activeTool === 'wall' && 'در نمای پلان خطوط دیوار را بکشید.'}
-                      {activeTool === 'eraser' && 'روی هر باکس، درب، دستگیره، فریم یا تجهیز کلیک کنید تا حذف شود.'}
+                      {activeTool === 'eraser' && 'روی درز، درب یا یونیت بزنید و عملیات حذف را از منو انتخاب کنید.'}
                     </p>
                   </section>
                 )}

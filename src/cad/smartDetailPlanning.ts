@@ -62,7 +62,7 @@ export function planSmartDetails(project:ProjectState,options:SmartDetails|undef
    }
  }
 
- if(mode!=='none'&&!next.walls.some(w=>w.island)){
+ if(mode!=='none'&&!next.walls.some(w=>w.island&&!w.island.secondary&&!w.island.edgeModule&&!w.island.sideDecor&&(mode==='peninsula'?!!w.island.attached:!w.island.attached))){
    let result:ReturnType<typeof createIsland>|undefined;
    if(mode==='island'){
      const plan=options.island??defaultIslandPlan(next,options.region);
@@ -78,18 +78,20 @@ export function planSmartDetails(project:ProjectState,options:SmartDetails|undef
      }
    } else {
      const choices=next.walls.filter(w=>!w.cabinetAxis&&(!options.peninsula||w.id===options.peninsula.wallId)).flatMap(w=>{
-       const runs=w.boxes.filter(b=>b.type==='base'&&boxInKitchenRegion(w,b,options.region)&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId).sort((a,b)=>a.offsetX-b.offsetX);
-       return runs.length?[{w,b:runs[0],side:'left' as const},{w,b:runs.at(-1)!,side:'right' as const}].filter(c=>!options.peninsula||c.side===options.peninsula.side):[];
+       const runs=w.boxes.filter(b=>['base','tall'].includes(b.type)&&boxInKitchenRegion(w,b,options.region)&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId).sort((a,b)=>a.offsetX-b.offsetX);
+       return runs.flatMap(b=>[{w,b,side:'left' as const},{w,b,side:'right' as const}]).filter(c=>!options.peninsula||c.side===options.peninsula.side).sort((a,b)=>{const score=(c:typeof a)=>c.side==='left'?c.b.offsetX:w.length-c.b.offsetX-c.b.width;return score(a)-score(b)||Number(b.b.type==='base')-Number(a.b.type==='base');});
      });
-     for(const c of choices){const r=createPeninsula({...next,activeWallId:c.w.id,activeBoxId:c.b.id},c.side,options.peninsula?.length??120);if(!r.ok){result??=r;continue;}
+     let best:typeof result,clearance=-1;
+     for(const c of choices){const r=createPeninsula({...next,activeWallId:c.w.id,activeBoxId:c.b.id},c.side,options.peninsula?.length??120,options.region);if(!r.ok){result??=r;continue;}
        const g=r.next.walls.find(w=>w.id===r.next.activeWallId)?.island?.groupId;
-       if(g&&validateIsland(r.next,g).clearance>=90&&(!options.region||r.next.walls.filter(w=>w.island?.groupId===g).every(w=>islandFootprint(w).every(p=>regionContains(options.region!,p))))){result=r;break;}result??={ok:false,next,message:'فاصله عبور کنار اپن کمتر از ۹۰ سانت است'};
+       if(g){const v=validateIsland(r.next,g);if(v.ok&&v.clearance>clearance){best=r;clearance=v.clearance;}if(v.ok&&v.clearance>=90){best=r;break;}}
      }
+     if(best){result=best;if(clearance<90)warnings.push('اپن ساخته شد؛ مسیر عبور باریک‌تر از ۹۰ سانت است');}
    }
    if(result?.ok){
      next=result.next;added++;
      if(recipe.waterfall&&!next.walls.find(w=>w.id===next.activeWallId)?.island?.waterfallRight){const r=editIsland(next,'waterfallRight');if(r.ok)next=r.next;}
-   }else if(!warnings.length)warnings.push(result?.message??'برای اپن یا جزیره فضای مناسب پیدا نشد');
+   }else warnings.push(result?.message??'برای اپن یا جزیره فضای مناسب پیدا نشد');
  }
  // Use reference construction details only when the user has enabled them.
  if(options.decor){

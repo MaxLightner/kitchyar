@@ -182,3 +182,26 @@ test('style reflow preserves one chosen handle per physical front row',async()=>
  assert.ok(b.handles.length>0);assert.ok(b.handles.every(h=>h.style==='handleless'));
  assert.equal(new Set(b.handles.map(h=>h.doorId+':'+h.rowIndex)).size,b.handles.length);
 });
+
+test('pencil aligns adjacent tall columns with the existing physical seam above the countertop',()=>{
+ const {wall,box}=cabinet();box.width=160;box.height=240;
+ box.doors=[{id:'a',kind:'door',startCm:0,widthCm:80,drawerRatios:[]},{id:'b',kind:'door',startCm:80,widthCm:80,drawerRatios:[]}];
+ const base=createEmptyBox('base',180,80);base.height=90;base.countertopCm=5;wall.boxes.push(base);
+ assert.ok(applyHorizontalPencil(wall,box,40,40,89,'free'));
+ assert.ok(applyHorizontalPencil(wall,box,120,120,87,'free'));
+ const seams=horizontalFrontSeams(wall,box);
+ assert.ok(seams.some(s=>s.doorId==='a'&&Math.abs(s.y-90)<.1),JSON.stringify(seams));
+ assert.ok(seams.some(s=>s.doorId==='b'&&Math.abs(s.y-90)<.1),JSON.stringify(seams));
+});
+
+import {eraseOptions,applyEraseAction} from './eraser';
+test('eraser selects an individual seam without erasing the door or neighboring front',()=>{
+ const {wall,box}=cabinet();box.height=180;box.doors=[{id:'left',kind:'door',startCm:0,widthCm:45,drawerRatios:[]},{id:'right',kind:'door',startCm:45,widthCm:45,drawerRatios:[]}];
+ assert.ok(applyHorizontalPencil(wall,box,40,40,70,'free'));assert.ok(applyHorizontalPencil(wall,box,40,40,115,'free'));
+ const seam=horizontalFrontSeams(wall,box).find(s=>s.doorId==='left')!;
+ const before=box.doors.length,n=box.doors[0].drawerRatios.length;
+ const actions=eraseOptions(wall,{boxId:box.id,doorId:'left',x:40,y:seam.y});
+ const action=actions.find(a=>a.kind==='seam')!;assert.ok(action);
+ assert.ok(applyEraseAction(wall,action,[wall],{}).ok);assert.equal(box.doors.length,before);
+ assert.equal(box.doors.find(d=>d.id==='left')!.drawerRatios.length,n-1);assert.equal(box.doors.find(d=>d.id==='right')!.drawerRatios.length,0);
+});

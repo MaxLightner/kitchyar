@@ -31,7 +31,7 @@ export function ceilingElevation(project:ProjectState){
  return walls.length?Math.min(...walls.map(w=>w.height)):project.settings?.wallHeightCm??300;
 }
 export function ceilingVisualLayout(project:ProjectState){
- const poly=ceilingOutline(project),r=project.ceiling?.region,spots:Point[]=[],lines:{a:Point;b:Point}[]=[];
+ const poly=ceilingOutline(project),r=project.ceiling?.region,spots:Point[]=[],lines:{a:Point;b:Point}[]=[],coves:{a:Point;b:Point}[]=[];
  const fits=(p:Point)=>{
   if(r&&!regionContains(r,p,0))return false;
   if(poly.length<3)return false;
@@ -45,6 +45,19 @@ export function ceilingVisualLayout(project:ProjectState){
  for(const w of project.walls){
   if(w.cabinetAxis&&!w.island||w.island?.secondary)continue;
   const v=getWallVectors(w);
+  if(!w.cabinetAxis){
+   const cabinets=w.boxes.filter(b=>!b.cornerAssemblyOwnerId&&!b.cornerAssembly&&!b.linkedToBoxId&&['base','wall','wall-deep','tall','fridge'].includes(b.type));
+   const seams=[...new Set(cabinets.flatMap(b=>[b.offsetX,b.offsetX+b.width]))].sort((a,b)=>a-b);
+   let run:{start:number;end:number;depth:number}|undefined;const runs:typeof run[]=[];
+   for(let i=0;i<seams.length-1;i++){const start=seams[i],end=seams[i+1],mid=(start+end)/2;
+    const covering=cabinets.filter(b=>mid>=b.offsetX&&mid<=b.offsetX+b.width);if(!covering.length){if(run)runs.push(run);run=undefined;continue;}
+    const high=covering.filter(b=>b.type!=='base');const depth=Math.max(...(high.length?high:covering).map(b=>b.depth))+12;
+    if(run&&Math.abs(run.depth-depth)<1&&Math.abs(run.end-start)<.1)run.end=end;else{if(run)runs.push(run);run={start,end,depth};}
+   }if(run)runs.push(run);
+   for(const s of runs){if(!s||s.end-s.start<30)continue;const pos=(x:number)=>({x:w.x1Cm+x*v.tx+s.depth*v.nx,y:w.y1Cm+x*v.ty+s.depth*v.ny});
+    const a=pos(s.start+8),b=pos(s.end-8);if(fits(a)&&fits(b)&&fits(pos((s.start+s.end)/2)))coves.push({a,b});
+   }
+  }
   for(const b of w.boxes.filter(b=>b.type==='base'&&!b.cornerAssemblyOwnerId&&!b.cornerAssembly)){
    const pos=(x:number)=>({x:w.x1Cm+x*v.tx+(w.island?b.depth/2:b.depth+22)*v.nx,y:w.y1Cm+x*v.ty+(w.island?b.depth/2:b.depth+22)*v.ny});
    const start=b.offsetX+25,end=b.offsetX+b.width-25;if(end<=start)continue;
@@ -54,5 +67,5 @@ export function ceilingVisualLayout(project:ProjectState){
   }
  }
  if(!spots.length&&poly.length>=3){const p={x:poly.reduce((s,p)=>s+p.x,0)/poly.length,y:poly.reduce((s,p)=>s+p.y,0)/poly.length};if(fits(p))spots.push(p);}
- return {poly,spots,lines};
+ return {poly,spots,lines,coves};
 }

@@ -5,7 +5,7 @@ import {ceilingElevation,ceilingVisualLayout} from './ceiling';
 export function buildCeiling3D(project:ProjectState,material:THREE.Material){
  const group=new THREE.Group();group.name='kitchen-ceiling';const c=project.ceiling;
  if(!c||c.hidden)return {group,hits:[] as THREE.Object3D[]};
- const {poly,spots,lines}=ceilingVisualLayout(project);if(poly.length<3)return{group,hits:[] as THREE.Object3D[]};
+ const {poly,spots,lines,coves}=ceilingVisualLayout(project);if(poly.length<3)return{group,hits:[] as THREE.Object3D[]};
  const y=ceilingElevation(project)*.01;
  const shape=new THREE.Shape();poly.forEach((p,i)=>i?shape.lineTo(p.x*.01,p.y*.01):shape.moveTo(p.x*.01,p.y*.01));shape.closePath();
  const geo=new THREE.ShapeGeometry(shape);geo.rotateX(Math.PI/2);
@@ -26,10 +26,8 @@ export function buildCeiling3D(project:ProjectState,material:THREE.Material){
  };
  if(c.linear)for(const line of lines.slice(0,24)){strip(line.a,line.b,.035,.003,trim);strip(line.a,line.b,.022,.005,luminous);}
  if(c.cove){
-  const center={x:poly.reduce((s,p)=>s+p.x,0)/poly.length,y:poly.reduce((s,p)=>s+p.y,0)/poly.length};
-  const inset=poly.map(p=>{const dx=center.x-p.x,dz=center.y-p.y,l=Math.hypot(dx,dz)||1;return{x:p.x+dx/l*12,y:p.y+dz/l*12};});
   const glow=new THREE.MeshBasicMaterial({color:0xffe2ab,transparent:true,opacity:.22,depthWrite:false,side:THREE.FrontSide});
-  for(let i=0;i<inset.length;i++){const a=inset[i],b=inset[(i+1)%inset.length];strip(a,b,.10,.004,glow);strip(a,b,.025,.006,luminous);}
+  for(const {a,b} of coves.slice(0,24)){strip(a,b,.10,.004,glow);strip(a,b,.025,.006,luminous);}
  }
  return{group,hits:[surface]};
 }

@@ -59,12 +59,13 @@ export function findFrontCut(
     other.offsetX <= x2 + 65 && other.offsetX + other.width >= x1 - 65);
   const guides = vertical
     ? [...box.unitDividers.map(value => left + value * scale), ...nearby.flatMap(other => [other.offsetX, other.offsetX + other.width, ...other.doors.flatMap(d => [other.offsetX+d.startCm,other.offsetX+d.startCm+d.widthCm]), ...other.unitDividers.map(u=>other.offsetX+u)])]
-    : [...nearby.flatMap(other => { const inset=getBoxFrameInsets(other); const low=other.elevY+other.plinth+inset.bottom; const high=other.elevY+other.height-other.countertopCm-inset.top; return [other.elevY,other.elevY+other.height,low,high,...other.doors.flatMap(d=>d.drawerRatios.map(r=>high-r*(high-low)))]; }), ...wall.appliances.filter(a=>a.elevY!==undefined).flatMap(a=>[a.elevY!,a.elevY!+(a.kind==='microwave'?38:60)])];
+    : horizontalGuideHeights(wall,x1,x2,box,door?.id);
   const thirds = [1 / 3, 1 / 2, 2 / 3].map(fraction => lo + (hi - lo) * fraction);
-  const nearest = (values: number[]) => values
-    .filter(value => value >= lo + min && value <= hi - min && Math.abs(value - wanted) <= SNAP_CM)
+  const nearest = (values: number[],tolerance=SNAP_CM) => values
+    .filter(value => value >= lo + min && value <= hi - min && Math.abs(value - wanted) <= tolerance)
     .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
-  const snap = nearest(guides) ?? nearest(thirds);
+  const priority = vertical ? [] : horizontalPriorityGuides(wall,x1,x2,box,door?.id);
+  const snap = nearest(priority,6) ?? nearest(guides,orientation==='horizontal'?6:SNAP_CM) ?? nearest(thirds);
   const at = snap ?? Math.max(lo + min, Math.min(hi - min, Math.round(wanted)));
   return { orientation, x1, x2, y1: vertical ? bottom : y1, y2: vertical ? top : y2, at,
     snapped: snap !== undefined, doorId: door?.id, logicalStart, logicalEnd, row,
@@ -140,8 +141,38 @@ export function horizontalFrontSeams(wall:Wall,box:CabinetBox):HeightSeam[]{
     return door.drawerRatios.map(r=>({boxId:box.id,doorId:source.id,y:top-r*h,x1:left+door.startCm*scale,x2:left+(door.startCm+door.widthCm)*scale}));
   });
 }
+/** Use authored seams first, then countertop tops rather than carcass/door tops. */
+function horizontalPriorityGuides(wall:Wall,x1:number,x2:number,box?:CabinetBox,doorId?:string):number[]{
+ const nearby=wall.boxes.filter(b=>b.offsetX<=x2+125&&b.offsetX+b.width>=x1-125);
+ return [...nearby.flatMap(b=>horizontalFrontSeams(wall,b).filter(s=>!(b.id===box?.id&&s.doorId===doorId)&&s.x1<=x2+125&&s.x2>=x1-125).map(s=>s.y)),
+ ...nearby.filter(b=>b.type==='base'&&b.countertopCm>0).map(b=>b.elevY+b.height)];
+}
+/** Physical seams (including other columns of the same tall run), before arbitrary fractions. */
+export function horizontalGuideHeights(wall:Wall,x1:number,x2:number,box?:CabinetBox,doorId?:string):number[]{
+ const relevant=wall.boxes.filter(b=>b.offsetX<=x2+125&&b.offsetX+b.width>=x1-125);
+ const seams=relevant.flatMap(b=>horizontalFrontSeams(wall,b).filter(s=>!(b.id===box?.id&&s.doorId===doorId)&&s.x1<=x2+125&&s.x2>=x1-125).map(s=>s.y));
+ const levels=relevant.filter(b=>b.id!==box?.id).flatMap(b=>{const f=getBoxFrameInsets(b);return [b.elevY+b.height,b.elevY+b.height-b.countertopCm-f.top,b.elevY+b.plinth+f.bottom,b.elevY];});
+ return [...seams,...levels,...wall.appliances.filter(a=>a.elevY!==undefined&&a.offsetX<=x2+125&&a.offsetX+a.width>=x1-125).flatMap(a=>[a.elevY!,a.elevY!+(a.kind==='microwave'?38:60)])];
+}
 export function nearestHorizontalFrontSeam(wall:Wall,box:CabinetBox,x:number,y:number,tolerance=4):HeightSeam|undefined{
   return horizontalFrontSeams(wall,box).filter(s=>x>=s.x1-.1&&x<=s.x2+.1&&Math.abs(s.y-y)<=tolerance).sort((a,b)=>Math.abs(a.y-y)-Math.abs(b.y-y))[0];
+}
+export function removeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string,y:number):{ok:boolean;message:string}{
+ const original=box.doors.find(d=>d.id===doorId);if(!original)return {ok:false,message:'درز پیدا نشد'};
+ const door=structuredClone(original);materializeTallSeams(wall,box,door);
+ if(door.kind!=='lift'&&door.kind!=='drawer'||door.drawerBand||door.lowerDrawers||door.hardwareKind==='pantry-pullout'||door.hardwareKind==='lift-bifold')return {ok:false,message:'این تقسیم متعلق به یراق یا ساختار مستقل است'};
+ if(wall.appliances.some(a=>a.boxId===box.id&&a.offsetX<box.offsetX+door.startCm+door.widthCm-.05&&a.offsetX+a.width>box.offsetX+door.startCm+.05))return {ok:false,message:'تقسیم تجهیز قابل حذف نیست'};
+ const f=getBoxFrameInsets(box),top=box.elevY+box.height-box.countertopCm-f.top,h=top-box.elevY-box.plinth-f.bottom;
+ const idx=door.drawerRatios.findIndex(r=>Math.abs(top-r*h-y)<.15);
+ if(idx<0)return {ok:false,message:'درز پیدا نشد'};
+ const mergedHeight=((door.drawerRatios[idx+1]??1)-(door.drawerRatios[idx-1]??0))*h;
+ if(['tall','closet'].includes(box.type)&&mergedHeight>190.05)return {ok:false,message:'ارتفاع درب ادغام‌شده نباید از ۱۹۰ سانت بیشتر شود'};
+ if(door.kind==='drawer'&&mergedHeight>60)return {ok:false,message:'ارتفاع کشوی ادغام‌شده بیش از ۶۰ سانت است'};
+ const ids=door.frontLeafIds;const removed=ids?.[idx+1];door.drawerRatios.splice(idx,1);if(ids)ids.splice(idx+1,1);
+ if(removed&&door.frontLeafSettings)delete door.frontLeafSettings[removed];
+ if(!door.drawerRatios.length&&door.kind==='lift'){door.kind='door';door.frontCutHinges=false;door.frontLeafIds=undefined;door.frontLeafSettings=undefined;door.hardwareKind=undefined;door.tallDoorSplit=false;}
+ box.handles=box.handles.filter(hh=>hh.doorId!==door.id||hh.rowIndex!==idx+1).map(hh=>hh.doorId===door.id&&hh.rowIndex>idx+1?{...hh,rowIndex:hh.rowIndex-1}:hh);
+ Object.assign(original,door);return {ok:true,message:'خط تقسیم حذف شد و دو بخش ادغام شدند'};
 }
 export function resizeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string,fromY:number,toY:number):boolean{
   const source=box.doors.find(d=>d.id===doorId);if(!source||!Number.isFinite(toY))return false;
@@ -185,7 +216,8 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
         const unit=units.find(u=>u.id===d.unitId||d.startCm>=u.startCm-.01&&d.startCm+d.widthCm<=u.endCm+.01);
         const group=unit?original.filter(other=>other.startCm>=unit.startCm-.01&&other.startCm+other.widthCm<=unit.endCm+.01):[d];
         if(group.some(v=>!safe(v)))continue;
-        const ratio=(top-y)/h;
+        const guide=horizontalGuideHeights(wall,left+d.startCm*scale,left+(d.startCm+d.widthCm)*scale,box,d.id).filter(v=>v>=bottom+12&&v<=top-12&&Math.abs(v-y)<=6).sort((a,b)=>Math.abs(a-y)-Math.abs(b-y))[0];
+        const ratio=(top-(guide??y))/h;
         if(y-bottom<12||top-y<12)continue;
         const start=Math.min(...group.map(v=>v.startCm)),end=Math.max(...group.map(v=>v.startCm+v.widthCm));
         if(group.length>1&&group.every(v=>v.kind==='door'&&!v.drawerRatios.length&&!v.frontLeafSettings)) {

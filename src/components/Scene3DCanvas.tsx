@@ -1,13 +1,14 @@
 import { pickUnitAt } from '../cad/unitDepth';
 import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam,canResizeLiveUnitSeam} from '../cad/doorRules';
-import {measureDistance,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
+import {measureDistance,rulerEditable,rulerMovingIndex,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { UnifiedARSession, initialARState } from '../ar/unifiedARSession';
 import { ARControls } from './ARControls';
 import { nextDiningSeats } from '../cad/diningLayout';
 import { createKitchenReflections } from '../cad/kitchenReflections';
 import type { CabinetBox } from '../cad/types';
 import type { OfferSelection, PickCandidate } from './SelectionPicker';
+import {eraseOptions,applyEraseAction} from '../cad/eraser';
 import { findFrontCut, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
 import type { FloorFurnitureKind } from '../cad/types';
 import { buildDiningFootprint3D } from '../cad/dining3d';
@@ -2097,6 +2098,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const built = builtRef.current!;
       raycaster.setFromCamera(setNdc(e.clientX, e.clientY), camera);
       const hits = raycaster.intersectObjects(built.interactables, false);
+      const topHit=hits[0]&&resolveHitData(hits[0].object);
+      if(topHit?.kind==='ceiling'){cur.onSelectCeiling?.();return;}
       const choices: PickCandidate[] = [];
       let wallFallback: PickCandidate | undefined;
       for (const hit of hits) {
@@ -2379,13 +2382,13 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
 
       if (data.kind === 'dining' && data.diningId) {
-        if (cur.tool === 'eraser') cur.onDeleteDining(data.diningId);
+        if(cur.tool==='eraser')cur.offerSelection(actionX,actionY,[{id:'dining:'+data.diningId,icon:'dining',label:'حذف وسیله',select:()=>cur.onDeleteDining(data.diningId!)}],true);
         return;
       }
 
       if (data.kind === 'column' && data.columnId) {
         if (cur.tool === 'eraser') {
-          cur.onDeleteRoomColumn?.(data.columnId);
+          cur.offerSelection(actionX,actionY,[{id:'column:'+data.columnId,icon:'box',label:'حذف ستون',select:()=>cur.onDeleteRoomColumn?.(data.columnId!)}],true);
         } else if (cur.tool === 'select') {
           cur.onSelectColumn?.(data.columnId);
         }
@@ -2819,81 +2822,9 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       }
 
       if (cur.tool === 'eraser') {
-        if (data.kind === 'opening' && data.openingId) {
-          cur.onDeleteOpening(wall.id, data.openingId);
-        } else if (data.kind === 'appliance' && data.appId) {
-          cur.onMutateWallById(
-            wall.id,
-            (w) => deleteApplianceHierarchically(w, data.appId!),
-            true,
-            'تجهیز حذف شد'
-          );
-        } else if (data.kind === 'handle' && data.boxId && data.handleId) {
-          cur.onMutateWallById(
-            wall.id,
-            (w) => {
-              const b = w.boxes.find((x) => x.id === data.boxId);
-              if (b) {
-                const removed = b.handles.find((h) => h.id === data.handleId);
-                b.handles = b.handles.filter((h) => h.id !== data.handleId);
-                if (removed && !b.handles.some((h) => h.doorId === removed.doorId)) {
-                  const affDoor = b.doors.find((d) => d.id === removed.doorId);
-                  if (affDoor) affDoor.hingeSide = undefined;
-                }
-              }
-            },
-            true,
-            'دستگیره حذف شد'
-          );
-        } else if (data.kind === 'frame' && data.boxId && data.frameId) {
-          cur.onMutateWallById(
-            wall.id,
-            (w) => {
-              const b = w.boxes.find((x) => x.id === data.boxId);
-              if (b && b.frames) b.frames = b.frames.filter((f) => f.id !== data.frameId);
-            },
-            true,
-            'فریم حذف شد'
-          );
-        } else if (data.kind === 'shelf' && data.boxId && data.shelfId) {
-          cur.onMutateWallById(
-            wall.id,
-            (w) => {
-              const b = w.boxes.find((x) => x.id === data.boxId);
-              if (b) b.shelves = b.shelves.filter((s) => s.id !== data.shelfId);
-            },
-            true,
-            'طبقه حذف شد'
-          );
-        } else if (data.kind === 'unit-div' && data.boxId && data.seamCm !== undefined) {
-          const blockedZones = getCornerBlockedZonesForWall(wall, cur.project.walls, cur.project.cornerOwners);
-          cur.onMutateWallById(
-            wall.id,
-            (w) => {
-              const b = w.boxes.find((x) => x.id === data.boxId);
-              if (b) removeUnitDividerWithSync(b, data.seamCm!, blockedZones);
-            },
-            true,
-            'دیواره یونیت حذف شد'
-          );
-        } else if (data.kind === 'door' && data.boxId && data.doorId) {
-          cur.onMutateWallById(
-            wall.id,
-            (w) => {
-              const b = w.boxes.find((x) => x.id === data.boxId);
-              if (b) eraseDoorWithRule(b, data.doorId!);
-            },
-            true,
-            'درب حذف شد'
-          );
-        } else if (data.kind === 'box' && data.boxId) {
-          cur.onMutateWallById(
-            wall.id,
-            (w) => deleteBoxHierarchically(w, data.boxId!),
-            true,
-            'باکس حذف شد'
-          );
-        }
+        const candidates=eraseOptions(wall,{boxId:data.boxId,doorId:data.doorId,appId:data.appId,openingId:data.openingId,frameId:data.frameId,shelfId:data.shelfId,handleId:data.handleId,seamCm:data.seamCm,x:hitXCm,y:hitYCm});
+        cur.offerSelection(actionX,actionY,candidates.map(action=>({id:action.id,icon:action.icon,label:action.label,select:()=>{let result={ok:false,message:''};cur.onMutateWallById(wall.id,w=>{result=applyEraseAction(w,action,cur.project.walls,cur.project.cornerOwners);},true);if(result.message)cur.onToast(result.message);}})),true);
+        return;
       }
     };
 
@@ -3269,6 +3200,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         const line=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,delta.length(),12),mat);
         line.position.copy(points[0]).addScaledVector(delta,.5);
         line.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());line.renderOrder=1000;group.add(line);
+        if(rulerEditable(...ruler.points)){const moving=rulerMovingIndex(...ruler.points),direction=points[moving].clone().sub(points[1-moving]).normalize();const arrow=new THREE.Mesh(new THREE.ConeGeometry(.037,.085,12),mat);arrow.position.copy(points[0]).lerp(points[1],.5);arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);arrow.renderOrder=1001;group.add(arrow);}
       }
       for(const p of points){const dot=new THREE.Mesh(new THREE.SphereGeometry(.023,12,12),mat);dot.position.copy(p);dot.renderOrder=1001;group.add(dot);}
       const canvas=document.createElement('canvas');canvas.width=256;canvas.height=72;const ctx=canvas.getContext('2d');

@@ -16,7 +16,7 @@ export interface PickCandidate {
   select: () => void;
 }
 
-export type OfferSelection = (x: number, y: number, candidates: PickCandidate[]) => boolean;
+export type OfferSelection = (x: number, y: number, candidates: PickCandidate[], forceMenu?:boolean) => boolean;
 export type SurfaceSelection = 'countertop' | 'backsplash';
 
 export function svgPickTargets(svg: SVGSVGElement, x: number, y: number, selector: string) {
@@ -54,22 +54,28 @@ export function SelectionPicker({ x, y, candidates, onChoose, onClose }: {
     };
   }, [onClose]);
 
-  const buttonSize = 40;
-  const rings = Math.ceil(candidates.length / 8);
-  const radius = 52 * rings;
+  const buttonSize = 48;
+  const rings = Math.ceil(candidates.length / 5);
+  const radius = 84 * rings;
   const padding = buttonSize / 2 + 6;
   const maxRadius = Math.min(radius, Math.min(window.innerWidth, window.innerHeight) / 2 - padding);
   const margin = maxRadius + padding;
   const cx = Math.max(margin, Math.min(window.innerWidth - margin, x));
   const cy = Math.max(margin, Math.min(window.innerHeight - margin, y));
 
+  if(candidates.length>5 || window.innerWidth<320 || window.innerHeight<320) return createPortal(
+    <div ref={panel} role="group" aria-label="انتخاب از بین آبجکت‌های روی هم" dir="rtl" className="fixed z-[90] bg-white rounded-xl border shadow-xl p-3 w-[min(340px,92vw)] max-h-[65vh] overflow-y-auto grid grid-cols-2 gap-3"
+      style={{left:Math.max(8,Math.min(window.innerWidth-Math.min(340,window.innerWidth*.92)-8,x-150)),top:Math.max(8,Math.min(window.innerHeight*.35,y-50))}}>
+      {candidates.map((candidate,index)=>{const Icon=icons[candidate.icon],matches=candidates.filter(c=>c.label===candidate.label),label=matches.length>1?candidate.label+' '+(matches.indexOf(candidate)+1):candidate.label;
+        return <button key={candidate.id} data-testid="overlap-pick-option" className="flex flex-col items-center justify-center min-h-[74px] gap-2 rounded-lg border p-2 text-indigo-800 text-sm font-bold hover:bg-indigo-50" onClick={()=>onChoose(candidate)}><Icon className="size-5"/>{label}</button>})}
+    </div>,document.fullscreenElement??document.body);
   return createPortal(
     <div ref={panel} role="group" aria-label="انتخاب از بین آبجکت‌های روی هم"
       className="pointer-events-none fixed inset-0 z-[90]">
       {candidates.map((candidate, index) => {
-        const ring = Math.floor(index / 8);
-        const count = Math.min(8, candidates.length - ring * 8);
-        const angle = -Math.PI / 2 + 2 * Math.PI * (index % 8) / count;
+        const ring = Math.floor(index / 5);
+        const count = Math.min(5, candidates.length - ring * 5);
+        const angle = -Math.PI / 2 + 2 * Math.PI * (index % 5) / count;
         const distance = maxRadius * (ring + 1) / rings;
         const Icon = icons[candidate.icon];
         const matches = candidates.filter(item => item.label === candidate.label);
@@ -78,7 +84,7 @@ export function SelectionPicker({ x, y, candidates, onChoose, onClose }: {
           <button key={candidate.id} type="button" title={label} aria-label={label}
             data-testid="overlap-pick-option"
             onClick={() => onChoose(candidate)}
-            className="group pointer-events-auto absolute grid size-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-indigo-300 bg-white text-indigo-800 shadow-md hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
+            className="group pointer-events-auto absolute grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-indigo-300 bg-white text-indigo-800 shadow-md hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
             style={{ left: cx + distance * Math.cos(angle), top: cy + distance * Math.sin(angle) }}>
             <Icon className="size-5" />
             {matches.length > 1 &&

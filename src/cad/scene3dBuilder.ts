@@ -1,7 +1,7 @@
 import {buildCeiling3D} from './ceiling3d';
 import {cooktopForWidth,cooktopPhysicalWidth} from './cooktopDimensions';
 import {makeDecorObject} from './decorObjectMeshes';
-import {islandBoardParts,islandSlab} from './islandLayout';
+import {islandBoardParts,islandSlab,edgeOf,edgeExtension} from './islandLayout';
 import {decorPolygon} from './detailUnits';
 import {assetMaterial} from './assetLibrary';
 import {libraryMaps} from './materials3d';
@@ -1276,6 +1276,20 @@ export function buildKitchen3DScene(
         fall.userData={kind:'box',wallId:wall.id,boxId:wall.boxes[0]?.id};fall.castShadow=true;wallGrp.add(fall);interactables.push(fall);
       }
     }
+    if(wall.island?.edges&&!wall.island.secondary&&!wall.island.edgeModule&&wall.boxes.length){
+      const b=wall.boxes[0],len=wall.length*CM,d=Math.max(...wall.boxes.map(q=>q.depth))*CM,h=(b.elevY+b.height)*CM,t=b.countertopCm*CM;
+      const solid=(x:number,z:number,sx:number,sz:number,y:number,sy:number,material:THREE.Material,kind:'countertop'|'box'='countertop')=>{
+        if(sx<=0||sz<=0||sy<=0)return;const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);mesh.position.set(x,y,z*normalSign);mesh.userData={kind,wallId:wall.id,boxId:b.id};mesh.castShadow=true;mesh.receiveShadow=true;wallGrp.add(mesh);interactables.push(mesh);
+      };
+      for(const edge of ['front','back','left','right'] as const){
+        const kind=edgeOf(wall,edge).kind,e=edgeExtension(wall,edge)*CM;if(kind==='breakfast'){
+          if(edge==='front')solid(len/2,d+e/2,len,e,h-t/2,t,matCountertop);
+          if(edge==='left'||edge==='right'){const x=edge==='left'?-e/2:len+e/2;solid(x,d/2,e,d,h-t/2,t,matCountertop);
+            if(e>.35)for(const z of [.08,d-.08])solid(edge==='left'?-e+.07:len+e-.07,z,.05,.05,(h-t)/2,h-t,matCountertop,'box');}
+          if(edge==='back'&&!slab&&wall.island.overhangCm===0)solid(len/2,-e/2,len,e,h-t/2,t,matCountertop);
+        }else if(kind==='waterfall'&&(edge==='front'||edge==='back'))solid(len/2,edge==='front'?d+t/2:-t/2,len,t,h/2,h,matCountertop,'box');
+      }
+    }
     // Local GLB accessories are hosted on cabinet-local coordinates, not
     // free room coordinates; no cut parts or structural selection.
     for(const o of project.decorObjects??[]){
@@ -2179,7 +2193,7 @@ function buildBox3D(ctx: {
   }
 
   // 4. Countertop Stone Slab (flush width, corner overhang trim, independent top/bottom front edge profiles)
-  const primaryIsland=wall.island&&project.walls.find(w=>w.island?.groupId===wall.island!.groupId&&!w.island.secondary);
+  const primaryIsland=wall.island&&!wall.island.edgeModule&&project.walls.find(w=>w.island?.groupId===wall.island!.groupId&&!w.island.secondary&&!w.island.edgeModule);
   if (topPadM > 0.005 && !(primaryIsland&&islandSlab(primaryIsland,project.walls))) {
     const slabD = bd + 0.02;
     const ctTopEdge = project.settings?.countertopTopEdge ?? 'square';
