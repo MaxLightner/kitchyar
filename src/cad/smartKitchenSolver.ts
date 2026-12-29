@@ -1,3 +1,4 @@
+import {planSmartDetails} from './smartDetailPlanning';
 import { normalizeKitchenHandles } from './frontLeafModel';
 import { applyKitchenStylePreset } from './stylePresets';
 import { DEFAULT_PROJECT_SETTINGS } from './constants';
@@ -336,6 +337,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     next.settings={...DEFAULT_PROJECT_SETTINGS,...next.settings,defaultHoodKind:preset.defaultHoodKind};
   }
   const shell=generateKitchenShell(next,options);
+  const detail=planSmartDetails(next,options.details,preset);next=detail.next;
   const totalBoxes=next.walls.reduce((sum,w)=>sum+w.boxes.filter(b=>b.type!=='fridge').length,0);
   if (!totalBoxes) return {next,changed:false,changedBoxes:0,placedDoors:0,placedHandles:0,syncedAppliances:0,
     summary:'فضای قابل استفاده برای یونیت پیدا نشد؛ ابعاد دیوار و بازشوها را بررسی کنید.'};
@@ -345,7 +347,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
   const targetHandleStyle: HandleStyle = preset?.handleStyle??(designStyle === 'neoclassic' ? 'knob' : 'simple');
   const defaultHoodKind = next.settings?.defaultHoodKind || 'chimney';
 
-  let changedBoxes = shell.boxesAdded;
+  let changedBoxes = shell.boxesAdded+detail.added;
   let placedDoors = 0;
   let placedHandles = 0;
   let syncedAppliances = 0;
@@ -566,6 +568,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     const styled=applyKitchenStylePreset(next,preset,true,undefined,true);
     if(styled){next=styled.next;changedBoxes++;}
   }
+  if(options.details?.countertop)next.countertopFinish=options.details.countertop;
   // Clear stale sub-selections in case door ids shifted
   next.doorsLocked = false;
   next.doorsHidden = false;
@@ -594,7 +597,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     placedDoors,
     placedHandles,
     syncedAppliances,
-    summary: summary + warning,
+    summary: summary + warning+(detail.warnings.length?' — '+detail.warnings.join('؛ '):''),
   };
 }
 

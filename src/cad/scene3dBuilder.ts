@@ -1,3 +1,4 @@
+import {cooktopForWidth,cooktopPhysicalWidth} from './cooktopDimensions';
 import {makeDecorObject} from './decorObjectMeshes';
 import {islandBoardParts,islandSlab} from './islandLayout';
 import {decorPolygon} from './detailUnits';
@@ -267,6 +268,8 @@ export function disposeObject3D(root: THREE.Object3D): void {
   const textures = new Set<THREE.Texture>();
 
   root.traverse((obj) => {
+    if (obj.userData.decorAnchor) obj.userData.decorDisposed=true;
+    if (obj.userData.sharedDecorTemplate) return; // cache owns immutable GLB resources
     if (obj instanceof THREE.InstancedMesh) obj.dispose();
     if (obj.userData.kitchenOcclusionTexture instanceof THREE.Data3DTexture) {
       textures.add(obj.userData.kitchenOcclusionTexture);
@@ -1270,12 +1273,12 @@ export function buildKitchen3DScene(
         fall.userData={kind:'box',wallId:wall.id,boxId:wall.boxes[0]?.id};fall.castShadow=true;wallGrp.add(fall);interactables.push(fall);
       }
     }
-    // Procedural accessories are hosted on cabinet-local coordinates, not
+    // Local GLB accessories are hosted on cabinet-local coordinates, not
     // free room coordinates; no cut parts or structural selection.
     for(const o of project.decorObjects??[]){
       const b=wall.boxes.find(q=>q.id===o.boxId);if(!b)continue;
-      const g=makeDecorObject(o),y=o.surface==='countertop'?b.elevY+b.height:o.surface==='floor'?0:b.elevY+b.plinth+o.yCm;
-      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);wallGrp.add(g);
+      const g=makeDecorObject(o,opts.onTextureReady),y=o.surface==='countertop'?b.elevY+b.height:o.surface==='floor'?0:b.elevY+b.plinth+o.yCm;
+      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);g.rotation.y=(normalSign<0?Math.PI:0)+(o.rotation??0);wallGrp.add(g);
     }
     root.add(wallGrp);
     bounds.expandByObject(wallGrp);
@@ -3405,12 +3408,6 @@ function sinkSlabGeometry(x: number, z: number, width: number, length: number,
   return new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2);
 }
 
-/** Five-burner source models have a fixed physical 90cm cooking surface. */
-function isFiveBurnerCooktop(model?: string): boolean {
-  return !model || model === 'hob-glass-5' ||
-    model === 'hob-steel-5-right' || model === 'hob-steel-5-center';
-}
-
 function buildAppliance3D(
   wall: Wall,
   app: ApplianceItem,
@@ -3468,15 +3465,17 @@ function buildAppliance3D(
     const hoodParts: THREE.Object3D[] = [];
     // Use real source-model widths: 5 burners = 90cm. Previously the
     // placement subtracted 6cm and a 9cm height cap reduced the entire model.
-    const cookW = isFiveBurnerCooktop(app.cooktopModel) ? .90 : aw;
+    const model=app.cooktopModel??cooktopForWidth(app.width);
+    const cookW = cooktopPhysicalWidth(model,app.width)*CM;
     const cookD = Math.min(0.55, Math.max(0.38, boxDepthCm * CM - 0.04));
-    const hob = makeCooktop(app.cooktopModel);
+    const hob = makeCooktop(model);
     toneApplianceMetal(hob.group, app.finish ?? defaultEquipmentFinish);
     const cooktop = fitAppliance(hob.group, {
       w: cookW, h: 100, d: 100, // width-led, never shrink X to satisfy a Y/Z cap
     }, normalSign, 'floor');
     const sourceHobDepth = new THREE.Box3().setFromObject(cooktop).getSize(new THREE.Vector3()).z;
-    cooktop.scale.z *= cookD / Math.max(.001, sourceHobDepth);
+    // Preserve the authored burner/grate proportions; cap depth only when necessary.
+    if(sourceHobDepth>cookD) cooktop.scale.z *= cookD / Math.max(.001, sourceHobDepth);
     // Hob sheet is seated into the countertop, not floating above it.
     // Its front edge faces the room rather than being placed inside the wall.
     const cooktopDepth = new THREE.Box3().setFromObject(cooktop).getSize(new THREE.Vector3()).z;

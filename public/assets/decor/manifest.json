@@ -1,0 +1,2263 @@
+{
+  "version": 1,
+  "modelCount": 41,
+  "totalModelBytes": 14348284,
+  "assets": [
+    {
+      "id": "coffee_machine",
+      "nameFa": "قهوه‌ساز رومیزی",
+      "category": "coffee",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "coffee_machine-v1.glb",
+      "thumbnail": "thumbs/coffee_machine.webp",
+      "bytes": 407156,
+      "sha256": "5008661ae2db9a7d778d9d8b89e0e120e659660e63900a03d91e554a096821a8",
+      "triangles": 8000,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 29.46,
+        "heightCm": 35.0,
+        "depthCm": 31.77
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/drip-coffee-maker",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1316420
+      },
+      "conditions": [
+        "dry_counter",
+        "no_existing_equivalent_appliance",
+        "safe_clearance_to_sink_and_hob"
+      ],
+      "kind": "coffee"
+    },
+    {
+      "id": "toaster",
+      "nameFa": "توستر نان",
+      "category": "appliance",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "toaster-v1.glb",
+      "thumbnail": "thumbs/toaster.webp",
+      "bytes": 431524,
+      "sha256": "5e972109b920336e3b57b904852e37b3fdf29f45d242c5a150c0cf1695293699",
+      "triangles": 7999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 30.0,
+        "heightCm": 15.79,
+        "depthCm": 14.19
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/electric-toaster",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1623008
+      },
+      "conditions": [
+        "dry_counter",
+        "no_existing_equivalent_appliance",
+        "safe_clearance_to_sink_and_hob"
+      ],
+      "kind": "toaster"
+    },
+    {
+      "id": "blender",
+      "nameFa": "مخلوط‌کن",
+      "category": "appliance",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "blender-v1.glb",
+      "thumbnail": "thumbs/blender.webp",
+      "bytes": 355728,
+      "sha256": "58d727a6f186560a5b763ea79e4644da24637422991104272551d05a8c050d3a",
+      "triangles": 7998,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 18.08,
+        "heightCm": 42.0,
+        "depthCm": 20.83
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/countertop-blender",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1390668
+      },
+      "conditions": [
+        "dry_counter",
+        "no_existing_equivalent_appliance",
+        "safe_clearance_to_sink_and_hob"
+      ],
+      "kind": "blender"
+    },
+    {
+      "id": "microwave",
+      "nameFa": "مایکروویو رومیزی",
+      "category": "appliance",
+      "zone": "appliance_station",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "microwave-v1.glb",
+      "thumbnail": "thumbs/microwave.webp",
+      "bytes": 380960,
+      "sha256": "7617358365fdc4202105a4029054dffbac0148ed89b3eef8cb5872e466ee6a7b",
+      "triangles": 8000,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 50.0,
+        "heightCm": 29.9,
+        "depthCm": 33.44
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": false,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/black-microwave-oven",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1186648
+      },
+      "conditions": [
+        "manual_only",
+        "no_existing_microwave",
+        "ventilation_clearance"
+      ],
+      "kind": "microwave"
+    },
+    {
+      "id": "teapot",
+      "nameFa": "قوری سرامیکی",
+      "category": "tableware",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "teapot-v1.glb",
+      "thumbnail": "thumbs/teapot.webp",
+      "bytes": 241676,
+      "sha256": "c4bda9da12cc26dcdad0622fd96f9dbfe8c133cd01b228db3dc02b7a4f034f37",
+      "triangles": 6499,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 23.0,
+        "heightCm": 14.55,
+        "depthCm": 14.73
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/ceramic-teapot",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1252496
+      },
+      "kind": "teapot"
+    },
+    {
+      "id": "mug_cup",
+      "nameFa": "ماگ سرامیکی",
+      "category": "tableware",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "mug_cup-v1.glb",
+      "thumbnail": "thumbs/mug_cup.webp",
+      "bytes": 304184,
+      "sha256": "e7bae420d50100b40b1631b1fe80eac11bfd2bafb258f34d5919a849307a9008",
+      "triangles": 6499,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 12.39,
+        "heightCm": 12.0,
+        "depthCm": 13.29
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/mug-of-hot-chocolate",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1251632
+      },
+      "kind": "mug"
+    },
+    {
+      "id": "tea_cup_saucer",
+      "nameFa": "فنجان و نعلبکی",
+      "category": "tableware",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "tea_cup_saucer-v1.glb",
+      "thumbnail": "thumbs/tea_cup_saucer.webp",
+      "bytes": 288208,
+      "sha256": "f598ee25ab6d6ce51198d5875b189ceaa9f5e03d9ce4994faba1367555cb85f7",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 16.0,
+        "heightCm": 8.17,
+        "depthCm": 15.99
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/tea-cup-and-saucer",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1386556
+      },
+      "kind": "cup"
+    },
+    {
+      "id": "electric_kettle",
+      "nameFa": "کتری برقی",
+      "category": "appliance",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "electric_kettle-v1.glb",
+      "thumbnail": "thumbs/electric_kettle.webp",
+      "bytes": 338768,
+      "sha256": "45160fe5769aea8b6a5b4193297bb13f66620d5f5e4f72bed31f4ef72b7f5fdf",
+      "triangles": 7999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 17.58,
+        "heightCm": 27.0,
+        "depthCm": 24.57
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/electric-kettle",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1336148
+      },
+      "conditions": [
+        "dry_counter",
+        "no_existing_equivalent_appliance",
+        "safe_clearance_to_sink_and_hob"
+      ],
+      "kind": "kettle"
+    },
+    {
+      "id": "knife_block",
+      "nameFa": "استند چاقو",
+      "category": "prep",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "knife_block-v1.glb",
+      "thumbnail": "thumbs/knife_block.webp",
+      "bytes": 314780,
+      "sha256": "ce68eb5eac5dcf3a1ba565bf6761538463da0125d555ea40e2bd7b8e782fa6f9",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 16.06,
+        "heightCm": 31.0,
+        "depthCm": 24.84
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/wooden-knife-block",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1988072
+      },
+      "kind": "knifeBlock"
+    },
+    {
+      "id": "spice_pepper",
+      "nameFa": "فلفل‌ساب چوبی",
+      "category": "spice",
+      "zone": "cook_near",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "spice_pepper-v1.glb",
+      "thumbnail": "thumbs/spice_pepper.webp",
+      "bytes": 289428,
+      "sha256": "756d115cf164e4b7a90f91fd80dd33b778ff2f602c7d9b9a1b9a107179ff4c00",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 6.02,
+        "heightCm": 20.0,
+        "depthCm": 5.97
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/wooden-pepper-grinder",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1727884
+      },
+      "kind": "pepper"
+    },
+    {
+      "id": "spice_rack",
+      "nameFa": "استند ادویه",
+      "category": "spice",
+      "zone": "cook_near",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "spice_rack-v1.glb",
+      "thumbnail": "thumbs/spice_rack.webp",
+      "bytes": 381960,
+      "sha256": "ed3c89357309656d5485685167cb6d7dd10dea1c9a5b0081a0147a9cd80661b3",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 27.0,
+        "heightCm": 19.9,
+        "depthCm": 12.09
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/wooden-spice-rack",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1783980
+      },
+      "kind": "spiceRack"
+    },
+    {
+      "id": "spice_jar",
+      "nameFa": "بطری شیشه‌ای درب‌دار",
+      "category": "spice",
+      "zone": "cook_near",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "spice_jar-v1.glb",
+      "thumbnail": "thumbs/spice_jar.webp",
+      "bytes": 300448,
+      "sha256": "bd2d30bb9fdfc5938e1062de4220f384c8b671ec1d9059377c384f3392b28c5b",
+      "triangles": 6499,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 8.42,
+        "heightCm": 15.0,
+        "depthCm": 8.4
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/glass-mason-jar",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1394008
+      },
+      "kind": "jar"
+    },
+    {
+      "id": "honey_jar",
+      "nameFa": "ظرف عسل",
+      "category": "tableware",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "honey_jar-v1.glb",
+      "thumbnail": "thumbs/honey_jar.webp",
+      "bytes": 316908,
+      "sha256": "fc49c7be11366360bec160801529e8897d85c80e6ff8f988d6d107a5f4fe3c57",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 9.58,
+        "heightCm": 13.0,
+        "depthCm": 10.32
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/jar-of-honey",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1365316
+      },
+      "kind": "jar"
+    },
+    {
+      "id": "cooking_pot_stew",
+      "nameFa": "قابلمه استیل",
+      "category": "cookware",
+      "zone": "cooking",
+      "surfaces": [
+        "hob",
+        "counter"
+      ],
+      "file": "cooking_pot_stew-v1.glb",
+      "thumbnail": "thumbs/cooking_pot_stew.webp",
+      "bytes": 281292,
+      "sha256": "41032a004ce0ece85ae8808eb3beb3a96b050a9f389e7ceeb671db70940731bf",
+      "triangles": 6499,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 31.0,
+        "heightCm": 21.26,
+        "depthCm": 22.91
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/stainless-steel-cooking-pot",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1169252
+      },
+      "conditions": [
+        "hob_is_opt_in_and_actual_burner_geometry_required"
+      ],
+      "kind": "pot"
+    },
+    {
+      "id": "frying_pan",
+      "nameFa": "ماهیتابه چدنی",
+      "category": "cookware",
+      "zone": "cooking",
+      "surfaces": [
+        "hob",
+        "counter"
+      ],
+      "file": "frying_pan-v1.glb",
+      "thumbnail": "thumbs/frying_pan.webp",
+      "bytes": 221048,
+      "sha256": "e414d35c280b6c4e42d61f6d5e7116cbf05e87e6116882aa0c7e129555f3453e",
+      "triangles": 6499,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 43.0,
+        "heightCm": 10.01,
+        "depthCm": 32.59
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/cast-iron-frying-pan",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1011228
+      },
+      "conditions": [
+        "hob_is_opt_in_and_actual_burner_geometry_required"
+      ],
+      "kind": "pan"
+    },
+    {
+      "id": "rolling_pin",
+      "nameFa": "وردنه چوبی",
+      "category": "prep",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "rolling_pin-v1.glb",
+      "thumbnail": "thumbs/rolling_pin.webp",
+      "bytes": 224904,
+      "sha256": "ca1853d8af54cf8d19d5e55b73bd0c96813956d59a10720c9725287212f8553d",
+      "triangles": 6499,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 42.0,
+        "heightCm": 8.24,
+        "depthCm": 8.22
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/wooden-rolling-pin",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1483492
+      },
+      "kind": "rollingPin"
+    },
+    {
+      "id": "cutting_knife",
+      "nameFa": "چاقوی آشپزی",
+      "category": "prep",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "cutting_knife-v1.glb",
+      "thumbnail": "thumbs/cutting_knife.webp",
+      "bytes": 263496,
+      "sha256": "33096a18205952b924f52481c1a7fe8bd4808c907d7c2cfbd9324df4ed8c45b0",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 30.0,
+        "heightCm": 1.98,
+        "depthCm": 5.12
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": false,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/chef-kitchen-knife",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1237072
+      },
+      "conditions": [
+        "manual_only",
+        "dry_prep_surface"
+      ],
+      "kind": "knife"
+    },
+    {
+      "id": "plant_pot_1",
+      "nameFa": "گلدان برگ سبز",
+      "category": "plant",
+      "zone": "plant_safe",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "plant_pot_1-v1.glb",
+      "thumbnail": "thumbs/plant_pot_1.webp",
+      "bytes": 546780,
+      "sha256": "c06ffcb0c09201c76dfcc2d02ef2718d2cf36058f0bf168987fbdb03d2955f8f",
+      "triangles": 9999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 25.17,
+        "heightCm": 30.0,
+        "depthCm": 24.44
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/potted-pilea-plant",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1711944
+      },
+      "kind": "plant"
+    },
+    {
+      "id": "plant_pot_2",
+      "nameFa": "گلدان ساکولنت",
+      "category": "plant",
+      "zone": "plant_safe",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "plant_pot_2-v1.glb",
+      "thumbnail": "thumbs/plant_pot_2.webp",
+      "bytes": 469732,
+      "sha256": "eb64d4825a70f582ecfe55f63e22fbb3da5bdddefbc79f8bfa374824d716f7af",
+      "triangles": 9999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 10.41,
+        "heightCm": 16.0,
+        "depthCm": 10.41
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/potted-haworthia-succulent",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 2061456
+      },
+      "kind": "succulent"
+    },
+    {
+      "id": "plant_pot_3",
+      "nameFa": "گلدان ریحان",
+      "category": "plant",
+      "zone": "plant_safe",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "plant_pot_3-v1.glb",
+      "thumbnail": "thumbs/plant_pot_3.webp",
+      "bytes": 622620,
+      "sha256": "1a684c6d0f0a88ae4af58e40e30850b69eb49f7c962ccee9e2e8bbc94e74f8dc",
+      "triangles": 9999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 21.53,
+        "heightCm": 30.0,
+        "depthCm": 21.81
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/potted-basil-herb-plant",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 2329008
+      },
+      "kind": "herbs"
+    },
+    {
+      "id": "potted_tree_corner",
+      "nameFa": "گلدان قدی طبیعی",
+      "category": "plant",
+      "zone": "plant_safe",
+      "surfaces": [
+        "floor"
+      ],
+      "file": "potted_tree_corner-v1.glb",
+      "thumbnail": "thumbs/potted_tree_corner.webp",
+      "bytes": 1055944,
+      "sha256": "26252984fe98fc09d8d9f64a39df3a86d285d8d535379f08a415309e7d316101",
+      "triangles": 17620,
+      "textures": 6,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 58.53,
+        "heightCm": 135.0,
+        "depthCm": 63.34
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "polyhaven",
+        "url": "https://polyhaven.com/a/potted_plant_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "creator": "Rico Cilliers",
+        "checked": "2026-12-28",
+        "sourceBytes": 6325139
+      },
+      "conditions": [
+        "floor_only",
+        "adequate_walkway",
+        "one_large_plant_max"
+      ],
+      "kind": "tree"
+    },
+    {
+      "id": "cookbooks",
+      "nameFa": "کتاب دکوری تک‌جلد",
+      "category": "book",
+      "zone": "dry_shelf",
+      "surfaces": [
+        "shelf"
+      ],
+      "file": "cookbooks-v1.glb",
+      "thumbnail": "thumbs/cookbooks.webp",
+      "bytes": 291864,
+      "sha256": "42d3565031d711ddd70fde7889697f2d421b0b461b289e25f12ab9e9bef6923c",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 17.67,
+        "heightCm": 24.0,
+        "depthCm": 5.81
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/worn-paperback-book",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint catalog (ready-made model)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1297300
+      },
+      "kind": "books"
+    },
+    {
+      "id": "ceramic_bowl",
+      "nameFa": "کاسه سرامیکی",
+      "category": "tableware",
+      "zone": "dry_shelf",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "ceramic_bowl-v1.glb",
+      "thumbnail": "thumbs/ceramic_bowl.webp",
+      "bytes": 216632,
+      "sha256": "b5e90316a8355b6f794f3b4d5e46da70d7cb4cfe76cfb2195c84f359a997b0f8",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 18.99,
+        "heightCm": 8.45,
+        "depthCm": 19.0
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/ceramic-cereal-bowl",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1044948
+      },
+      "kind": "bowl"
+    },
+    {
+      "id": "avocado_pbr",
+      "nameFa": "آووکادو",
+      "category": "food",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "avocado_pbr-v1.glb",
+      "thumbnail": "thumbs/avocado_pbr.webp",
+      "bytes": 278672,
+      "sha256": "30c4ed3e4ec30968773a1fcfe7926185f8edb64fcb6f9f2c51358a427a63eb45",
+      "triangles": 8000,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 9.9,
+        "heightCm": 5.84,
+        "depthCm": 13.0
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/avocado-half-with-pit",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1118044
+      },
+      "kind": "avocado"
+    },
+    {
+      "id": "bar_stool_square",
+      "nameFa": "صندلی اپن فلزی با نشیمن گرد",
+      "category": "seating",
+      "zone": "island_seating",
+      "surfaces": [
+        "floor"
+      ],
+      "file": "bar_stool_square-v1.glb",
+      "thumbnail": "thumbs/bar_stool_square.webp",
+      "bytes": 325756,
+      "sha256": "a82c77df1d15d9a1223890c469bd5f1ef325388af5ab8b53be7166351137da74",
+      "triangles": 7999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 48.81,
+        "heightCm": 66.0,
+        "depthCm": 48.59
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/counter-height-stool",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1209596
+      },
+      "seatHeightCmApprox": 65.5,
+      "seatHeightVerification": "Approximate from upward seat mesh area; confirm in scene",
+      "counterSeatHeightGapCm": {
+        "min": 23,
+        "max": 32
+      },
+      "conditions": [
+        "explicit_seating_overhang",
+        "adequate_walkway",
+        "seat_height_matches_counter"
+      ],
+      "kind": "squareStool"
+    },
+    {
+      "id": "fruit_basket",
+      "nameFa": "سبد میوه",
+      "category": "food",
+      "zone": "island_center",
+      "surfaces": [
+        "counter",
+        "island"
+      ],
+      "file": "fruit_basket-v1.glb",
+      "thumbnail": "thumbs/fruit_basket.webp",
+      "bytes": 595524,
+      "sha256": "3c015c2fa494b4e9d79c3849c65846f02a3515cc2dd4a1c9d1834c085d444490",
+      "triangles": 7999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 31.0,
+        "heightCm": 31.07,
+        "depthCm": 28.79
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/wicker-fruit-basket",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 2855808
+      },
+      "kind": "fruitBasket"
+    },
+    {
+      "id": "moka_pot",
+      "nameFa": "موکاپات",
+      "category": "coffee",
+      "zone": "coffee_station",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "moka_pot-v1.glb",
+      "thumbnail": "thumbs/moka_pot.webp",
+      "bytes": 323644,
+      "sha256": "de6c5278b6153c7fa5b510979e1f136def8badb67fbee6f66544c37ef63ef87e",
+      "triangles": 7999,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 9.03,
+        "heightCm": 18.0,
+        "depthCm": 14.69
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/stovetop-moka-pot",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1356248
+      },
+      "conditions": [
+        "dry_counter",
+        "no_existing_equivalent_appliance",
+        "safe_clearance_to_sink_and_hob"
+      ],
+      "kind": "moka"
+    },
+    {
+      "id": "ceramic_vase",
+      "nameFa": "گلدان سرامیکی",
+      "category": "plant",
+      "zone": "plant_safe",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "ceramic_vase-v1.glb",
+      "thumbnail": "thumbs/ceramic_vase.webp",
+      "bytes": 298276,
+      "sha256": "cc9d123720b9941d684c2e3de14326f3eb63c97377ebde947f47649da5bb1804",
+      "triangles": 10000,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 12.09,
+        "heightCm": 27.0,
+        "depthCm": 12.06
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/ceramic-flower-vase",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1426780
+      },
+      "kind": "vase"
+    },
+    {
+      "id": "salad_bowl",
+      "nameFa": "کاسه سالاد چوبی",
+      "category": "tableware",
+      "zone": "island_center",
+      "surfaces": [
+        "counter",
+        "island"
+      ],
+      "file": "salad_bowl-v1.glb",
+      "thumbnail": "thumbs/salad_bowl.webp",
+      "bytes": 207668,
+      "sha256": "b3d2ac66bf04d8abffae39970dc75ff6465cd6c1a302043a30ea2eaefbd3fa17",
+      "triangles": 6500,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 29.0,
+        "heightCm": 9.45,
+        "depthCm": 28.99
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/wooden-salad-bowl",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1449780
+      },
+      "kind": "bowl"
+    },
+    {
+      "id": "utensil_crock",
+      "nameFa": "جای ابزار آشپزی سرامیکی",
+      "category": "prep",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "utensil_crock-v1.glb",
+      "thumbnail": "thumbs/utensil_crock.webp",
+      "bytes": 213304,
+      "sha256": "9cb90ebe752a1c0b9358313897528b8b1fceeaa5dd4e30582ff16cadd730a9a3",
+      "triangles": 6498,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 25.7,
+        "heightCm": 29.0,
+        "depthCm": 25.69
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "mint",
+        "url": "https://mint.gg/free-3d-models/ceramic-utensil-crock",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "Mint Modeler (ready-made AI-generated asset)",
+        "checked": "2026-12-28",
+        "sourceBytes": 1340852
+      },
+      "kind": "utensilCrock"
+    },
+    {
+      "id": "plant_succulent_scan",
+      "nameFa": "ساکولنت بافت واقعی",
+      "category": "plant",
+      "zone": "plant_safe",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "plant_succulent_scan-v1.glb",
+      "thumbnail": "thumbs/plant_succulent_scan.webp",
+      "bytes": 441860,
+      "sha256": "03728c347f3abae4f40ff21615bc061b1ee2cf0bbc2a8a516a1b05ee4989b225",
+      "triangles": 8929,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 16.82,
+        "heightCm": 26.8,
+        "depthCm": 18.51
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "polyhaven",
+        "url": "https://polyhaven.com/a/potted_plant_04",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "creator": "James Ray Cock",
+        "checked": "2026-12-28",
+        "sourceBytes": 2122625
+      },
+      "kind": "succulent"
+    },
+    {
+      "id": "wood_board_scan",
+      "nameFa": "تخته چوب طبیعی",
+      "category": "prep",
+      "zone": "prep",
+      "surfaces": [
+        "counter"
+      ],
+      "file": "wood_board_scan-v1.glb",
+      "thumbnail": "thumbs/wood_board_scan.webp",
+      "bytes": 212224,
+      "sha256": "eac59dd764d09aef48af2ad757ca38e64ef3b1500db90006990382420abb7840",
+      "triangles": 3520,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 45.0,
+        "heightCm": 4.13,
+        "depthCm": 24.67
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "polyhaven",
+        "url": "https://polyhaven.com/a/wooden_cutting_board",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "creator": "Kuutti Siitonen",
+        "checked": "2026-12-28",
+        "sourceBytes": 1965772
+      },
+      "kind": "board"
+    },
+    {
+      "id": "enamel_pot",
+      "nameFa": "قابلمه لعابی",
+      "category": "cookware",
+      "zone": "cooking",
+      "surfaces": [
+        "hob",
+        "counter"
+      ],
+      "file": "enamel_pot-v1.glb",
+      "thumbnail": "thumbs/enamel_pot.webp",
+      "bytes": 265800,
+      "sha256": "2103ed0a3872a534b0b65c97da0a29c36ca1ea9511d154daebab9c81a95983a9",
+      "triangles": 6498,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 26.3,
+        "heightCm": 17.83,
+        "depthCm": 18.06
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "polyhaven",
+        "url": "https://polyhaven.com/a/pot_enamel_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "creator": "Kuutti Siitonen",
+        "checked": "2026-12-28",
+        "sourceBytes": 1744727
+      },
+      "conditions": [
+        "hob_is_opt_in_and_actual_burner_geometry_required"
+      ],
+      "kind": "pot"
+    },
+    {
+      "id": "round_bar_chair",
+      "nameFa": "چهارپایه گرد واقعی",
+      "category": "seating",
+      "zone": "island_seating",
+      "surfaces": [
+        "floor"
+      ],
+      "file": "round_bar_chair-v1.glb",
+      "thumbnail": "thumbs/round_bar_chair.webp",
+      "bytes": 791020,
+      "sha256": "f6320b2a3564af17000a31e41c7393f7c0b19fc7a5faaff8dcd02ae66f853f85",
+      "triangles": 8000,
+      "textures": 3,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 48.51,
+        "heightCm": 74.83,
+        "depthCm": 48.69
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "polyhaven",
+        "url": "https://polyhaven.com/a/bar_chair_round_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "creator": "Dairon Sanchez",
+        "checked": "2026-12-28",
+        "sourceBytes": 2812333
+      },
+      "seatHeightCmApprox": 69,
+      "seatHeightVerification": "Approximate from upward seat mesh area; confirm in scene",
+      "counterSeatHeightGapCm": {
+        "min": 23,
+        "max": 32
+      },
+      "conditions": [
+        "explicit_seating_overhang",
+        "adequate_walkway",
+        "seat_height_matches_counter"
+      ],
+      "kind": "stool"
+    },
+    {
+      "id": "book_set",
+      "nameFa": "مجموعه کتاب ایستاده",
+      "category": "book",
+      "zone": "dry_shelf",
+      "surfaces": [
+        "shelf"
+      ],
+      "file": "book_set-v1.glb",
+      "thumbnail": "thumbs/book_set.webp",
+      "bytes": 673456,
+      "sha256": "01dca0141d737acad901141d9d50449bab07605c74d4284e6ac7af580a50ccff",
+      "triangles": 6723,
+      "textures": 6,
+      "textureSizesPx": [
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ],
+        [
+          512,
+          512
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 55.1,
+        "heightCm": 23.73,
+        "depthCm": 16.35
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "polyhaven",
+        "url": "https://polyhaven.com/a/book_encyclopedia_set_01",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://polyhaven.com/license",
+        "creator": "John Malcolm",
+        "checked": "2026-12-28",
+        "sourceBytes": 3261046
+      },
+      "kind": "books"
+    },
+    {
+      "id": "spice_salt",
+      "nameFa": "نمک‌پاش سرامیکی",
+      "category": "spice",
+      "zone": "cook_near",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "spice_salt-v1.glb",
+      "thumbnail": "thumbs/spice_salt.webp",
+      "bytes": 66560,
+      "sha256": "6caa847a0e2f47f34406fb1920132d516ede0646c6da12a2b22df364a1fad432",
+      "triangles": 2240,
+      "textures": 2,
+      "textureSizesPx": [
+        [
+          256,
+          256
+        ],
+        [
+          256,
+          256
+        ]
+      ],
+      "boundsCm": {
+        "widthCm": 4.39,
+        "heightCm": 8.9,
+        "depthCm": 4.39
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "propcommons",
+        "url": "https://propcommons.github.io/propcommons/assets/mattashes/salt-shaker/v1/",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "mattashes (AI-assisted)",
+        "checked": "2026-12-28",
+        "sourceBytes": 87676
+      },
+      "kind": "salt"
+    },
+    {
+      "id": "olive_oil",
+      "nameFa": "بطری روغن زیتون",
+      "category": "spice",
+      "zone": "cook_near",
+      "surfaces": [
+        "counter",
+        "shelf"
+      ],
+      "file": "olive_oil-v1.glb",
+      "thumbnail": "thumbs/olive_oil.webp",
+      "bytes": 107928,
+      "sha256": "100c481de37d5bb100dfc6d0e10e7cdc794be1b7be44617862d3f40c266dd0d7",
+      "triangles": 4480,
+      "textures": 0,
+      "textureSizesPx": [],
+      "boundsCm": {
+        "widthCm": 7.28,
+        "heightCm": 26.0,
+        "depthCm": 7.28
+      },
+      "origin": "bottom_center",
+      "upAxis": "+Y",
+      "displayOnly": true,
+      "manufacturing": false,
+      "defaultYawDeg": 0,
+      "allowedYawDeg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "autoPlacement": true,
+      "source": {
+        "provider": "propcommons",
+        "url": "https://propcommons.github.io/propcommons/assets/mattashes/olive-oil-bottle/v1/",
+        "license": "CC0-1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "creator": "mattashes (AI-assisted)",
+        "checked": "2026-12-28",
+        "sourceBytes": 107560
+      },
+      "kind": "oil"
+    },
+    {
+      "id": "local_books",
+      "kind": "books",
+      "file": "books-v1.glb",
+      "w": 23,
+      "d": 17,
+      "h": 17,
+      "surfaces": [
+        "shelf"
+      ],
+      "auto": true,
+      "yaw": 0,
+      "bytes": 364424,
+      "source": {
+        "url": "https://mint.gg/free-3d-models/stack-of-books",
+        "license": "CC0-1.0"
+      },
+      "sha256": "ab86cb14a1f32afac3441eaa329df8548a2320d55070da8ed92e2034f0a27de4",
+      "triangles": 7500,
+      "origin": "bottom_center"
+    },
+    {
+      "id": "local_bowl",
+      "kind": "bowl",
+      "file": "bowl-v1.glb",
+      "w": 24,
+      "d": 24,
+      "h": 9,
+      "surfaces": [
+        "countertop",
+        "shelf"
+      ],
+      "auto": true,
+      "yaw": 0,
+      "bytes": 359980,
+      "source": {
+        "url": "https://polyhaven.com/a/wooden_bowl_01",
+        "license": "CC0-1.0"
+      },
+      "sha256": "38474705bcc1f3e0a9cb368b60256c5d3b4093ca1a1eaf54b2efc64ff32578f5",
+      "triangles": 14122,
+      "origin": "bottom_center"
+    },
+    {
+      "id": "local_jar",
+      "kind": "jar",
+      "file": "jar-v1.glb",
+      "w": 15,
+      "d": 12,
+      "h": 12,
+      "surfaces": [
+        "countertop",
+        "shelf"
+      ],
+      "auto": true,
+      "yaw": 0,
+      "bytes": 142272,
+      "source": {
+        "url": "https://polyhaven.com/",
+        "license": "CC0-1.0"
+      },
+      "sha256": "ee2e45177daf107bf06501f29e791141d2cb40c7e82beee418bcc2669a5705fc",
+      "triangles": 3592,
+      "origin": "bottom_center"
+    },
+    {
+      "id": "local_pot",
+      "kind": "pot",
+      "file": "pot-v1.glb",
+      "w": 19,
+      "d": 19,
+      "h": 20,
+      "surfaces": [
+        "countertop"
+      ],
+      "auto": true,
+      "yaw": 0,
+      "bytes": 133876,
+      "source": {
+        "url": "https://polyhaven.com/",
+        "license": "CC0-1.0"
+      },
+      "sha256": "8d1f605b95e5fb9371f4356ab772ca36c2d171162d50d04e475dc25277a22740",
+      "triangles": 3760,
+      "origin": "bottom_center"
+    }
+  ]
+}

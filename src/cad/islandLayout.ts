@@ -6,14 +6,15 @@ import type {CarcassPart} from './carcassParts';
 import type {CabinetBox,ProjectState,Wall} from './types';
 import {failDetail,okDetail,selectedBox,type DetailResult} from './detailUnits';
 import {uid} from './doorRules';
+import {diningFootprint} from './diningLayout';
 type P={x:number;y:number};
 const world=(w:Wall,x:number,z:number):P=>{const v=getWallVectors(w);return{x:w.x1Cm+v.tx*x+v.nx*z,y:w.y1Cm+v.ty*x+v.ny*z};};
-const polygon=(w:Wall,x0:number,x1:number,z0:number,z1:number)=>[world(w,x0,z0),world(w,x1,z0),world(w,x1,z1),world(w,x0,z1)];
+export const polygon=(w:Wall,x0:number,x1:number,z0:number,z1:number)=>[world(w,x0,z0),world(w,x1,z0),world(w,x1,z1),world(w,x0,z1)];
 const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-function inside(p:P,poly:P[]){let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(Math.abs(cross(a,b,p))<.01&&p.x>=Math.min(a.x,b.x)-.01&&p.x<=Math.max(a.x,b.x)+.01&&p.y>=Math.min(a.y,b.y)-.01&&p.y<=Math.max(a.y,b.y)+.01)return true;if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit;}return hit;}
+export function inside(p:P,poly:P[]){let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(Math.abs(cross(a,b,p))<.01&&p.x>=Math.min(a.x,b.x)-.01&&p.x<=Math.max(a.x,b.x)+.01&&p.y>=Math.min(a.y,b.y)-.01&&p.y<=Math.max(a.y,b.y)+.01)return true;if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit;}return hit;}
 const segDistance=(p:P,a:P,b:P)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);};
-const distance=(a:P[],b:P[])=>Math.min(...a.flatMap(p=>b.map((q,i)=>segDistance(p,q,b[(i+1)%b.length]))),...b.flatMap(p=>a.map((q,i)=>segDistance(p,q,a[(i+1)%a.length]))));
-function overlap(a:P[],b:P[]){for(const p of [a,b])for(let i=0;i<p.length;i++){const x=p[(i+1)%p.length].x-p[i].x,y=p[(i+1)%p.length].y-p[i].y;const length=Math.hypot(x,y)||1;const dot=(q:P)=>(-y*q.x+x*q.y)/length;const u=a.map(dot),v=b.map(dot);if(Math.min(Math.max(...u),Math.max(...v))-Math.max(Math.min(...u),Math.min(...v))<=.05)return false;}return true;}
+export const distance=(a:P[],b:P[])=>Math.min(...a.flatMap(p=>b.map((q,i)=>segDistance(p,q,b[(i+1)%b.length]))),...b.flatMap(p=>a.map((q,i)=>segDistance(p,q,a[(i+1)%a.length]))));
+export function overlap(a:P[],b:P[]){for(const p of [a,b])for(let i=0;i<p.length;i++){const x=p[(i+1)%p.length].x-p[i].x,y=p[(i+1)%p.length].y-p[i].y;const length=Math.hypot(x,y)||1;const dot=(q:P)=>(-y*q.x+x*q.y)/length;const u=a.map(dot),v=b.map(dot);if(Math.min(Math.max(...u),Math.max(...v))-Math.max(Math.min(...u),Math.min(...v))<=.05)return false;}return true;}
 export function islandFootprint(w:Wall){const d=Math.max(0,...w.boxes.map(b=>b.depth));return polygon(w,0,w.length,-(w.island?.secondary?0:w.island?.overhangCm??0),d+2);}
 export function validateIsland(project:ProjectState,groupId:string):{ok:boolean;clearance:number;message:string}{
  const group=project.walls.filter(w=>w.island?.groupId===groupId),room=deriveFloorPolygon(project.walls);
@@ -31,6 +32,7 @@ export function validateIsland(project:ProjectState,groupId:string):{ok:boolean;
      if(overlap(footprint,p))return{ok:false,clearance:0,message:'جزیره یا اپن با کابینت موجود تداخل دارد'};
      clearance=Math.min(clearance,distance(footprint,p));
    }
+   for(const item of project.diningSets??[]){const p=diningFootprint(item);if(overlap(footprint,p))return{ok:false,clearance:0,message:'جزیره یا اپن با میز یا صندلی تداخل دارد'};clearance=Math.min(clearance,distance(footprint,p));}
    for(const c of project.columns??[]){const p=[{x:c.xCm-c.widthCm/2,y:c.yCm-c.depthCm/2},{x:c.xCm+c.widthCm/2,y:c.yCm-c.depthCm/2},{x:c.xCm+c.widthCm/2,y:c.yCm+c.depthCm/2},{x:c.xCm-c.widthCm/2,y:c.yCm+c.depthCm/2}];if(overlap(footprint,p))return{ok:false,clearance:0,message:'جزیره با ستون تداخل دارد'};clearance=Math.min(clearance,distance(footprint,p));}
  }
  return {ok:true,clearance,message:clearance<90?'هشدار: فضای عبور کمتر از ۹۰ سانت است':clearance<100?'فضای عبور کمتر از ۱۰۰ سانت است':'فضای عبور مناسب است'};

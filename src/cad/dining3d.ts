@@ -99,7 +99,7 @@ export function buildDining3D(
 
   add(design.round ? new THREE.CylinderGeometry(w / 2, w / 2 - 0.008, 0.038, 48)
     : roundedSlab(w, d, 0.037, 0.19), materials.wood, group, 0, 0.746, 0);
-  const tableBase = roundedSlab(w - 0.23, d - 0.24, 0.055, 0.12);
+  const tableBase = design.round ? new THREE.CylinderGeometry(w/2-.12,w/2-.12,.055,40) : roundedSlab(w - 0.23, d - 0.24, 0.055, 0.12);
   add(tableBase, materials.wood, group, 0, 0.704, 0);
   const tableLeg = new THREE.CylinderGeometry(0.031, 0.020, 0.69, 14);
   for (const x of [-1, 1]) {

@@ -143,7 +143,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
 
         <div role="tablist" aria-label="سبک آشپزخانه" className="shrink-0 border-b border-slate-200 px-3 py-2 sm:px-4">
           <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">
-            {STYLE_FAMILIES.map(tab => (
+            {STYLE_FAMILIES.filter(tab=>!smartDesign||tab.id!=='classic').map(tab => (
               <button key={tab.id} id={'style-tab-' + tab.id} data-testid={'style-category-' + tab.id}
                 type="button" role="tab" aria-label={tab.title} aria-selected={activeFamily === tab.id}
                 aria-controls="style-category-panel" disabled={applying}

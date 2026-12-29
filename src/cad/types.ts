@@ -1,3 +1,4 @@
+import type {DecorKind} from './decorCatalog';
 import type { LibraryMdfId, LibraryBacksplashId, LibraryCountertopId, LibraryHandleId, LibraryHandleFinishId } from './assetLibrary';
 import type { CooktopModelId, FridgeModelId, HoodModelId, SinkModelId } from '../hoods/catalog';
 
@@ -234,7 +235,7 @@ export interface CabinetUnit {
 export type DecorShape='square'|'chamfer'|'round';
 export interface CabinetDecor {shape:DecorShape;side:'left'|'right'|'middle';shelves:number;glass:boolean;light:boolean}
 export interface IslandSettings {groupId:string;overhangCm:number;waterfallLeft:boolean;waterfallRight:boolean;finished:boolean;attached?:{wallId:string;boxId:string;side:'left'|'right'};secondary?:boolean}
-export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:'vase'|'plant'|'jar'|'books'|'board'|'coffee'|'stool';surface:'countertop'|'shelf'|'floor';color:string}
+export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:DecorKind;assetId?:string;rotation?:number;surface:'countertop'|'shelf'|'floor';color:string}
 export interface CabinetBox {
   decor?:CabinetDecor;
   id: string;

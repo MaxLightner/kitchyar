@@ -1,3 +1,4 @@
+import {cooktopForWidth} from './cooktopDimensions';
 import { projectedLeaf, frontPanelHandles, hardwareAllowed, normalizeFrontHandle } from './frontLeafModel';
 import { isTallRun, wardrobeHeightSeams, wardrobeSeamClear, maxHingedDoorCm } from './wardrobeGeometry';
 import { builtinInstallation, isUpper as isUpperInstallation } from './builtinInstallation';
@@ -2824,7 +2825,7 @@ export function placeApplianceWithCabinetRules(
     if(overlapsAny(offsetX))return {ok:false,message:'فضای کافی برای دستگاه وجود ندارد'};
     if(directHit)wall.appliances=wall.appliances.filter(a=>a.id!==directHit.id);
     const app:ApplianceItem={id:uid('app'),kind,boxId:targetBox.id,offsetX:offsetX-support.start,width:deckWidth,sinkModel,cornerSide,
-      hoodKind:kind==='gas'?hoodKind:undefined,hoodModel:kind==='gas'&&hoodKind!=='hidden'?opts?.hoodModel??'curved-black':undefined,
+      cooktopModel:kind==='gas'?cooktopForWidth(deckWidth):undefined,hoodKind:kind==='gas'?hoodKind:undefined,hoodModel:kind==='gas'&&hoodKind!=='hidden'?opts?.hoodModel??'curved-black':undefined,
       washingCapacityKg:washingKg,elevY};
     wall.appliances.push(app);
     if(kind==='gas')syncHoodUnitAboveGas(wall,app);
@@ -3046,6 +3047,7 @@ export function placeApplianceWithCabinetRules(
     width:deckWidth,
     sinkModel,
     cornerSide,
+    cooktopModel: kind === 'gas' ? cooktopForWidth(deckWidth) : undefined,
     hoodKind: kind === 'gas' ? hoodKind : undefined,
     hoodModel: kind === 'gas' && hoodKind !== 'hidden' ? opts?.hoodModel ?? 'curved-black' : undefined,
     washingCapacityKg: washingKg,

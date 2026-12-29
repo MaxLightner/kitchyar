@@ -1,0 +1,9 @@
+KitchyAR Smart Decor Assets — source provenance
+
+All bundled 3D assets were obtained from source pages individually declaring CC0 1.0 Universal, which allows commercial use, adaptation and redistribution. See sources.csv and public/models/decor/manifest.json for per-asset URLs, creators and licensing.
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+Poly Haven: https://polyhaven.com/license
+Mint realistic catalog: https://mint.gg/free-3d-models/style/realistic/kitchen
+Prop Commons: https://propcommons.github.io/propcommons/
+
+Origin: prepared, downloadable models; most Mint assets were made with Mint Modeler, and Prop Commons assets are AI-assisted. Poly Haven models are contributed authored assets. We did not model replacements using procedural primitives. Optimizations include geometry reduction, physical scale/orientation, texture resolution 512px max, embedded GLB and offline WebP previews. No source URLs are runtime dependencies and no external calls occur in the catalog. No claim is made that every asset is a photogrammetry scan.

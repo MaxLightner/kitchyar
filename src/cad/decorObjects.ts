@@ -1,30 +1,104 @@
-import type { DecorObject,ProjectState } from './types';
+import type { DecorObject,ProjectState,Wall,CabinetBox } from './types';
 import {uid} from './doorRules';
 import {okDetail} from './detailUnits';
-/** Display-only objects. No manufacturing records; host coordinates resolve
- * at render time, so moving the cabinet moves its decoration. */
+import {decorVariants,resolveDecorModel,type DecorKind,type DecorModel} from './decorCatalog';
+import {getWallVectors} from './cornerLogic';
+import {deriveFloorPolygon} from './floorPolygon';
+type Range=[number,number];
+const intersects=(a:Range,b:Range)=>a[0]<b[1]-.01&&a[1]>b[0]+.01;
+const cut=(spans:Range[],l:number,r:number):Range[]=>spans.flatMap(([x,y])=>l>=y||r<=x?[[x,y]]:[[x,Math.min(y,l)],[Math.max(x,r),y]].filter(([s,e])=>e-s>=10)) as Range[];
+/** Object placement uses its actual catalog footprint and vertical clearance.
+ * Gas and sink are protected with safety buffers; large electrical devices
+ * belong to a dry preparation / coffee zone, not beside the hob or bowl. */
 export function decorateKitchen(project:ProjectState,clear=false){
  const next=structuredClone(project);next.decorObjects=[];
  if(clear)return okDetail(next,'دکور تزئینی پاک شد');
- const palette=next.designStyle==='neoclassic'?['#e7e0d1','#a99076','#68836a']:['#ded8c9','#867364','#5c8069'];
+ const palette=next.designStyle==='neoclassic'?['#e7e0d1','#a99076','#68836a']:['#ded8c9','#867364','#5c8069','#333b3c'];
+ let coffee=false,plant=false,cooking=false;let index=0;const placed = new Set<string>();
+ const add=(b:CabinetBox,m:DecorModel,xCm:number,zCm:number,surface:DecorObject['surface'],yCm=0,rotation=0)=>{placed.add(m.id);next.decorObjects!.push({id:uid('decor'),boxId:b.id,kind:m.kind,assetId:m.id,xCm,zCm,yCm,surface,color:palette[index++%palette.length],rotation});};
+ const choices=(k:DecorKind,surface:DecorObject['surface'])=>decorVariants(k,surface).sort((a,b)=>Number(placed.has(a.id))-Number(placed.has(b.id))||Number(b.id.includes('scan'))-Number(a.id.includes('scan')));
+ const room=deriveFloorPolygon(next.walls);
+ const floorInside=(x:number,y:number)=>{let c=false;for(let i=0,j=room.length-1;i<room.length;j=i++){const a=room[i],b=room[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)c=!c;}return c;};
+ const floorFree=(w:Wall,b:CabinetBox,x:number,z:number,m:DecorModel)=>{
+   const v=getWallVectors(w),p={x:w.x1Cm+v.tx*(b.offsetX+x)+v.nx*z,y:w.y1Cm+v.ty*(b.offsetX+x)+v.ny*z},r=Math.max(m.w,m.d)/2+4;
+   return (!room.length||[[-r,-r],[-r,r],[r,-r],[r,r]].every(([dx,dy])=>floorInside(p.x+dx,p.y+dy)))&&
+   !next.walls.some(w2=>{const v2=getWallVectors(w2),dx=p.x-w2.x1Cm,dy=p.y-w2.y1Cm,along=dx*v2.tx+dy*v2.ty,depth=dx*v2.nx+dy*v2.ny;return w2.boxes.some(q=>q.type!=='wall'&&q.type!=='wall-deep'&&along+r>q.offsetX&&along-r<q.offsetX+q.width&&depth+r>0&&depth-r<q.depth);})&&
+   !(next.columns??[]).some(c=>Math.abs(c.xCm-p.x)<c.widthCm/2+r&&Math.abs(c.yCm-p.y)<c.depthCm/2+r)&&
+   !(next.diningSets??[]).some(c=>Math.hypot(c.xCm-p.x,c.yCm-p.y)<80)&&
+   !next.decorObjects!.filter(o=>o.surface==='floor').some(o=>{const host=next.walls.find(q=>q.boxes.some(b=>b.id===o.boxId)),box=host?.boxes.find(b=>b.id===o.boxId),other=resolveDecorModel(o.kind,o.assetId);if(!host||!box||!other)return false;const t=getWallVectors(host),ox=host.x1Cm+t.tx*(box.offsetX+o.xCm)+t.nx*o.zCm,oy=host.y1Cm+t.ty*(box.offsetX+o.xCm)+t.ny*o.zCm;return Math.hypot(ox-p.x,oy-p.y)<r+Math.max(other.w,other.d)/2+2;});
+ };
+ // First place objects on actual exposed shelves, never hidden inside ordinary
+ // cabinet boxes. Shelves must clear the full model height.
  for(const w of next.walls)for(const b of w.boxes){
-   if(b.cornerAssembly||b.cornerAssemblyOwnerId||b.type==='fridge')continue;
-   const add=(kind:DecorObject['kind'],xCm:number,zCm:number,surface:DecorObject['surface'],yCm=0,index=0)=>next.decorObjects!.push({id:uid('decor'),boxId:b.id,kind,xCm,zCm,yCm,surface,color:palette[index%palette.length]});
-   if(b.decor){
-     // Keep glazed shelves usable and place light display objects within
-     // the visible square portion of a shaped unit.
-     if(b.width>=40&&b.depth>=25){const h=b.height-b.plinth-b.countertopCm;for(let i=1;i<=Math.min(2,b.decor.shelves);i++){const x=b.decor.side==='left'?b.width*.65:b.width*.35;add(i===1?'books':'vase',x,Math.min(16,b.depth*.4),'shelf',h*i/(b.decor.shelves+1)+1.6,i);}}
-     continue;
+   if(!b.decor)continue;
+   const h=b.height-b.plinth-b.countertopCm,bays=b.decor.shelves+1,vertical=h/bays;
+   const available=b.decor.shape==='square'?b.width-8:b.width*.48;
+   for(let i=1;i<=Math.min(3,b.decor.shelves);i++){
+     const list:DecorKind[]=i===1?['books','cup','bowl']:i===2?['succulent','vase','plant','bowl']:['jar','teapot','books'];
+     const m=list.flatMap(k=>choices(k,'shelf')).find(m=>m.h+3<=vertical&&m.w+4<=available&&m.d+4<=b.depth);
+     if(!m)continue;const x=b.decor.side==='left'&&b.decor.shape!=='square'?b.width*.72:b.decor.side==='right'&&b.decor.shape!=='square'?b.width*.28:b.width*.46;
+     add(b,m,x,Math.min(b.depth*.5,b.depth-m.d/2-2),'shelf',vertical*i+1.6);
    }
-   if(b.type!=='base'||!b.countertopCm||b.width<60)continue;
-   let spans=[[b.offsetX+8,b.offsetX+b.width-8]];
-   for(const a of w.appliances.filter(a=>['sink','gas'].includes(a.kind))){
-     const l=a.offsetX-20,r=a.offsetX+a.width+20;spans=spans.flatMap(([x,y])=>l>=y||r<=x?[[x,y]]:[[x,Math.min(y,l)],[Math.max(x,r),y]].filter(([s,e])=>e-s>=55));
-   }
-   for(const [x,y] of spans.filter(([x,y])=>y-x>=55).slice(0,2)){
-     const start=(x+y)/2-b.offsetX-18;add('plant',start,17,'countertop',0,2);add('jar',start+18,16,'countertop',0,0);add('board',start+36,12,'countertop',0,1);
-   }
-   if(w.island?.overhangCm&&b.width>=100&&!w.island.secondary)for(let i=0;i<Math.floor(b.width/60);i++)add('stool',b.width*(i+.5)/Math.floor(b.width/60),-w.island.overhangCm-18,'floor',0,1);
  }
- return okDetail(next,next.decorObjects.length+' شیء تزئینی اضافه شد');
+ // Countertop groups: sort dry spans for coffee zone, proximity to gas for
+ // spice zone, and window/empty area for greenery. Leave a clear front strip.
+ const zones:{w:Wall;b:CabinetBox;span:Range;gasDist:number;sinkDist:number;window:boolean;island:boolean}[]=[];
+ for(const w of next.walls)for(const b of w.boxes){
+   if(b.type!=='base'||!b.countertopCm||b.decor||b.cornerAssembly||b.cornerAssemblyOwnerId||b.width<45)continue;
+   let spans:Range[]=[[b.offsetX+10,b.offsetX+b.width-10]];
+   for(const a of w.appliances.filter(a=>a.kind==='sink'||a.kind==='gas'))spans=cut(spans,a.offsetX-(a.kind==='gas'?38:25),a.offsetX+a.width+(a.kind==='gas'?38:25));
+   for(const [x,y] of spans.filter(([x,y])=>y-x>=30).flatMap(([x,y])=>{const n=Math.ceil((y-x)/110);return Array.from({length:n},(_,i)=>[x+(y-x)*i/n,x+(y-x)*(i+1)/n] as Range);})){
+     const mid=(x+y)/2,distance=(kind:string)=>Math.min(Infinity,...w.appliances.filter(a=>a.kind===kind).map(a=>Math.max(0,a.offsetX-y,x-a.offsetX-a.width)));
+     zones.push({w,b,span:[x,y],gasDist:distance('gas'),sinkDist:distance('sink'),window:(w.openings??[]).some(o=>o.kind==='window'&&mid>=o.offsetX-45&&mid<=o.offsetX+o.width+45),island:!!w.island});
+   }
+ }
+ const used=new Set<typeof zones[number]>();
+ function placeGroup(z:typeof zones[number],kinds:DecorKind[],minClearance=0){
+   if(!kinds.length||next.decorObjects!.length>=16)return false;
+   const {b,w,span}=z;
+   const all=kinds.map(k=>choices(k,'countertop').filter(m=>m.d+10<=b.depth));
+   if(all.some(a=>!a.length))return false;
+   const combos:DecorModel[][]=all.reduce<DecorModel[][]>((a,models)=>a.flatMap(g=>models.map(m=>[...g,m])),[[]]);
+   for(const items of combos){
+     const width=items.reduce((a,b)=>a+b.w,0)+(items.length-1)*5;if(width>span[1]-span[0])continue;
+     let x=(span[0]+span[1]-width)/2;
+     const positions=items.map(m=>{const center=x+m.w/2;x+=m.w+5;return {m,center};});
+     if(positions.some(({m,center})=>{
+       const upper=w.boxes.filter(q=>q.elevY>=b.elevY+b.height&&intersects([center-m.w/2,center+m.w/2],[q.offsetX,q.offsetX+q.width]));
+       return upper.some(q=>q.elevY-(b.elevY+b.height)<m.h+Math.max(3,minClearance));
+     }))continue;
+     for(const {m,center} of positions)add(b,m,center-b.offsetX,Math.min(b.depth-m.d/2-6,Math.max(m.d/2+5,b.depth*.34)),'countertop',0);
+     used.add(z);return true;
+   }
+   return false;
+ }
+ // Coffee away from cooking and splashing, no second microwave if the room
+ // already contains one. A cup is paired with the coffee machine.
+ const dry=[...zones].sort((a,b)=>Number(a.island)-Number(b.island)||Math.min(b.gasDist,b.sinkDist,300)-Math.min(a.gasDist,a.sinkDist,300));
+ for(const z of dry){if(z.gasDist<70||z.sinkDist<55)continue;if(placeGroup(z,['coffee','mug','moka'],4)||placeGroup(z,['coffee','mug'],4)||placeGroup(z,['coffee'],4)){coffee=true;break;}}
+ for(const z of [...zones].sort((a,b)=>a.gasDist-b.gasDist)){
+   if(used.has(z)||!Number.isFinite(z.gasDist)||z.gasDist>185)continue;
+   if(placeGroup(z,['oil','salt','pepper'])||placeGroup(z,['spiceRack','jar'])||placeGroup(z,['pot','jar'])||placeGroup(z,['jar'])){cooking=true;break;}
+ }
+ for(const z of [...zones].sort((a,b)=>a.sinkDist-b.sinkDist)){
+   if(used.has(z))continue;if(placeGroup(z,['board','knifeBlock'])||placeGroup(z,['board','bowl'])||placeGroup(z,['board']))break;
+ }
+ for(const z of [...zones].sort((a,b)=>Number(b.window)-Number(a.window))){
+   if(used.has(z)||z.gasDist<65)continue;if(placeGroup(z,['herbs','bowl'])||placeGroup(z,['plant','bowl'])||placeGroup(z,['succulent'])||placeGroup(z,['plant'])){plant=true;break;}
+ }
+ for(const z of zones.filter(z=>z.island)){if(used.has(z))continue;if(placeGroup(z,['fruitBasket'])||placeGroup(z,['bowl']))break;}
+ // Limited secondary visual accents; never blanket-fill every empty span.
+ for(const z of zones.filter(z=>!used.has(z)).slice(0,2)){
+   if(z.gasDist>=70&&z.sinkDist>=55&&(placeGroup(z,['kettle','cup'])||placeGroup(z,['toaster'])))continue;
+   if(!cooking&&placeGroup(z,['jar','pepper'])){cooking=true;continue;}
+   if(!plant&&z.gasDist>=65&&placeGroup(z,['succulent'])){plant=true;continue;}
+   placeGroup(z,['bowl']);
+ }
+ for(const w of next.walls)for(const b of w.boxes){
+   if(w.island?.overhangCm&&b.width>=100&&!w.island.secondary){
+     const count=Math.floor(b.width/65),k=next.designStyle==='modern'?'stool':'squareStool',m=choices(k,'floor')[0];
+     if(!m)continue;for(let i=0;i<count;i++){const x=b.width*(i+.5)/count,z=-w.island.overhangCm-m.d/2-4;if(floorFree(w,b,x,z,m))add(b,m,x,z,'floor',0,Math.PI);}
+   }
+ }
+ return okDetail(next,next.decorObjects.length+' شیء تزئینی در محل مناسب اضافه شد');
 }

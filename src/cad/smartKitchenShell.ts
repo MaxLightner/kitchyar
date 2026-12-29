@@ -1,3 +1,4 @@
+import type {SmartPins,SmartDetails} from './smartDetailPlanning';
 import { APPLIANCE_CONFIGS, DEFAULT_PROJECT_SETTINGS, FRIDGE_FRAME_CM, FRIDGE_TOP_GAP_CM, FRIDGE_MODELS, SINK_MODELS } from './constants';
 import { resolveCabinetPlacement } from './cabinetPlacement';
 import { detectCornerJunctions, getCornerBlockedZonesForWall } from './cornerLogic';
@@ -20,6 +21,8 @@ export interface SmartShellOptions {
   stylePreset?: KitchenStylePreset;
   upperToCeiling?: boolean;
   upperHeightCm?: number;
+  pins?:SmartPins;
+  details?:SmartDetails;
 }
 type Span = { start:number; end:number };
 const round=(x:number)=>+x.toFixed(2);
@@ -74,13 +77,14 @@ function tryFridge(project:ProjectState,walls:Wall[],options:SmartShellOptions,v
   if(!cfg)return;
   const frame=options.fridgeHasFrame??true,W=cfg.width+(frame?FRIDGE_FRAME_CM*2+2:0),H=cfg.height+FRIDGE_TOP_GAP_CM;
   const junctions=detectCornerJunctions(project.walls,project.cornerOwners);
+  const pin=options.pins?.fridge;
   const candidates=walls.flatMap(w=>{
-    if(w.height<H)return [];
+    if(w.height<H||pin&&pin.wallId!==w.id)return [];
     const top=getWallTopAlignmentCm(w,project.walls,plannedSettings??project.settings);
     return wallFree(project,w,0,top>=H+20?top:H).flatMap(s=>{
       if(s.end-s.start<W+120)return [];
-      const ends=[5*Math.ceil(s.start/5),5*Math.floor((s.end-W)/5)];
-      return ends.map((x,i)=>{
+      const ends=pin?[pin.centerCm-W/2]:[5*Math.ceil(s.start/5),5*Math.floor((s.end-W)/5)];
+      return ends.filter(x=>x>=s.start-.05&&x+W<=s.end+.05).map((x,i)=>{
         // A fridge next to an active perpendicular run would occupy the corner.
         const atCorner=junctions.some(j=>{
           const end=j.wallAId===w.id?j.wallAEnd:j.wallBId===w.id?j.wallBEnd:undefined;
@@ -95,8 +99,8 @@ function tryFridge(project:ProjectState,walls:Wall[],options:SmartShellOptions,v
   // Use the same carve command as manual placement, but never sacrifice an
   // existing appliance, tall column or authored corner assembly.
   if(options.equipment?.includes('fridge')&&!candidates.length){
-    for(const w of walls)for(const b of w.boxes.filter(b=>b.type==='base'&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&b.width>=W+120)){
-      for(const x of [b.offsetX,b.offsetX+b.width-W]){
+    for(const w of walls.filter(w=>!pin||pin.wallId===w.id))for(const b of w.boxes.filter(b=>b.type==='base'&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&b.width>=W+120)){
+      for(const x of (pin?[pin.centerCm-W/2]:[b.offsetX,b.offsetX+b.width-W]).filter(x=>x>=b.offsetX-.05&&x+W<=b.offsetX+b.width+.05)){
         if(junctions.some(j=>{
           const end=j.wallAId===w.id?j.wallAEnd:j.wallBId===w.id?j.wallBEnd:undefined;
           return end==='start'?x<64:end==='end'?x+W>w.length-64:false;
@@ -126,6 +130,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
   const candidates:Array<{wall:Wall;box:CabinetBox;x:number;score:number;cornerPenalty:number}>=[];
   const junctions=detectCornerJunctions(project.walls,project.cornerOwners);
   const cooking=kind==='sink'||kind==='gas';
+  const pin=options.pins?.[kind];
   const cornerPenalty=(wall:Wall,x:number)=>{
     if(!cooking)return 0;
     const active=(end:'start'|'end')=>junctions.some(j=>{
@@ -137,6 +142,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
     return left+right;
   };
   for(const wall of walls){
+    if(pin&&pin.wallId!==wall.id)continue;
     const zones=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners);
     for(const b of wall.boxes.filter(b=>b.type==='base'&&!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId)){
       const u=getBoxEquipmentFrontSpan(b,zones);
@@ -151,7 +157,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
         if(sp.end-sp.start<width-.1)continue;
         // Prefer a meaningful worktop to either side (no leftover sliver).
         const center=(sp.start+sp.end-width)/2;
-        const positions=[sp.start,sp.end-width,center,...[30,45,60,90].flatMap(k=>[sp.start+k,sp.end-width-k])]
+        const positions=(pin?[pin.centerCm-width/2]:[sp.start,sp.end-width,center,...[30,45,60,90].flatMap(k=>[sp.start+k,sp.end-width-k])])
           .filter(x=>x>=sp.start-.05&&x+width<=sp.end+.05)
           .filter(x=>kind==='washing'||kind==='dishwasher'||[x-sp.start,sp.end-x-width].every(g=>g<.1||g>=30-.1));
         for(const x of positions){
@@ -175,6 +181,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
     const r=placeApplianceWithCabinetRules(trial,project.walls.map(w=>w.id===trial.id?trial:w),kind,target,c.x,project.cornerOwners,project.settings?.defaultHoodKind??'chimney',
       {customWidth:width,sinkModel:kind==='sink'?options.sinkModel??'steel-2':undefined,avoidSinkTray:!allowTray});
     if(!r.ok||!r.appliance||r.replaced)continue;
+    if(pin&&Math.abs(r.appliance.offsetX+r.appliance.width/2-pin.centerCm)>2)continue;
     if(isLaundryMachine(r.appliance)&&trial.appliances.some(s=>s.kind==='sink'&&(sinkMachineConflict(r.appliance!,s,trial)||!allowTray&&overlapsSinkDeck(r.appliance!,s))))continue;
     const zones=getCornerBlockedZonesForWall(trial,project.walls.map(w=>w.id===trial.id?trial:w),project.cornerOwners);
     const u=getBoxEquipmentFrontSpan(target,zones),support=applianceSupport(r.appliance,trial);
@@ -204,18 +211,19 @@ function addRequestedAppliances(project:ProjectState,walls:Wall[],options:SmartS
 function addBuiltIns(project:ProjectState,walls:Wall[],options:SmartShellOptions) {
   for(const kind of ['builtin-oven','microwave'] as const){
     if(!options.equipment?.includes(kind)||hasEquipment(project,kind))continue;
-    const candidates=walls.flatMap(w=>w.boxes.filter(b=>!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&
+    const pin=options.pins?.[kind];
+    const candidates=walls.filter(w=>!pin||pin.wallId===w.id).flatMap(w=>w.boxes.filter(b=>!b.decor&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&
       (b.type==='tall'||kind==='builtin-oven'&&b.type==='base'||kind==='microwave'&&(b.type==='wall'||b.type==='wall-deep'))).flatMap(b=>{
       const gas=w.appliances.find(a=>a.kind==='gas'&&a.offsetX>=b.offsetX&&a.offsetX+a.width<=b.offsetX+b.width);
       const width=APPLIANCE_CONFIGS[kind].width;
-      return [{w,b,x:kind==='builtin-oven'&&b.type==='base'&&gas?gas.offsetX+(gas.width-width)/2:b.offsetX,
+      return [{w,b,x:pin?pin.centerCm-width/2:kind==='builtin-oven'&&b.type==='base'&&gas?gas.offsetX+(gas.width-width)/2:b.offsetX,
         score:b.type==='tall'?0:gas&&kind==='builtin-oven'?1:2}];
     })).sort((a,b)=>a.score-b.score);
     for(const c of candidates){
       if(c.b.type==='base'&&!c.w.appliances.some(a=>a.kind==='gas'&&a.offsetX<=c.x+.1&&a.offsetX+a.width>=c.x+APPLIANCE_CONFIGS[kind].width-.1))continue;
       const trial:Wall=JSON.parse(JSON.stringify(c.w));
       const r=placeApplianceWithCabinetRules(trial,project.walls.map(w=>w.id===trial.id?trial:w),kind,trial.boxes.find(b=>b.id===c.b.id)!,c.x,project.cornerOwners,project.settings?.defaultHoodKind??'chimney');
-      if(r.ok&&r.appliance&&!r.replaced&&trial.appliances.length===c.w.appliances.length+1){r.appliance.smartGenerated=true;Object.assign(c.w,trial);break;}
+      if(r.ok&&r.appliance&&!r.replaced&&(!pin||Math.abs(r.appliance.offsetX+r.appliance.width/2-pin.centerCm)<=2)&&trial.appliances.length===c.w.appliances.length+1){r.appliance.smartGenerated=true;Object.assign(c.w,trial);break;}
     }
   }
 }
@@ -257,7 +265,7 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
   const language=options.stylePreset?.smartLayout??'balanced';
   let tallSettings:ProjectSettings={...st,wallCabHeightCm:options.upperHeightCm??(stepped?Math.max(100,st.wallCabHeightCm):language==='integrated'?Math.max(90,st.wallCabHeightCm):st.wallCabHeightCm)};
   const plannedTop=(w:Wall)=>getWallTopAlignmentCm(w,project.walls,tallSettings);
-  const ranked=project.walls.map(w=>({w,space:wallFree(project,w,0,st.baseHeightCm).reduce((s,i)=>s+i.end-i.start,0)}))
+  const ranked=project.walls.filter(w=>!w.cabinetAxis).map(w=>({w,space:wallFree(project,w,0,st.baseHeightCm).reduce((s,i)=>s+i.end-i.start,0)}))
     .filter(r=>r.space>=60).sort((a,b)=>b.space-a.space);
   // Keep a connected 1–3 wall layout; leave the entry side free rather than fill every wall.
   const primary=ranked[variant%2===1&&ranked.length>1?1:0]?.w;
@@ -269,6 +277,7 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
     const neighbor=ranked.find(({w,space})=>space>=120&&!selected.includes(w)&&selected.some(a=>junctions.some(j=>(j.wallAId===a.id&&j.wallBId===w.id)||(j.wallBId===a.id&&j.wallAId===w.id))));
     if(!neighbor)break;selected.push(neighbor.w);
   }
+  for(const pin of Object.values(options.pins??{})){const w=ranked.find(r=>r.w.id===pin.wallId)?.w;if(w&&!selected.includes(w))selected.push(w);}
   if(options.upperToCeiling){
     const commonTop=Math.min(...selected.map(w=>w.height));
     if(commonTop>st.wallCabElevCm+45)tallSettings={...tallSettings,wallCabHeightCm:commonTop-st.wallCabElevCm};
@@ -294,6 +303,7 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
         const fromRight=s.end<w.length-65||!endBlocked('end');
         if(!fromLeft&&!fromRight)continue;
         const start=fromLeft?s.start:s.end-width;
+        if(Object.entries(options.pins??{}).some(([k,p])=>p.wallId===w.id&&k!=='fridge'&&k!=='builtin-oven'&&k!=='microwave'&&p.centerCm+60>start&&p.centerCm-60<start+width))continue;
         if(addRun(project,w,'tall',{start,end:start+width},false,tallSettings).length){break;}
       }
       if(w.boxes.some(b=>b.type==='tall'&&b.smartGenerated))break;

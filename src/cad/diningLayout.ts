@@ -33,3 +33,13 @@ export function diningLayout(seats: DiningSeats, shape: 'round' | 'rect' = 'rect
 export function snapDiningPosition(xCm: number, yCm: number) {
   return { xCm: Math.round(xCm / 5) * 5, yCm: Math.round(yCm / 5) * 5 };
 }
+
+/** Conservative plan envelope covers the table AND all chairs, in cm.
+ * This is shared by the smart wizard and island collision check. */
+export function diningFootprint(item:import('./types').FloorFurniture){
+ const layout=item.kind==='tv'?null:diningLayout(item.seats,item.shape);
+ const w=layout?Math.max(layout.width/2,...layout.chairs.map(c=>Math.abs(c.x)+28)):90;
+ const d=layout?Math.max(layout.depth/2,...layout.chairs.map(c=>Math.abs(c.z)+28)):21;
+ const a=item.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ return [[-w,-d],[w,-d],[w,d],[-w,d]].map(([x,y])=>({x:item.xCm+c*x-s*y,y:item.yCm+s*x+c*y}));
+}
