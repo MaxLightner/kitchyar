@@ -88,6 +88,35 @@ test('drawer pencil range changes multiple columns and tall drawers stay below d
  assert(applyHorizontalPencil(w,b,10,90,40,'equal3')>0);
  synchronizeLiveUnitLayouts(old,p);
  assert(b.doors.every(d=>d.kind==='door'&&d.lowerDrawers?.heightCm===60&&d.lowerDrawers.count===3));
+ const parts=collectCutMasterParts(p).filter(part=>part.boxId===b.id);
+ for(const d of b.doors){
+   const stack=getDoorFrontPanels(b,d,w).find(panel=>panel.compartmentKey==='wardrobe-bottom');
+   assert(stack&&stack.trimBottom===0);
+   assert.equal(parts.filter(part=>part.sourceItemId===d.id&&part.category==='DRAWER_FRONT').length,3);
+   assert(parts.some(part=>part.sourceItemId===d.id&&part.category==='DOOR'));
+ }
+});
+
+test('a point pencil applies a drawer pattern to one physical tall leaf',()=>{
+ const {p,w}=example();const b=createEmptyBox('tall',0,100);b.height=220;w.boxes.push(b);initializeProjectUnits(p);
+ b.doors=[{id:'front-left',startCm:0,widthCm:50,kind:'door',drawerRatios:[],hingeSide:'left'},
+   {id:'front-right',startCm:50,widthCm:50,kind:'door',drawerRatios:[],hingeSide:'right'}];
+ const [left,right]=b.doors, untouched=structuredClone(right);
+ const original=getDoorFrontPanels(b,left,w);
+ const lower=original[0], upper=original[1];
+ assert(lower&&upper);
+ assert.equal(applyHorizontalPencil(w,b,25,25,70,'equal3'),1);
+ assert.deepEqual(b.doors[1],untouched);
+ assert.equal(left.lowerDrawers,undefined);
+ const after=getDoorFrontPanels(b,left,w);
+ assert.equal(after[0].door.id,lower.door.id);
+ assert.deepEqual(after[0].door.drawerRatios,[1/3,2/3]);
+ assert.equal(after[0].trimTop,lower.trimTop);
+ assert.deepEqual(after[1].door.id,upper.door.id);
+ assert.equal(after[1].trimBottom,upper.trimBottom);
+ const parts=collectCutMasterParts(p).filter(part=>part.boxId===b.id&&part.category==='DRAWER_FRONT');
+ assert.equal(parts.length,3);
+ assert(parts.every(part=>part.sourceItemId===left.id));
 });
 
 test('pencil leaves retain separate handles, finishes and physical cut parts',()=>{

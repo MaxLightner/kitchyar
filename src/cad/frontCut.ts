@@ -224,6 +224,24 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
   let count=0;
   const ids=new Set<string>();
   const original=[...box.doors];
+  const overlapsAppliance=(d:DoorUnit)=>wall.appliances.some(a=>a.boxId===box.id&&
+    a.offsetX<left+(d.startCm+d.widthCm)*scale&&a.offsetX+a.width>left+d.startCm*scale);
+  // A sweep across ordinary tall columns is the lower-stack operation.
+  // Local edits and sweeps over customized fronts keep their leaf targets.
+  if(tall&&mode!=='free'&&mode!=='single'){
+    const columns=original.filter(d=>Math.min(high,d.startCm+d.widthCm)-Math.max(low,d.startCm)>.01);
+    const drawers=mode==='equal4'?4:3;
+    if(columns.length>1&&h>=drawers*20+30&&columns.every(d=>
+      safe(d)&&!overlapsAppliance(d)&&d.kind==='door'&&!d.drawerRatios.length&&!d.drawerBand&&
+      !d.lowerDrawers?.inside&&!d.frontLeafIds?.length&&!Object.keys(d.frontLeafSettings??{}).length&&
+      (!d.hardwareKind||d.hardwareKind==='hinged'||d.hardwareKind==='push-to-open')
+    )){
+      for(const d of columns){
+        d.lowerDrawers={inside:false,count:drawers,heightCm:drawers*20,layout:mode==='stepped3'?'stepped':'equal'};
+      }
+      return columns.length;
+    }
+  }
   for(const d of original){
     if(ids.has(d.id)||!hit(d)||!safe(d))continue;
     if(mode==='free'){
@@ -261,7 +279,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
     if(tall){
       const panel=getDoorFrontPanels(box,d,wall).find(p=>y>=bottom+p.trimBottom&&y<=top-p.trimTop);
       if(!panel||panel.door.hardwareKind==='lift-bifold'||panel.door.hardwareKind==='pantry-pullout')continue;
-      if(wall.appliances.some(a=>a.boxId===box.id&&a.offsetX<left+(d.startCm+d.widthCm)*scale&&a.offsetX+a.width>left+d.startCm*scale))continue;
+      if(overlapsAppliance(d))continue;
       const span=h-panel.trimTop-panel.trimBottom;
       const edges=[0,...ratios,1];
       const minimum=Math.min(...edges.slice(1).map((r,i)=>(r-edges[i])*span));
