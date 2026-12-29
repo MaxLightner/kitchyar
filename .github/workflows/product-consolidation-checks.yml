@@ -1,0 +1,44 @@
+name: Product consolidation checks
+on:
+  push:
+    branches: [fix/product-consolidation-20261230]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run test:manufacturing
+      - run: bun run build
+      - name: Install isolated UI test tooling
+        run: |
+          mkdir -p "$RUNNER_TEMP/kitchyar-ui"
+          printf '{"private":true}\n' > "$RUNNER_TEMP/kitchyar-ui/package.json"
+          npm install --prefix "$RUNNER_TEMP/kitchyar-ui" --no-save playwright@1.51.1
+          "$RUNNER_TEMP/kitchyar-ui/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real tablet-size browser interaction tests
+        run: |
+          bun run preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/kitchyar-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4173/kitchyar/ > /dev/null; then break; fi
+            sleep 1
+          done
+          KITCHYAR_PLAYWRIGHT_PREFIX="$RUNNER_TEMP/kitchyar-ui" node tools/verify-product-interactions.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: product-ui-screenshots
+          path: product-ui-test/
+          if-no-files-found: ignore

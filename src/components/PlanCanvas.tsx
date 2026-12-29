@@ -1400,24 +1400,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       const dist = Math.hypot(dx, dy);
       const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
       const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      const distDelta = Math.abs(dist - touchPinch.current.dist);
-      const isPlanCyclableTool =
-        tool === 'cab-draw' ||
-        tool === 'fridge' ||
-        tool === 'sink' ||
-        tool === 'gas' ||
-        tool === 'appliance' ||
-        tool === 'opening' || (tool === 'dining' && furnitureKind === 'dining');
-      if (distDelta <= 22 && isPlanCyclableTool) {
-        setPlanHoverClientPt({ x: midX, y: midY });
-        const stepDelta = midY - touchPinch.current.lastStepY;
-        touchPinch.current.lastStepY = midY;
-        const pacedDir = gestureStepperRef.current.consumeTouchDelta(stepDelta);
-        if (pacedDir !== 0) {
-          stepPlanToolOption(pacedDir);
-        }
-        return;
-      }
+      // Two fingers always navigate the plan; tool options are explicit controls.
       const ratio = dist / Math.max(10, touchPinch.current.dist);
       setPlanScale(
         +Math.max(0.15, Math.min(1.8, touchPinch.current.origScale * ratio)).toFixed(2)

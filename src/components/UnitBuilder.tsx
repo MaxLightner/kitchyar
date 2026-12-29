@@ -294,9 +294,6 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
        <button className={btn} aria-pressed={open} onClick={()=>{setDoors(true);setOpen(v=>!v);}}>{open?<DoorClosed size={17}/>:<DoorOpen size={17}/>}{open?'بستن همه':'باز کردن همه'}</button>
        {([-1,1] as const).map(dir=><button key={dir} className={btn} aria-label={dir<0?'واگرد':'انجام مجدد'}
          disabled={dir<0?!canUndo:!canRedo} onClick={()=>{setNotice(null);historyStep(dir);}}>{dir<0?<Undo2 size={18}/>:<Redo2 size={18}/>}</button>)}
-       <button className={btn} onClick={()=>setCornerForm(v=>!v)}>یونیت کنج</button>
-       <button className={btn} onClick={()=>setPreview('wardrobe')}>کمدساز کامل و کنج ۴۵°</button>
-       <button className={btn} onClick={()=>setPreview('corner')}>کنج قدی</button>
      </>}
      {preview&&<span>پیش‌نمایش مستقل · تغییرات این بخش در پروژه ثبت نمی‌شود.</span>}
    </header>
