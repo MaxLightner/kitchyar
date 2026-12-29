@@ -4772,7 +4772,7 @@ export default function App() {
         </section>
       </div>}
       {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartDetails(d=>({...d,decor:referenceDetails(preset).decor}));setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
-      {overlap && tool === 'select' && !dialogOpen && (
+      {overlap && (tool === 'select' || tool === 'eraser') && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
       {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex max-w-[90vw] flex-wrap items-center justify-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg">
