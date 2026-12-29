@@ -53,6 +53,7 @@ interface TopBarProps {
   isFullscreen?: boolean;
   onOpenStyles?: () => void;
   onSmartDesign?: () => void;
+  onFixtures?:()=>void;
   onSmartDecor?: () => void;
   onSmartAlternative?: () => void;
   onSmartUnitize?: () => void;
@@ -110,6 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   isFullscreen = false,
   onOpenStyles,
   onSmartDesign,
+  onFixtures,
   onSmartDecor,
   onSmartAlternative,
   onSmartUnitize,
@@ -224,6 +226,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>طراحی هوشمند</span>
               </button>
             )}
+            {onFixtures&&<button type="button" onClick={onFixtures} className="h-8 shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-2 text-[13px] font-bold text-amber-900">نور و جزئیات</button>}
             {onSmartDecor&&<button type="button" data-testid="smart-decor-btn" onClick={onSmartDecor} title="چیدمان هوشمند تزئینات" className="h-8 px-2.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-[13px] font-extrabold inline-flex items-center gap-1 shrink-0"><Sparkles className="w-3.5 h-3.5"/>دکور هوشمند</button>}
 
 

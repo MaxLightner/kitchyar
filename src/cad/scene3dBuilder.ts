@@ -1,3 +1,4 @@
+import {addFixtures} from "./fixtureScene";
 import {buildCeiling3D} from './ceiling3d';
 import {cooktopForWidth,cooktopPhysicalWidth} from './cooktopDimensions';
 import {makeDecorObject} from './decorObjectMeshes';
@@ -271,6 +272,11 @@ export function disposeObject3D(root: THREE.Object3D): void {
 
   root.traverse((obj) => {
     if (obj.userData.decorAnchor) obj.userData.decorDisposed=true;
+    if(obj.userData.fixtureInstance){ // Templates own the geometry and textures.
+      const mat=(obj as THREE.Mesh).material;
+      for(const m of Array.isArray(mat)?mat:[mat])materials.add(m);
+      return;
+    }
     if (obj.userData.sharedDecorTemplate) return; // cache owns immutable GLB resources
     if (obj instanceof THREE.InstancedMesh) obj.dispose();
     if (obj.userData.kitchenOcclusionTexture instanceof THREE.Data3DTexture) {
@@ -935,6 +941,7 @@ export function buildKitchen3DScene(
   const ceilingIntensity = project.settings?.ceilingAreaIntensity ??
     (project.settings?.ceilingLightIntensities?.[0] ?? 12);
   const ceilingControls = addCeilingFillLights(root, vertices, ceilingHeightM, ceilingIntensity);
+  addFixtures(root,project,b=>matPack.getCabinetBodyMaterial(b.finish||defaultCabFinish,b),opts.onTextureReady);
   if(project.ceiling){const ceiling=buildCeiling3D(project,matPack.getDoorMaterial(project.ceiling.finish,'flat',false,false));root.add(ceiling.group);interactables.push(...ceiling.hits);}
   const kitchenLightMode = getKitchenCabinetLightMode(project);
 

@@ -488,6 +488,7 @@ export interface ProjectState {
   measureRulers?: import('./ruler').MeasureRuler[];
   columns?: RoomColumn[];
   diningSets?: FloorFurniture[];
+  fixtures?: import("./fixtureDetails").Fixture[];
   decorObjects?:DecorObject[];
   selectedDiningId?: string | null;
   cornerOwners: Record<string, string>;

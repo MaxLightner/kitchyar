@@ -1,3 +1,4 @@
+import {FixturePicker} from "./components/FixturePicker";
 import {alignSelectedUnits,type AlignResult} from './cad/alignUnits';
 import {createKitchenCeiling,type KitchenCeiling} from './cad/ceiling';
 import {defaultKitchenRegion} from './cad/kitchenRegion';
@@ -480,6 +481,7 @@ export default function App() {
   }, []);
 
   const [viewMode, setViewMode] = useState<ViewMode>('2d');
+  const [fixturesOpen,setFixturesOpen]=useState(false);
   const [tool, setTool] = useState<ToolId>('select');
   const [pendingTransition,setPendingTransition]=useState<(()=>void)|null>(null);
   const [placementResetSeq,setPlacementResetSeq]=useState(0);
@@ -3626,7 +3628,7 @@ export default function App() {
     );
   }
 
-  const dialogOpen = Boolean(newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null || pendingTransition!==null);
+  const dialogOpen = Boolean(fixturesOpen || newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null || pendingTransition!==null);
   const setBoxAppearance = (patch: { color?: string; texture?: CabinetTextureId } & SurfaceFinishPatch) => {
     if (!activeBox || activeBox.type === 'fridge') return;
     commitState(prev => ({...prev, walls: prev.walls.map(w => ({...w, boxes: w.boxes.map(b => b.type !== 'fridge' && (applyAll || b.id === activeBox.id) ? {...b,...patch} : b)}))}), true);
@@ -3727,6 +3729,7 @@ export default function App() {
         onToggleFullscreen={handleToggleFullscreen}
         onOpenStyles={() => setStyleGalleryOpen(true)}
         onSmartDesign={openSmartDesign}
+        onFixtures={()=>requestTransition(()=>setFixturesOpen(true))}
         onSmartDecor={()=>{requestDecorPersistence();requestTransition(()=>{const source=getProject(),r=decorateKitchen(source);if(r.ok){commitState(r.next,true,source);confirmDraft();}showToast(r.message);});}}
         onNewProject={() => requestTransition(()=>handleCreateAndOpenProject('2d'))}
         onUndo={handleUndo}
@@ -4775,6 +4778,9 @@ export default function App() {
         </section>
       </div>}
       {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartDetails(d=>({...d,decor:referenceDetails(preset).decor}));setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
+      {fixturesOpen&&<FixturePicker project={project} close={()=>setFixturesOpen(false)} save={fixtures=>{
+        const source=getProject();commitState({...cloneProject(source),fixtures},true,source);confirmDraft();setFixturesOpen(false);showToast("جزئیات ثبت شد");
+      }}/> }
       {overlap && (tool === 'select' || tool === 'eraser') && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
