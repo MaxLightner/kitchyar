@@ -94,6 +94,9 @@ export function applyFrontCut(box: CabinetBox, cut: FrontCut) {
     const stackingHinges = source.frontCutHinges || source.kind === 'door' || source.kind === 'open';
     const door: DoorUnit = { ...source, kind: source.kind === 'drawer' ? 'drawer' : 'lift',
       frontLeafIds:source.kind==='drawer'?undefined:nextIds,frontCutHinges: stackingHinges, drawerRatios: [...source.drawerRatios, cut.ratio].sort((a, b) => a - b) };
+    if(source.kind==='door'&&!source.drawerRatios.length){
+      door.cutMount={hardwareKind:source.hardwareKind,handles:handles.map(({id,orient,xRatio,yRatio})=>({id,orient,xRatio,yRatio}))};
+    }
     box.doors = [...others, door].sort((a, b) => a.startCm - b.startCm);
     if (canDoorOpenIn3D(box, source, cut.row)) {
       box.handles = [...box.handles.map(handle => handle.doorId === source.id && handle.rowIndex > cut.row
@@ -170,7 +173,15 @@ export function removeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string
  if(door.kind==='drawer'&&mergedHeight>60)return {ok:false,message:'ارتفاع کشوی ادغام‌شده بیش از ۶۰ سانت است'};
  const ids=door.frontLeafIds;const removed=ids?.[idx+1];door.drawerRatios.splice(idx,1);if(ids)ids.splice(idx+1,1);
  if(removed&&door.frontLeafSettings)delete door.frontLeafSettings[removed];
- if(!door.drawerRatios.length&&door.kind==='lift'){door.kind='door';door.frontCutHinges=false;door.frontLeafIds=undefined;door.frontLeafSettings=undefined;door.hardwareKind=undefined;door.tallDoorSplit=false;}
+ if(!door.drawerRatios.length&&door.kind==='lift'){door.kind='door';door.frontCutHinges=false;door.frontLeafIds=undefined;door.frontLeafSettings=undefined;door.hardwareKind=door.cutMount?.hardwareKind;door.tallDoorSplit=false;
+   // Restore surviving hardware only. Do not recreate intentionally deleted handles.
+   for(const mount of door.cutMount?.handles??[]){
+     const h=box.handles.find(h=>h.doorId===door.id&&h.id===mount.id&&h.rowIndex===0);
+     if(h)Object.assign(h,mount);
+   }
+   delete door.cutMount;
+   delete original.cutMount;
+ }
  box.handles=box.handles.filter(hh=>hh.doorId!==door.id||hh.rowIndex!==idx+1).map(hh=>hh.doorId===door.id&&hh.rowIndex>idx+1?{...hh,rowIndex:hh.rowIndex-1}:hh);
  Object.assign(original,door);return {ok:true,message:'خط تقسیم حذف شد و دو بخش ادغام شدند'};
 }
@@ -253,7 +264,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
     }else{
       d.kind='drawer';d.drawerRatios=ratios;d.drawerBand=undefined;d.lowerDrawers=undefined;d.frontCutHinges=false;
     }
-    d.hardwareKind=undefined;d.hingeSide=undefined;d.frontLeafIds=undefined;d.frontLeafSettings=undefined;
+    delete d.cutMount;d.hardwareKind=undefined;d.hingeSide=undefined;d.frontLeafIds=undefined;d.frontLeafSettings=undefined;
     box.handles=box.handles.filter(v=>v.doorId!==d.id);
     count++;ids.add(d.id);
   }
