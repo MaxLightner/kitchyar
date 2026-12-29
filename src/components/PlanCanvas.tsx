@@ -2401,7 +2401,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
         {tool === 'move' && displayWalls.map(w => {
           const v = getWallVectors(w);
-          return <g key={w.id} data-wall-move={w.id} aria-label="جابجایی دیوار با متعلقات" style={{ cursor: 'grab' }} transform={`translate(${(w.x1Cm + w.x2Cm) * s / 2 - v.nx * 26}, ${(w.y1Cm + w.y2Cm) * s / 2 - v.ny * 26})`}>
+          return <g key={w.id} data-wall-click={w.id} data-wall-move={w.id} aria-label="جابجایی دیوار با متعلقات" style={{ cursor: 'grab' }} transform={`translate(${(w.x1Cm + w.x2Cm) * s / 2 - v.nx * 26}, ${(w.y1Cm + w.y2Cm) * s / 2 - v.ny * 26})`}>
             <circle r={22} fill="transparent" />
             <circle r={14} fill="#ffffff" stroke="#4f46e5" strokeWidth={2} />
             <path d="M-8 0H8M0-8V8M-8 0l3-3m-3 3l3 3M8 0L5-3m3 3L5 3M0-8l-3 3m3-3l3 3M0 8l-3-3m3 3l3-3" fill="none" stroke="#4f46e5" strokeWidth={1.5} strokeLinecap="round" />
