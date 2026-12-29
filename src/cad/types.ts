@@ -120,6 +120,8 @@ export interface DoorUnit {
   drawerRatios: number[];
   /** Stacked facade panels from the division pencil swing sideways instead of lifting. */
   frontCutHinges?: boolean;
+  /** Original mounting before a free horizontal cut normalizes the leaf handles. */
+  cutMount?: { hardwareKind?: HardwareKind; handles: Pick<HandleItem,'id'|'orient'|'xRatio'|'yRatio'>[] };
   /** Stable identities for independently editable horizontal leaves, top to bottom. */
   frontLeafIds?: string[];
   frontLeafSettings?: Record<string, FrontLeafSettings>;
