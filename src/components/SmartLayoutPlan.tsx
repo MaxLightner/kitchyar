@@ -18,6 +18,10 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  const region=details.region??defaultKitchenRegion(project);
  const [size,setSize]=useState({w:600,h:340});
  const areaDrag=useRef<{kind:'move'|'resize';start:{x:number;y:number};region:KitchenRegion;scale:number}|null>(null);
+ const [dragPoint,setDragPoint]=useState<{x:number;y:number;label:string}|null>(null);
+ const [regionPreview,setRegionPreview]=useState<KitchenRegion|null>(null);
+ const gestureId=useRef<number|null>(null);
+ const placeOnTap=useRef(false);
  const svg=useRef<SVGSVGElement>(null),drag=useRef<SmartEquipment|'island'|'peninsula'|'dining'|null>(null);
  useEffect(()=>{if(!svg.current)return;const obs=new ResizeObserver(([e])=>setSize({w:Math.max(240,e.contentRect.width),h:Math.max(280,e.contentRect.height)}));obs.observe(svg.current);return()=>obs.disconnect();},[walls.length>0]);
  const suggested=useMemo(()=>{
@@ -25,15 +29,17 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  },[project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,region.x,region.y,region.width,region.height,pins,details,upperToCeiling,upperHeightCm]);
  const widths=(kind:SmartEquipment)=>kind==='fridge'?FRIDGE_MODELS[fridgeModel].width+(fridgeHasFrame?2*FRIDGE_FRAME_CM+2:0):kind==='sink'?SINK_MODELS[sinkModel].width:kind==='gas'?gasWidth:APPLIANCE_CONFIGS[kind].width;
  const anchor=(w:Wall,cm:number,depth:number)=>{const v=getWallVectors(w);return {x:w.x1Cm+v.tx*cm+v.nx*depth,y:w.y1Cm+v.ty*cm+v.ny*depth};};
+ const missing:SmartEquipment[]=[];
  const markers=Object.keys(labels).flatMap(k=>{
    const kind=k as SmartEquipment;const actual=project.walls.find(w=>kind==='fridge'?w.boxes.some(b=>b.type==='fridge'):w.appliances.some(a=>a.kind===kind));
    if(!actual&&!equipment.includes(kind))return [];
    const wall=actual??suggested.walls.find(w=>kind==='fridge'?w.boxes.some(b=>b.type==='fridge'):w.appliances.some(a=>a.kind===kind));
    const ob=kind==='fridge'?wall?.boxes.find(b=>b.type==='fridge'):wall?.appliances.find(a=>a.kind===kind);
    const pin=!actual?pins[kind]:undefined;
-   const pos=pin??(wall&&ob?{wallId:wall.id,centerCm:ob.offsetX+ob.width/2}:walls.length?{wallId:walls[0].id,centerCm:Math.min(walls[0].length/2,widths(kind)/2+30+equipment.indexOf(kind)*50)}:undefined);
+   if(!wall||!ob){missing.push(kind);return [];}
+   const pos={wallId:wall.id,centerCm:ob.offsetX+ob.width/2};
    const w=walls.find(q=>q.id===pos?.wallId);
-   return w&&pos?[{kind,w,pos,wcm:actual&&ob?ob.width:widths(kind),fixed:!!actual,pinned:!!pin}]:[];
+   return w&&pos?[{kind,w,pos,wcm:ob.width,fixed:!!actual,pinned:!!pin}]:[];
  });
  const points=[...walls.flatMap(w=>[{x:w.x1Cm,y:w.y1Cm},{x:w.x2Cm,y:w.y2Cm}]),{x:region.x,y:region.y},{x:region.x+region.width,y:region.y+region.height}],minX=Math.min(...points.map(p=>p.x))-12,maxX=Math.max(...points.map(p=>p.x))+12,minY=Math.min(...points.map(p=>p.y))-12,maxY=Math.max(...points.map(p=>p.y))+12;
  const rail=Math.min(102,size.w*.28),scale=Math.max(.05,Math.min((size.w-2*rail)/(maxX-minX),(size.h-42)/(maxY-minY))),ox=(size.w-(maxX-minX)*scale)/2-minX*scale,oy=(size.h-(maxY-minY)*scale)/2-minY*scale;
@@ -71,14 +77,59 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  return <div className="space-y-2">
  <div className="flex items-center justify-between"><h3 className="font-bold text-sm">جانمایی کلی تجهیزات و فاصله‌ها</h3><span className="text-xs text-slate-500">پلان اولیه، بدون تقسیم یونیت</span></div>
  <svg ref={svg} data-testid="smart-layout-plan" viewBox={`0 0 ${size.w} ${size.h}`} className="w-full h-[340px] rounded-lg bg-slate-100 border touch-none select-none" style={{touchAction:'none'}}
- onPointerDown={e=>{const area=(e.target as Element).closest('[data-region]')?.getAttribute('data-region');if(area){const p=world(e);if(p){areaDrag.current={kind:area==='resize'?'resize':'move',start:{x:e.clientX,y:e.clientY},region:{...region},scale};e.currentTarget.setPointerCapture(e.pointerId);}return;}const k=(e.target as Element).closest('[data-plan-item]')?.getAttribute('data-plan-item') as typeof selected;const target=k??selected;if(!target||markers.some(m=>m.kind===target&&m.fixed))return;setSelected(target);drag.current=target;e.currentTarget.setPointerCapture(e.pointerId);if(!k){const p=world(e);if(p)place(target,p.x,p.y);}}}
- onPointerMove={e=>{if(areaDrag.current){const p=world(e),a=areaDrag.current;if(p){const dx=(e.clientX-a.start.x)/a.scale,dy=(e.clientY-a.start.y)/a.scale,r=a.region;const n=a.kind==='move'?{...r,x:Math.round(r.x+dx),y:Math.round(r.y+dy)}:{...r,width:Math.max(100,Math.round(r.width+dx)),height:Math.max(100,Math.round(r.height+dy))};onDetails({...details,region:n});}return;}if(!drag.current)return;const p=world(e);if(p)place(drag.current,p.x,p.y);}}
- onPointerUp={()=>{drag.current=null;areaDrag.current=null;}} onPointerCancel={()=>{drag.current=null;areaDrag.current=null;}}>
+ onPointerDown={e=>{
+   if(gestureId.current!==null)return;
+   const target=e.target as Element;
+   const item=target.closest('[data-plan-item]')?.getAttribute('data-plan-item') as typeof selected;
+   const area=target.closest('[data-region]')?.getAttribute('data-region');
+   if(area&&!item&&!missing.some(k=>k===selected)){
+     areaDrag.current={kind:area==='resize'?'resize':'move',start:{x:e.clientX,y:e.clientY},region:{...region},scale};
+   }else{
+     const next=item??selected;
+     if(!next||markers.some(m=>m.kind===next&&m.fixed))return;
+     setSelected(next);
+     drag.current=next;
+     placeOnTap.current=!item;
+   }
+   gestureId.current=e.pointerId;
+   e.currentTarget.setPointerCapture(e.pointerId);
+ }}
+ onPointerMove={e=>{
+   if(gestureId.current!==e.pointerId)return;
+   const a=areaDrag.current;
+   if(a){
+     const dx=(e.clientX-a.start.x)/a.scale,dy=(e.clientY-a.start.y)/a.scale,r=a.region;
+     setRegionPreview(a.kind==='move'?{...r,x:Math.round(r.x+dx),y:Math.round(r.y+dy)}:
+       {...r,width:Math.max(100,Math.round(r.width+dx)),height:Math.max(100,Math.round(r.height+dy))});
+   }else if(drag.current){
+     const point=world(e);
+     if(point)setDragPoint({...point,label:drag.current==='island'?'جزیره':drag.current==='peninsula'?'اپن':drag.current==='dining'?'میز':labels[drag.current]});
+   }
+ }}
+ onPointerUp={e=>{
+   if(gestureId.current!==e.pointerId)return;
+   if(areaDrag.current&&regionPreview)onDetails({...details,region:regionPreview});
+   else if(drag.current&&dragPoint)place(drag.current,dragPoint.x,dragPoint.y);
+   else if(drag.current&&placeOnTap.current){
+     const pt=world(e);
+     if(pt)place(drag.current,pt.x,pt.y);
+   }
+   gestureId.current=null;drag.current=null;areaDrag.current=null;setDragPoint(null);setRegionPreview(null);
+ }}
+ onPointerCancel={e=>{
+   if(gestureId.current!==e.pointerId)return;
+   gestureId.current=null;drag.current=null;areaDrag.current=null;setDragPoint(null);setRegionPreview(null);
+ }}>
+
  <g transform={`translate(${ox} ${oy}) scale(${scale})`}>
  <rect x={region.x} y={region.y} width={region.width} height={region.height} fill="#10b981" fillOpacity=".065" stroke="#059669" strokeDasharray={`${7/scale} ${4/scale}`} strokeWidth={2/scale} data-region="move" style={{cursor:'move'}}/>
  {walls.map(w=><g key={w.id}><line x1={w.x1Cm} y1={w.y1Cm} x2={w.x2Cm} y2={w.y2Cm} stroke="#64748b" strokeWidth="7" strokeLinecap="square"/>
  {(w.openings??[]).map(o=>{const a=anchor(w,o.offsetX,0),b=anchor(w,o.offsetX+o.width,0);return <line key={o.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={o.kind==='window'?'#7dd3fc':'#f8fafc'} strokeWidth="9"/>;})}
  </g>)}
+ {regionPreview&&<rect data-testid="smart-region-preview" x={regionPreview.x} y={regionPreview.y} width={regionPreview.width} height={regionPreview.height} fill="#059669" fillOpacity=".12" stroke="#047857" strokeWidth={2/scale} pointerEvents="none"/>}
+ {dragPoint&&<g data-testid="smart-item-preview" transform={`translate(${dragPoint.x} ${dragPoint.y}) scale(${1/scale})`} pointerEvents="none">
+   <circle r="10" fill="#4f46e5"/><text y="-15" textAnchor="middle" fontSize="13" fill="#312e81">{dragPoint.label}</text>
+ </g>}
  {(project.columns??[]).map(c=><rect key={c.id} x={c.xCm-c.widthCm/2} y={c.yCm-c.depthCm/2} width={c.widthCm} height={c.depthCm} fill="#94a3b8"/>)}
  {markers.map(m=>{const p=anchor(m.w,m.pos.centerCm,32),a=anchor(m.w,m.pos.centerCm-m.wcm/2,0),b=anchor(m.w,0,0);
  return <g key={m.kind} data-plan-item={m.kind} style={{cursor:m.fixed?'default':'grab'}}><rect transform={`translate(${p.x} ${p.y}) rotate(${m.w.angle})`} x={-m.wcm/2} y={-27} width={m.wcm} height={54} rx={4} fill={colors[m.kind]} opacity={m.fixed?.8:.78} stroke={selected===m.kind?'#312e81':'white'} strokeWidth={selected===m.kind?3:1}/>
@@ -107,6 +158,12 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  </g>
  {callouts.map(m=>{const p=px(m.p);return <g key={'label-'+m.kind} data-plan-item={m.kind} style={{cursor:m.fixed?'default':'grab'}}><path d={`M ${m.side?m.tx-rail/2+5:m.tx+rail/2-5} ${m.ty} L ${p.x} ${p.y}`} stroke={colors[m.kind]} strokeWidth="1.6" fill="none" pointerEvents="none"/><rect x={m.tx-rail/2+3} y={m.ty-13} width={rail-6} height="26" rx="5" fill="white" stroke={selected===m.kind?'#312e81':colors[m.kind]}/><text x={m.tx} y={m.ty+5} fontSize="15" textAnchor="middle" fontWeight="bold" fill="#1e293b">{labels[m.kind]}</text></g>;})}
  </svg>
+ {missing.length>0&&<div className="flex items-center gap-1.5 flex-wrap text-xs text-amber-900">
+   <span>محل معتبر پیدا نشد</span>
+   {missing.map(kind=><button key={kind} type="button" aria-pressed={selected===kind} onClick={()=>setSelected(kind)}
+     className={'min-h-9 rounded border border-amber-300 px-2 '+(selected===kind?'bg-amber-200':'bg-amber-50')}>{labels[kind]}</button>)}
+   {missing.some(k=>k===selected)&&<span>روی دیوار مورد نظر در پلان بزنید</span>}
+ </div>}
  <div className="flex items-center gap-2 flex-wrap text-sm"><span className="font-bold text-emerald-700">محدوده طراحی</span>{(['width','height'] as const).map((k,i)=><label key={k}>{i?'عمق':'عرض'} <input aria-label={i?'عمق محدوده':'عرض محدوده'} type="number" min="100" step="10" className="w-20 border rounded p-1" value={Math.round(region[k])} onChange={e=>onDetails({...details,region:{...region,[k]:Math.max(100,Number(e.target.value))}})}/></label>)}<button className="border rounded px-2 py-1" onClick={()=>onDetails({...details,region:defaultKitchenRegion(project)})}>بازنشانی</button></div>
  <p className="text-sm text-slate-600">مستطیل سبز را جابه‌جا یا از گوشه تغییر اندازه دهید. محل تجهیزات تقریبی است؛ ابعاد یونیت‌ها جای نهایی را تعیین می‌کنند.</p>
  {marker&&!marker.fixed&&<div className="flex flex-wrap gap-2 items-end text-xs"><label>فاصله تقریبی تجهیز از ابتدای دیوار (cm)<input className="block border rounded p-1.5 w-24" type="number" min={0} max={Math.max(0,marker.w.length-marker.wcm)} value={Math.round(marker.pos.centerCm-marker.wcm/2)} onChange={e=>onPins({...pins,[marker.kind]:{wallId:marker.w.id,centerCm:Math.max(marker.wcm/2,Math.min(marker.w.length-marker.wcm/2,Number(e.target.value)+marker.wcm/2))}})}/></label><button className="border rounded p-2" onClick={()=>{const next={...pins};delete next[marker.kind];onPins(next);}}>موقعیت پیشنهادی</button></div>}

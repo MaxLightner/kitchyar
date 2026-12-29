@@ -8,7 +8,7 @@ import { diningLayout, snapDiningPosition, nextDiningSeats } from '../cad/dining
 import type { ArCalibrationState, DiningSeats, FloorFurniture, FloorFurnitureKind } from '../cad/types';
 import { TV_SET_DEPTH_CM, TV_SET_WIDTH_CM } from '../cad/dining3d';
 import { isPlanPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
-import { cabinetStarterSegment, previewCabinetRow, resolveCabinetPlacement, startCabinetRow, type CabinetRowDraft } from '../cad/cabinetPlacement';
+import { cabinetStarterSegment, resolveCabinetPlacement } from '../cad/cabinetPlacement';
 import { hasWallSegment, snapWallDrawingPoint } from '../cad/wallSnap';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -301,7 +301,6 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
    }>(emptyWallDraw);
 
   const [freeRun,setFreeRun]=useState<{start:FreeRunPoint;end:FreeRunPoint;touch:boolean}|null>(null);
-  const [touchRow, setTouchRow] = useState<CabinetRowDraft | null>(null);
   const [cabSweep, setCabSweep] = useState<{
     active: boolean;
     startWallId: string | null;
@@ -322,7 +321,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   }, [tool]);
   useEffect(() => {
     setCabSweep(emptyCabSweep);
-    setTouchRow(null);setFreeRun(null);
+    setFreeRun(null);
   }, [tool, drawBoxKind,drawCornerSide,forceFreeRun]);
 
   const [planHoverWall, setPlanHoverWall] = useState<{
@@ -399,7 +398,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   >(null);
 
   const [touchTarget, setTouchTarget] = useState<PlacementPoint | null>(null);
-  useEffect(()=>{if(placementResetSeq){setTouchRow(null);setFreeRun(null);setCabSweep(emptyCabSweep);setPlanHoverWall(null);setPlanHoverFloorCm(null);}},[placementResetSeq]);
+  useEffect(()=>{if(placementResetSeq){setFreeRun(null);setCabSweep(emptyCabSweep);setPlanHoverWall(null);setPlanHoverFloorCm(null);}},[placementResetSeq]);
   const touchTargetPointer = useRef<number | null>(null);
   const touchPointerMode = useRef(false);
   useEffect(() => { setTouchTarget(null); touchTargetPointer.current = null; }, [tool, drawBoxKind,placementResetSeq]);
@@ -567,7 +566,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       cancelCurrentDrag();
       return;
     }
-    if (e.pointerType === 'touch' && isPlanPlacement(tool)) {
+    if (e.pointerType === 'touch' && isPlanPlacement(tool) && (tool !== 'cab-draw' || forceFreeRun)) {
       touchTargetPointer.current = e.pointerId;
       e.currentTarget.setPointerCapture(e.pointerId);
       handlePointerMove(e);
@@ -856,23 +855,6 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
           if(!confirmed)e.currentTarget.setPointerCapture(e.pointerId);
           return;
         }
-      }
-      if (confirmed) {
-        if (!hit) return onToast('نشانگر را روی دیوار بگذارید');
-        const project = { walls, cornerOwners, settings };
-        if (!touchRow) {
-          const draft = startCabinetRow(project, hit.wall, hit.offsetCm, drawBoxKind, getCabinetFlips(hit.wall, hit.signedPerp));
-          if (draft) setTouchRow(draft);
-          else onToast('برای شروع ردیف فضای آزاد کافی نیست');
-        } else {
-          const row = previewCabinetRow(project, touchRow, hit.wall.id, hit.offsetCm);
-          if (!row.valid) return onToast('انتهای ردیف را روی بخش آزاد همان دیوار یا دیوار متصل بگذارید');
-          if (onCreateBoxesFromSweep(row.requested, touchRow.kind, row.suggestedOwners, touchRow.flipOverrides)) {
-            setTouchRow(null);
-            setTouchTarget(null);
-          }
-        }
-        return;
       }
       if (hit) {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -1436,19 +1418,11 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     const requested = hoverWall && planHoverWall
       ? [cabinetStarterSegment(hoverWall, planHoverWall.offsetCm)]
       : cabSweep.active ? cabSweep.segments : [];
-    if (!requested.length && !touchRow) return null;
-    const flips = touchRow?.flipOverrides ?? (hoverWall && planHoverWall
+    if (!requested.length) return null;
+    const flips = hoverWall && planHoverWall
       ? getCabinetFlips(hoverWall, planHoverWall.signedPerp)
-      : cabSweep.flipOverrides);
-    const project = { walls, cornerOwners, settings };
-    const initial = hoverWall && planHoverWall && touchTarget && !touchRow
-      ? startCabinetRow(project, hoverWall, planHoverWall.offsetCm, drawBoxKind, flips) : null;
-    const row = touchRow && planHoverWall
-      ? previewCabinetRow(project, touchRow, planHoverWall.wallId, planHoverWall.offsetCm) : null;
-    const placement = touchRow
-      ? { segments: row?.segments ?? [touchRow.starter], owners: { ...cornerOwners, ...row?.suggestedOwners } }
-      : initial ? resolveCabinetPlacement(project, [initial.starter], drawBoxKind, undefined, flips)
-      : resolveCabinetPlacement(project, requested, drawBoxKind, cabSweep.suggestedOwners, flips);
+      : cabSweep.flipOverrides;
+    const placement = resolveCabinetPlacement({walls, cornerOwners, settings}, requested, drawBoxKind, cabSweep.suggestedOwners, flips);
     if (!placement.segments.length) return null;
     const dummyMap = new Map<string, CabinetBox>();
     const tempWalls: Wall[] = walls.map((wall) => {
@@ -1483,7 +1457,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
     const previewBridges = getOutsideCornerBridges(tempWalls, mergedOwners);
     return { polys, previewBridges, seams };
-  }, [cabSweep.active, cabSweep.segments, cabSweep.suggestedOwners, cabSweep.flipOverrides, drawBoxKind, cornerOwners, walls, settings, tool, planHoverWall, touchRow, touchTarget]);
+  }, [cabSweep.active, cabSweep.segments, cabSweep.suggestedOwners, cabSweep.flipOverrides, drawBoxKind, cornerOwners, walls, settings, tool, planHoverWall, touchTarget]);
 
   return (
     <section

@@ -149,6 +149,7 @@ export interface DoorUnit {
 }
 
 export interface FrontLeafSettings {
+  pencilPattern?: {drawerRatios:number[]; drawerBand?:DoorUnit['drawerBand']};
   hardwareKind?: HardwareKind;
   kind?: 'door'|'lift';
   hingeSide?: 'left'|'right';

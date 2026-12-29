@@ -171,7 +171,11 @@ export function removeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string
  const mergedHeight=((door.drawerRatios[idx+1]??1)-(door.drawerRatios[idx-1]??0))*h;
  if(['tall','closet'].includes(box.type)&&mergedHeight>190.05)return {ok:false,message:'ارتفاع درب ادغام‌شده نباید از ۱۹۰ سانت بیشتر شود'};
  if(door.kind==='drawer'&&mergedHeight>60)return {ok:false,message:'ارتفاع کشوی ادغام‌شده بیش از ۶۰ سانت است'};
- const ids=door.frontLeafIds;const removed=ids?.[idx+1];door.drawerRatios.splice(idx,1);if(ids)ids.splice(idx+1,1);
+ const ids=door.frontLeafIds;const removed=ids?.[idx+1];
+ if([idx,idx+1].some(row=>door.frontLeafSettings?.[ids?.[row]??door.id+':leaf:'+row]?.pencilPattern)){
+   return {ok:false,message:'این تقسیم مرز یک ردیف کشو است'};
+ }
+ door.drawerRatios.splice(idx,1);if(ids)ids.splice(idx+1,1);
  if(removed&&door.frontLeafSettings)delete door.frontLeafSettings[removed];
  if(!door.drawerRatios.length&&door.kind==='lift'){door.kind='door';door.frontCutHinges=false;door.frontLeafIds=undefined;door.frontLeafSettings=undefined;door.hardwareKind=door.cutMount?.hardwareKind;door.tallDoorSplit=false;
    // Restore surviving hardware only. Do not recreate intentionally deleted handles.
@@ -223,6 +227,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
   for(const d of original){
     if(ids.has(d.id)||!hit(d)||!safe(d))continue;
     if(mode==='free'){
+      if(Object.values(d.frontLeafSettings??{}).some(v=>v.pencilPattern))continue;
       if(upper){
         const unit=units.find(u=>u.id===d.unitId||d.startCm>=u.startCm-.01&&d.startCm+d.widthCm<=u.endCm+.01);
         const group=unit?original.filter(other=>other.startCm>=unit.startCm-.01&&other.startCm+other.widthCm<=unit.endCm+.01):[d];
@@ -253,14 +258,22 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
       count++;ids.add(d.id);continue;
     }
     const ratios=mode==='equal3'?[1/3,2/3]:mode==='stepped3'?[.22,.54]:[.25,.5,.75];
-    const n=ratios.length+1;
+    if(tall){
+      const panel=getDoorFrontPanels(box,d,wall).find(p=>y>=bottom+p.trimBottom&&y<=top-p.trimTop);
+      if(!panel||panel.door.hardwareKind==='lift-bifold'||panel.door.hardwareKind==='pantry-pullout')continue;
+      if(wall.appliances.some(a=>a.boxId===box.id&&a.offsetX<left+(d.startCm+d.widthCm)*scale&&a.offsetX+a.width>left+d.startCm*scale))continue;
+      const span=h-panel.trimTop-panel.trimBottom;
+      const edges=[0,...ratios,1];
+      const minimum=Math.min(...edges.slice(1).map((r,i)=>(r-edges[i])*span));
+      if((mode==='single'&&span<47)||(mode!=='single'&&minimum<18))continue;
+      const pencilPattern=mode==='single'?{drawerRatios:[],drawerBand:{position:'top' as const,ratio:20/span}}:{drawerRatios:ratios};
+      const id=panel.door.frontLeafParentId?panel.door.id:d.id+':section:0';
+      d.frontLeafSettings={...d.frontLeafSettings,[id]:{...d.frontLeafSettings?.[id],pencilPattern}};
+      count++;continue;
+    }
     if(mode==='single'){
       d.kind='door';d.drawerRatios=[];d.lowerDrawers=undefined;d.frontCutHinges=false;
       d.drawerBand={position:'top',ratio:Math.min(.35,20/h)};
-    }else if(tall){
-      if(h<n*20+30)continue;
-      d.kind='door';d.drawerRatios=[];d.drawerBand=undefined;d.frontCutHinges=false;
-      d.lowerDrawers={inside:false,count:n,heightCm:n*20,layout:mode==='stepped3'?'stepped':'equal'};
     }else{
       d.kind='drawer';d.drawerRatios=ratios;d.drawerBand=undefined;d.lowerDrawers=undefined;d.frontCutHinges=false;
     }

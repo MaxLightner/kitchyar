@@ -3946,8 +3946,9 @@ export function getDoorFrontPanels(box:CabinetBox,source:DoorUnit,wall:Wall,incl
       });
     }
     // Automatically separated tall fronts also receive a separate identity.
-    if((d.kind==='door'||d.kind==='lift')&&(raw.length>1||panel.compartmentKey)&&panel.compartmentKey!=='wardrobe-inside'){
-      const id=source.id+':section:'+section;
+    const sectionId=source.id+':section:'+section;
+    if((d.kind==='door'||d.kind==='lift')&&(raw.length>1||panel.compartmentKey||source.frontLeafSettings?.[sectionId]?.pencilPattern)&&panel.compartmentKey!=='wardrobe-inside'){
+      const id=sectionId;
       return [{...panel,door:projectedLeaf(box,source,d,id,0,span,base+low)}];
     }
     // Legacy pantry on an unsplit lift must never animate like a top hinge.

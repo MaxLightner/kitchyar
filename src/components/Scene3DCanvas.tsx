@@ -16,7 +16,7 @@ import { snapDiningPosition } from '../cad/diningLayout';
 import type { DiningSeats } from '../cad/types';
 import { HANDLE_STYLES, allowedHandleOrient, defaultHandleLengthCm } from '../cad/handleGeometry';
 import { DoorTapSequence } from '../utils/doorTapSequence';
-import { previewCabinetRow, continueCabinetRow, startCabinetRow, type CabinetRowDraft } from '../cad/cabinetPlacement';
+import { previewCabinetRow, startCabinetRow, type CabinetRowDraft } from '../cad/cabinetPlacement';
 import { regularLiveBays } from '../cad/liveUnitLayout';
 import { logDiagnostic } from '../utils/diagnostics';
 import { hasWallSegment, snapWallDrawingPoint } from '../cad/wallSnap';
@@ -1560,6 +1560,17 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     let placementPointer:number|null=null;
     let placementCancelled=false;
     let pencilPress:{id:number;wallId:string;x:number;y:number}|null=null;
+    let rowPress: {id:number;x:number;y:number}|null=null;
+    const finishRowPress = () => {
+      const id=rowPress?.id;
+      rowPress=null;
+      pendingCabDraw3DRef.current=null;
+      controls.enabled=!arSession.active;
+      if(id!==undefined&&dom.hasPointerCapture(id))dom.releasePointerCapture(id);
+      clearGhost();
+      setHoverPreview(null);
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       if(arSession.pointerDown(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if(propsRef.current.tool==='front-cut'&&e.button===0&&!arSession.editingBlocked&&propsRef.current.onFrontCutRange){
@@ -1583,6 +1594,31 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
             startAngle: angleBetween(drag.primaryTouch, point), startRotation: drag.rotation };
         }
         return;
+      }
+      if (rowPress && e.pointerId!==rowPress.id) {
+        finishRowPress();
+        e.stopImmediatePropagation();
+        return;
+      }
+      const current=propsRef.current;
+      if(e.button===0&&current.tool==='cab-draw'&&!current.forceFreeRun&&!pendingFreeRun.current
+         &&!arSession.editingBlocked&&!current.dialogOpen){
+        const {topData,topPoint}=raycastWithHandleSpots(e.clientX,e.clientY);
+        const wall=current.project.walls.find(w=>w.id===topData?.wallId);
+        const tr=wall&&builtRef.current?.wallTransforms.get(wall.id);
+        if(wall&&tr&&topPoint){
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const x=scratchRel.copy(topPoint).sub(tr.origin).dot(tr.tangent)/CM;
+          const draft=startCabinetRow(current.project,wall,x,current.drawBoxKind);
+          if(!draft)return current.onToast('برای شروع ردیف فضای آزاد کافی نیست');
+          pendingCabDraw3DRef.current=draft;
+          rowPress={id:e.pointerId,x:e.clientX,y:e.clientY};
+          controls.enabled=false;
+          dom.setPointerCapture(e.pointerId);
+          updateGhostAndHover(e.clientX,e.clientY);
+          return;
+        }
       }
       if (e.pointerType === 'touch' && propsRef.current.tool !== 'select' && propsRef.current.tool !== 'move') {
         if(arSession.editingBlocked||propsRef.current.dialogOpen)return;
@@ -1885,6 +1921,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     const onPointerMove = (e: PointerEvent) => {
       if(propsRef.current.viewportActive===false)return;
       if(arSession.pointerMove(e) || arSession.editingBlocked) return;
+      if(rowPress?.id===e.pointerId){
+        if(propsRef.current.tool==='cab-draw')updateGhostAndHover(e.clientX,e.clientY);
+        else finishRowPress();
+        return;
+      }
       if(pencilPress?.id===e.pointerId){updateGhostAndHover(e.clientX,e.clientY-(e.pointerType==='touch'?48:0),pencilPress.y);return;}
       if(heightSeamDrag&&dragPointerId===e.pointerId){const d=heightSeamDrag,p=projectPointerOntoWall(d.wallId,e.clientX,e.clientY);if(p){d.target=d.seam.y+p.yCm-d.projectionY;propsRef.current.onResizeFrontSeam?.(d.wallId,d.seam.boxId,d.seam.doorId,d.seam.y,d.target,false);}return;}
       if(rulerPointer===e.pointerId){propsRef.current.onRulerGesture?.(rulerRaw(e.clientX,e.clientY),'move');return;}
@@ -2176,6 +2217,21 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if(rowPress?.id===e.pointerId){
+        const press=rowPress,draft=pendingCabDraw3DRef.current,cur=propsRef.current;
+        const rect=dom.getBoundingClientRect();
+        const inside=e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom;
+        const target=draft&&inside&&cur.tool==='cab-draw'&&!cur.dialogOpen
+          ? resolveCabSweepTarget(e.clientX,e.clientY,draft.starter.wallId,draft.kind):null;
+        const isTap=Math.hypot(e.clientX-press.x,e.clientY-press.y)<5;
+        finishRowPress();
+        if(!draft||!target||(isTap&&draft.kind!=='base'))return;
+        if(isTap){cur.onCreateBoxesFromSweep([draft.starter],draft.kind,{},draft.flipOverrides);return;}
+        const row=previewCabinetRow(cur.project,draft,target.wallId,target.xCm);
+        if(row.valid)cur.onCreateBoxesFromSweep(row.requested,draft.kind,row.suggestedOwners,draft.flipOverrides);
+        else cur.onToast('انتهای ردیف را روی بخش آزاد همان دیوار یا دیوار متصل بگذارید');
+        return;
+      }
       if(heightSeamDrag&&dragPointerId===e.pointerId){const d=heightSeamDrag;heightSeamDrag=null;dragPointerId=null;downClientRef.current=null;controls.enabled=!arSession.active;if(dom.hasPointerCapture(e.pointerId))dom.releasePointerCapture(e.pointerId);propsRef.current.onResizeFrontSeam?.(d.wallId,d.seam.boxId,d.seam.doorId,d.seam.y,d.target,true);propsRef.current.onFinishDrag();return;}
       if(pencilPress?.id===e.pointerId){const start=pencilPress;pencilPress=null;controls.enabled=!arSession.active;try{if(dom.hasPointerCapture(e.pointerId))dom.releasePointerCapture(e.pointerId);}catch{}
         const {topData,topPoint}=raycastWithHandleSpots(e.clientX,e.clientY-(e.pointerType==='touch'?48:0));const tr=builtRef.current?.wallTransforms.get(start.wallId);
@@ -2313,19 +2369,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         if(pt&&cur.onPlaceFreestandingRun?.(cur.drawBoxKind,pendingFreeRun.current,{x:pt.xCm,y:pt.yCm})){pendingFreeRun.current=null;clearGhost();}
         return;
       }
-      const pendingRow = pendingCabDraw3DRef.current;
-      if (cur.tool === 'cab-draw' && pendingRow) {
-        const target = resolveCabSweepTarget(actionX, actionY, pendingRow.starter.wallId, pendingRow.kind);
-        if (!target) return cur.onToast('انتهای ردیف را روی دیوار مشخص کنید');
-        const row = previewCabinetRow(cur.project, pendingRow, target.wallId, target.xCm);
-        if (!row.valid) return cur.onToast('انتهای ردیف را روی بخش آزاد همان دیوار یا دیوار متصل بگذارید');
-        if (cur.onCreateBoxesFromSweep(row.requested, pendingRow.kind, row.suggestedOwners)) {
-          pendingCabDraw3DRef.current = continueCabinetRow(pendingRow, target.wallId, target.xCm, row.segments);
-          clearGhost();
-        }
-        return;
-      }
-
       const { topData: data, topPoint } = raycastWithHandleSpots(actionX, actionY);
       if (cur.tool === 'fill-gap') {
         const transform=data?.wallId ? builtRef.current?.wallTransforms.get(data.wallId) : undefined;
@@ -2413,15 +2456,6 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       scratchRel.copy(topPoint).sub(tr.origin);
       const hitXCm = Math.max(0, Math.min(wall.length, scratchRel.dot(tr.tangent) / CM));
       const hitYCm = Math.max(0, Math.min(wall.height, topPoint.y / CM));
-
-      if (cur.tool === 'cab-draw') {
-        const draft = startCabinetRow(cur.project, wall, hitXCm, cur.drawBoxKind);
-        if (!draft) return cur.onToast('برای شروع ردیف فضای آزاد کافی نیست');
-        pendingCabDraw3DRef.current = draft;
-        updateGhostAndHover(actionX, actionY);
-        cur.onToast('شروع ردیف مشخص شد؛ انتها را انتخاب و ثبت کنید');
-        return;
-      }
 
       if (cur.tool === 'fridge') {
         const cfg = FRIDGE_MODELS[cur.fridgeModel];
@@ -2840,6 +2874,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       propsRef.current.onFinalizeArWalls?.(walls);
     };
     cancelPlacementRef.current = () => {
+      if(rowPress)finishRowPress();
       clearArWallDraft();
       pendingFreeRun.current = null;
       pendingCabDraw3DRef.current = null;
@@ -3032,7 +3067,9 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     // Two fingers navigate instead of changing the selected model.
     let pinch: {x:number;y:number;distance:number}|null=null;
     const onTouchStart=(e:TouchEvent)=>{
-      if(e.touches.length!==2||placementPointer===null)return;
+      if(e.touches.length!==2||(placementPointer===null&&propsRef.current.tool!=='cab-draw'))return;
+      if(rowPress)finishRowPress();
+      if(propsRef.current.tool==='cab-draw')controls.enabled=false;
       placementCancelled=true;downClientRef.current=null;clearGhost();setHoverPreview(null);
       const a=e.touches[0],b=e.touches[1];
       pinch={x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
@@ -3049,7 +3086,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const shift=new THREE.Vector3(-(next.x-pinch.x)*factor,(next.y-pinch.y)*factor,0).applyQuaternion(camera.quaternion);
       controls.target.add(shift);camera.position.copy(controls.target).add(delta);controls.update();requestRender();pinch=next;
     };
-    const onTouchEnd=(e:TouchEvent)=>{if(e.touches.length<2)pinch=null;};
+    const onTouchEnd=(e:TouchEvent)=>{if(pinch&&e.touches.length<2){pinch=null;controls.enabled=!arSession.active;}};
 
     const onPointerLeave = () => {
       clearGhost();
@@ -3076,9 +3113,11 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
     dom.addEventListener('touchstart', onTouchStart, { passive: true });
     dom.addEventListener('touchmove', onTouchMove, { passive: false });
     dom.addEventListener('touchend', onTouchEnd);
+    dom.addEventListener('touchcancel', onTouchEnd);
     dom.addEventListener('pointerleave', onPointerLeave);
     window.addEventListener('pointermove', onPointerMove);
     const onPointerCancel = (e: PointerEvent) => {
+      if(rowPress?.id===e.pointerId){finishRowPress();return;}
       if(pencilPress?.id===e.pointerId){pencilPress=null;controls.enabled=!arSession.active;return;}
       if(rulerPointer===e.pointerId){rulerPointer=null;propsRef.current.onRulerGesture?.(null,'cancel');controls.enabled=!arSession.active;return;}
       const diningDrag = drag3DRef.current;
@@ -3119,6 +3158,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       dom.removeEventListener('touchstart', onTouchStart);
       dom.removeEventListener('touchmove', onTouchMove);
       dom.removeEventListener('touchend', onTouchEnd);
+      dom.removeEventListener('touchcancel', onTouchEnd);
       dom.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

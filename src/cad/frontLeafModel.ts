@@ -73,7 +73,8 @@ export function hardwareAllowed(box:CabinetBox,door:DoorUnit,hardware:HardwareKi
 }
 export function projectedLeaf(box:CabinetBox,parent:DoorUnit,shape:DoorUnit,id:string,row:number,height:number,bottom:number):DoorUnit{
   const settings=parent.frontLeafSettings?.[id];
-  const kind=settings?.kind??shape.kind;
+  const pattern=settings?.pencilPattern;
+  const kind=pattern?(pattern.drawerBand?'door':'drawer'):settings?.kind??shape.kind;
   const hardware=settings?.hardwareKind??shape.hardwareKind;
   const old=box.handles.find(h=>h.doorId===parent.id&&h.rowIndex===row)??box.handles.find(h=>h.doorId===parent.id);
   const handle=settings?.handle??old;
@@ -84,7 +85,7 @@ export function projectedLeaf(box:CabinetBox,parent:DoorUnit,shape:DoorUnit,id:s
   return {...shape,...settings,id,kind:hardware==='pantry-pullout'?'door':kind,hardwareKind:hardware,frontLeafParentId:parent.id,frontLeafRow:row,frontLeafHeightCm:height,frontLeafBottomCm:bottom,
     frontLeafHandle:autoHandle?{...autoHandle,id:id+':handle',doorId:id,rowIndex:0}:undefined,
     // A mechanical bifold is a linked two-panel mechanism, not a free pencil split.
-    drawerRatios:hardware==='lift-bifold'?[.5]:[],frontCutHinges:false,tallDoorSplit:false,lowerDrawers:undefined,drawerBand:undefined};
+    drawerRatios:hardware==='lift-bifold'?[.5]:pattern?.drawerRatios??[],frontCutHinges:false,tallDoorSplit:false,lowerDrawers:undefined,drawerBand:pattern?.drawerBand};
 }
 export function frontPanelHandles(box:CabinetBox,door:DoorUnit):HandleItem[]{
   if(!door.frontLeafParentId){
@@ -93,6 +94,11 @@ export function frontPanelHandles(box:CabinetBox,door:DoorUnit):HandleItem[]{
     return [...rows.values()].map(h=>normalizeFrontHandle(box,door,h));
   }
   if(!door.frontLeafHandle)return [];
+  if(door.kind==='drawer'||door.drawerBand){
+    return Array.from({length:door.drawerBand?2:door.drawerRatios.length+1},(_,rowIndex)=>({
+      ...door.frontLeafHandle!,id:door.id+':handle:'+rowIndex,rowIndex,orient:'horizontal',xRatio:.5,yRatio:.5
+    }));
+  }
   return door.hardwareKind==='lift-bifold'?[door.frontLeafHandle,{...door.frontLeafHandle,id:door.id+':handle:1',rowIndex:1}]:[door.frontLeafHandle];
 }
 export function updateFrontSettings(box:CabinetBox,parent:DoorUnit,front:DoorUnit,patch:DoorSettingsPatch):boolean{
@@ -108,7 +114,7 @@ export function updateFrontSettings(box:CabinetBox,parent:DoorUnit,front:DoorUni
   if(patch.hardware&&!hardwareAllowed(box,front,patch.hardware))return false;
   const leaf=!!front.frontLeafParentId;
   const old=frontPanelHandles(box,front)[0];
-  const next:FrontLeafSettings={hardwareKind:front.hardwareKind,kind:front.kind==='lift'?'lift':'door',hingeSide:front.hingeSide,finish:front.finish,doorStyle:front.doorStyle};
+  const next:FrontLeafSettings={...parent.frontLeafSettings?.[front.id],hardwareKind:front.hardwareKind,kind:front.kind==='lift'?'lift':'door',hingeSide:front.hingeSide,finish:front.finish,doorStyle:front.doorStyle};
   if(patch.finish!==undefined)next.finish=patch.finish;
   if(patch.doorStyle!==undefined)next.doorStyle=patch.doorStyle;
   const handleEdited=patch.style!==undefined||patch.orientation!==undefined||patch.x!==undefined||patch.y!==undefined||patch.length!==undefined||patch.handleFinish!==undefined;
