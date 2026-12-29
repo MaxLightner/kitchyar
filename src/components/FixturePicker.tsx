@@ -58,7 +58,7 @@ export function FixturePicker({project:p,save,close}:{project:ProjectState;save:
      </select>}
      {outline.length<3?<p>{face?'ابتدا یک کابینت بسازید':'ابتدا محدوده آشپزخانه را رسم کنید'}</p>:<>
       <p>{face?'روی نمای کابینت بزنید. ارتفاع از پایین باکس است.':'محل نصب را در پلان سقف لمس کنید.'}</p>
-      <svg dir="ltr" className="h-[29dvh] w-full cursor-crosshair touch-none rounded-xl bg-slate-50" viewBox={[x-5,y-5,w+10,h+10].join(' ')}
+      <svg style={{direction:"ltr"}} className="h-[29dvh] w-full cursor-crosshair touch-none rounded-xl bg-slate-50" viewBox={[x-5,y-5,w+10,h+10].join(' ')}
        onPointerDown={e=>{
          if(!draft)return;
          const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;
