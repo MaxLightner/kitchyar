@@ -5,15 +5,15 @@ import {useMemo,useRef,useState,useEffect} from 'react';
 import type {ProjectState,Wall,FridgeModel,SinkModel} from '../cad/types';
 import {APPLIANCE_CONFIGS,FRIDGE_MODELS,FRIDGE_FRAME_CM,SINK_MODELS,COUNTERTOP_FINISHES,COUNTERTOP_FINISH_ORDER} from '../cad/constants';
 import {generateKitchenShell,type SmartEquipment} from '../cad/smartKitchenShell';
-import {defaultIslandPlan,islandAxis,referenceDetails,type SmartPins,type SmartDetails,type SmartEquipmentPin} from '../cad/smartDetailPlanning';
+import {defaultIslandPlan,referenceDetails,type SmartPins,type SmartDetails,type SmartEquipmentPin} from '../cad/smartDetailPlanning';
 import {getWallVectors} from '../cad/cornerLogic';
 import {diningLayout} from '../cad/diningLayout';
 import {defaultDiningPlan,diningClearance} from '../cad/smartDining';
-import {createIsland} from '../cad/islandLayout';
+
 import type {KitchenStylePreset} from '../cad/stylePresets';
 const colors:Record<SmartEquipment,string>={fridge:'#5691ba',sink:'#299eb2',gas:'#c2823c',washing:'#749bb7',dishwasher:'#889ca6','builtin-oven':'#a27598',microwave:'#9383ad'};
 const labels:Record<SmartEquipment,string>={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'لباسشویی',dishwasher:'ظرفشویی','builtin-oven':'فر',microwave:'مایکرو'};
-export function SmartLayoutPlan({project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,pins,onPins,details,onDetails}:{project:ProjectState;equipment:SmartEquipment[];preset:KitchenStylePreset|null;fridgeModel:FridgeModel;fridgeHasFrame:boolean;sinkModel:SinkModel;gasWidth:number;pins:SmartPins;onPins:(p:SmartPins)=>void;details:SmartDetails;onDetails:(d:SmartDetails)=>void}){
+export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,pins,onPins,details,onDetails}:{upperToCeiling?:boolean;upperHeightCm?:number;project:ProjectState;equipment:SmartEquipment[];preset:KitchenStylePreset|null;fridgeModel:FridgeModel;fridgeHasFrame:boolean;sinkModel:SinkModel;gasWidth:number;pins:SmartPins;onPins:(p:SmartPins)=>void;details:SmartDetails;onDetails:(d:SmartDetails)=>void}){
  const walls=project.walls.filter(w=>!w.cabinetAxis),[selected,setSelected]=useState<SmartEquipment|'island'|'peninsula'|'dining'|null>(null);
  const region=details.region??defaultKitchenRegion(project);
  const [size,setSize]=useState({w:600,h:340});
@@ -21,8 +21,8 @@ export function SmartLayoutPlan({project,equipment,preset,fridgeModel,fridgeHasF
  const svg=useRef<SVGSVGElement>(null),drag=useRef<SmartEquipment|'island'|'peninsula'|'dining'|null>(null);
  useEffect(()=>{if(!svg.current)return;const obs=new ResizeObserver(([e])=>setSize({w:Math.max(240,e.contentRect.width),h:Math.max(280,e.contentRect.height)}));obs.observe(svg.current);return()=>obs.disconnect();},[walls.length>0]);
  const suggested=useMemo(()=>{
-   const next=structuredClone(project);generateKitchenShell(next,{equipment,stylePreset:preset??undefined,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,compactFallback:true,details:{...details,region},pins});return next;
- },[project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,region.x,region.y,region.width,region.height,pins]);
+   const next=structuredClone(project);generateKitchenShell(next,{upperToCeiling,upperHeightCm,equipment,stylePreset:preset??undefined,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,compactFallback:true,details:{...details,region},pins});return next;
+ },[project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,region.x,region.y,region.width,region.height,pins,details,upperToCeiling,upperHeightCm]);
  const widths=(kind:SmartEquipment)=>kind==='fridge'?FRIDGE_MODELS[fridgeModel].width+(fridgeHasFrame?2*FRIDGE_FRAME_CM+2:0):kind==='sink'?SINK_MODELS[sinkModel].width:kind==='gas'?gasWidth:APPLIANCE_CONFIGS[kind].width;
  const anchor=(w:Wall,cm:number,depth:number)=>{const v=getWallVectors(w);return {x:w.x1Cm+v.tx*cm+v.nx*depth,y:w.y1Cm+v.ty*cm+v.ny*depth};};
  const markers=Object.keys(labels).flatMap(k=>{
@@ -44,16 +44,15 @@ export function SmartLayoutPlan({project,equipment,preset,fridgeModel,fridgeHasF
  const displayMode=details.mode==='reference'?referenceDetails(preset??undefined).mode:details.mode;
  const island=details.island??defaultIslandPlan(project,region),pen=details.peninsula??{wallId:walls[0]?.id??'',side:'right' as const,length:120};
  const pwall=walls.find(w=>w.id===pen.wallId);
- const penRuns=suggested.walls.find(w=>w.id===pwall?.id)?.boxes.filter(b=>b.type==='base'&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&!b.decor).sort((a,b)=>a.offsetX-b.offsetX)??[];
+ const penRuns=suggested.walls.find(w=>w.id===pwall?.id)?.boxes.filter(b=>['base','tall'].includes(b.type)&&!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&!b.decor).sort((a,b)=>a.offsetX-b.offsetX)??[];
  const penHost=pen.side==='left'?penRuns[0]:penRuns.at(-1);
  const panchor=pwall&&anchor(pwall,penHost?(pen.side==='left'?penHost.offsetX:penHost.offsetX+penHost.width):(pen.side==='left'?0:pwall.length),0);
- const penPreview=useMemo(()=>displayMode==='peninsula'?planSmartDetails(suggested,{mode:'peninsula',decor:false,cornerMode:details.cornerMode,region,peninsula:details.peninsula},preset??undefined):null,[suggested,displayMode,details.peninsula,details.cornerMode,preset,region.x,region.y,region.width,region.height]);
- const previewPen=penPreview?.next.walls.find(w=>w.island?.attached&&!w.island.edgeModule&&!w.island.sideDecor);
-
- const diningContext=useMemo(()=>{
-   if(details.diningEnabled&&displayMode==='peninsula'&&penPreview)return penPreview.next;
-   if(details.diningEnabled&&displayMode==='island'&&!suggested.walls.some(w=>w.island)){const [a,b]=islandAxis(island),r=createIsland(suggested,a,b);if(r.ok)return r.next;}return suggested;
- },[suggested,displayMode,details.diningEnabled,island.x,island.y,island.length,island.vertical,penPreview]);
+ const preview=useMemo(()=>planSmartDetails(suggested,{...details,region,diningEnabled:false},preset??undefined),
+   [suggested,details,preset,region.x,region.y,region.width,region.height]);
+ const runs=preview.next.walls.filter(w=>w.island&&!w.island.secondary&&!w.island.edgeModule&&!w.island.sideDecor);
+ const previewPen=runs.find(w=>w.island?.attached);
+ const previewIsland=runs.find(w=>!w.island?.attached);
+ const diningContext=preview.next;
  const diningSuggestion=useMemo(()=>details.diningEnabled&&!details.dining?defaultDiningPlan(diningContext):{x:island.x,y:island.y,seats:4 as const,shape:'round' as const,rotation:0},[diningContext,details.diningEnabled,!!details.dining,island.x,island.y]);
  const dining=details.dining??diningSuggestion, diningFit=details.diningEnabled?diningClearance(diningContext,dining):null;
  const diningSymbol=diningLayout(dining.seats,dining.shape);
@@ -86,8 +85,18 @@ export function SmartLayoutPlan({project,equipment,preset,fridgeModel,fridgeHasF
  
 
  </g>;})}
- {displayMode==='island'&&<g data-plan-item="island" style={{cursor:'grab'}}><rect transform={`translate(${island.x} ${island.y}) rotate(${island.vertical?90:0})`} x={-island.length/2} y={-30} width={island.length} height={90} fill="#d6c3a1" stroke={selected==='island'?'#312e81':'#9b8262'} strokeDasharray="6 3" strokeWidth="3" rx="3"/><text x={island.x} y={island.y+3} textAnchor="middle" fontSize={15/scale} fill="#493b2b" fontWeight="bold">جزیره</text></g>}
- {displayMode==='peninsula'&&previewPen&&(()=>{const poly=islandFootprint(previewPen),x=poly.reduce((n,p)=>n+p.x,0)/poly.length,y=poly.reduce((n,p)=>n+p.y,0)/poly.length;return <g data-plan-item="peninsula" style={{cursor:'grab'}}><polygon points={poly.map(p=>p.x+','+p.y).join(' ')} fill="#d6c3a1" stroke="#9b8262" strokeDasharray="6 3" strokeWidth="3"/><text x={x} y={y} textAnchor="middle" fontSize={15/scale} fontWeight="bold">اپن</text></g>})()}
+ {((displayMode==='island'&&previewIsland)||(displayMode==='peninsula'&&previewPen))&&(()=>{
+   const poly=islandFootprint((displayMode==='island'?previewIsland:previewPen)!);
+   const x=poly.reduce((n,p)=>n+p.x,0)/poly.length,y=poly.reduce((n,p)=>n+p.y,0)/poly.length;
+   return <g data-plan-item={displayMode} style={{cursor:'grab'}}>
+     <polygon points={poly.map(p=>p.x+','+p.y).join(' ')} fill="#d6c3a1" stroke="#9b8262" strokeDasharray="6 3" strokeWidth="3"/>
+     <text x={x} y={y} textAnchor="middle" fontSize={15/scale} fill="#493b2b" fontWeight="bold">{displayMode==='island'?'جزیره':'اپن'}</text>
+   </g>
+ })()}
+ {displayMode==='island'&&!previewIsland&&<g data-plan-item="island" style={{cursor:'grab'}}>
+    <circle cx={island.x} cy={island.y} r={12/scale} fill="#dc2626"/>
+    <text x={island.x} y={island.y+5/scale} textAnchor="middle" fontSize={15/scale} fill="white">×</text>
+ </g>}
  {displayMode==='peninsula'&&!previewPen&&pwall&&panchor&&<g data-plan-item="peninsula" style={{cursor:'grab'}} transform={`translate(${panchor.x} ${panchor.y}) rotate(${pwall.angle})`}><rect x={pen.side==='right'?0:-62} y={(pwall.flipSide||1)>0?0:-(60+pen.length)} width="62" height={60+pen.length} fill="#d6c3a1" stroke="#dc2626" strokeDasharray="6 3" strokeWidth="3"/><text x={pen.side==='right'?31:-31} y={(pwall.flipSide||1)*(30+pen.length/2)} textAnchor="middle" fontSize={15/scale} fontWeight="bold">اپن</text></g>}
  {details.diningEnabled&&<g data-plan-item="dining" style={{cursor:'grab'}} transform={`translate(${dining.x} ${dining.y}) rotate(${dining.rotation})`}>
  {diningSymbol.round?<circle r={diningSymbol.width/2} fill="#d8b88e" stroke={diningFit?.ok?'#8b6b43':'#dc2626'} strokeWidth="3"/>:<rect x={-diningSymbol.width/2} y={-diningSymbol.depth/2} width={diningSymbol.width} height={diningSymbol.depth} rx="9" fill="#d8b88e" stroke={diningFit?.ok?'#8b6b43':'#dc2626'} strokeWidth="3"/>}
@@ -103,7 +112,7 @@ export function SmartLayoutPlan({project,equipment,preset,fridgeModel,fridgeHasF
  {marker&&!marker.fixed&&<div className="flex flex-wrap gap-2 items-end text-xs"><label>فاصله تقریبی تجهیز از ابتدای دیوار (cm)<input className="block border rounded p-1.5 w-24" type="number" min={0} max={Math.max(0,marker.w.length-marker.wcm)} value={Math.round(marker.pos.centerCm-marker.wcm/2)} onChange={e=>onPins({...pins,[marker.kind]:{wallId:marker.w.id,centerCm:Math.max(marker.wcm/2,Math.min(marker.w.length-marker.wcm/2,Number(e.target.value)+marker.wcm/2))}})}/></label><button className="border rounded p-2" onClick={()=>{const next={...pins};delete next[marker.kind];onPins(next);}}>موقعیت پیشنهادی</button></div>}
  <div className="flex flex-wrap gap-1">{(['reference','none','island','peninsula'] as const).map((v,i)=><button key={v} type="button" className={'px-2 py-2 rounded border text-xs font-bold '+(details.mode===v?'bg-indigo-600 text-white':'bg-white')} onClick={()=>onDetails({...details,mode:v,island:undefined,peninsula:undefined})}>{['پیشنهاد رفرنس','بدون اپن/جزیره','جزیره','اپن'][i]}</button>)}</div>
  {displayMode==='island'&&<div className="flex gap-2 items-end text-xs"><label>طول جزیره (cm)<input type="number" min="60" max="400" value={island.length} className="block border rounded p-1.5 w-24" onChange={e=>onDetails({...details,island:{...island,length:Math.max(60,Math.min(400,Number(e.target.value)))}})}/></label><button className="border rounded p-2" onClick={()=>onDetails({...details,island:{...island,vertical:!island.vertical}})}>چرخش ۹۰°</button><button className="border rounded p-2" onClick={()=>onDetails({...details,island:undefined})}>موقعیت پیشنهادی</button></div>}
- {displayMode==='peninsula'&&penPreview&&!previewPen&&<p className="text-xs text-red-700">{penPreview.warnings.join('؛ ')}</p>}
+ {((displayMode==='peninsula'&&!previewPen)||(displayMode==='island'&&!previewIsland))&&<p className="text-xs text-red-700">{preview.warnings.join('؛ ')}</p>}
  {displayMode==='peninsula'&&<label className="text-xs">طول ادامه اپن (cm)<input type="number" min="60" max="350" value={pen.length} className="block border rounded p-1.5 w-24" onChange={e=>onDetails({...details,peninsula:{...pen,length:Math.max(60,Math.min(350,Number(e.target.value)))}})}/></label>}
  <label className="flex items-center gap-2 text-sm"><input data-testid="smart-dining-toggle" type="checkbox" checked={!!details.diningEnabled} onChange={e=>onDetails({...details,diningEnabled:e.target.checked,dining:undefined})}/> میز ناهارخوری</label>
  {details.diningEnabled&&<div className="flex flex-wrap gap-2 text-xs items-center">

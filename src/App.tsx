@@ -1146,7 +1146,9 @@ export default function App() {
     const wall=source.walls.find(w=>w.id===hit.wallId),v=wall&&getWallVectors(wall);
     if(!wall||!v){showToast('روی یونیت موردنظر بزنید');return;}
     const x=(hit.x-wall.x1Cm)*v.tx+(hit.z-wall.y1Cm)*v.ty;
-    const box=wall.boxes.find(b=>b.id===hit.boxId)??wall.boxes.find(b=>x>=b.offsetX-.1&&x<=b.offsetX+b.width+.1&&(hit.plan?(b.type==='base'||b.type==='tall'):hit.y>=b.elevY&&hit.y<=b.elevY+b.height));
+    // In plan view an upper cabinet can cover the floor run under the pointer.
+    const floorHost=hit.plan&&detailPlacement==='peninsula';
+    const box=wall.boxes.find(b=>b.id===hit.boxId&&(!floorHost||b.type==='base'||b.type==='tall'))??wall.boxes.find(b=>x>=b.offsetX-.1&&x<=b.offsetX+b.width+.1&&(hit.plan?(b.type==='base'||b.type==='tall'):hit.y>=b.elevY&&hit.y<=b.elevY+b.height));
     if(!box){showToast('روی یونیت موردنظر بزنید');return;}
     const unit=pickUnitAt(box,wall,x-box.offsetX);
     const selected={...source,activeWallId:wall.id,activeBoxId:box.id,selectedUnit:unit,selectedDoorId:hit.doorId??null,selectedApplianceId:null};
@@ -3421,11 +3423,12 @@ export default function App() {
     setSmartStyle(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)??null);
     setSmartStylePicker(false);setSmartUpperMode('style');setSmartPins({});setSmartDetails({mode:'reference',region:project.kitchenRegion??defaultKitchenRegion(project),decor:referenceDetails(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)).decor});
   });
+  const smartUpperOptions={upperToCeiling:smartUpperMode==='ceiling',upperHeightCm:smartUpperMode==='70'?70:smartUpperMode==='90'?90:undefined};
   const handleSmartDesign=(equipment:SmartEquipment[])=>{
     setSmartEquipment(null);
     const source=getProject();
     const res=applySmartKitchenDesign(source,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel,
-      stylePreset:smartStyle??undefined,pins:smartPins,details:smartDetails,upperToCeiling:smartUpperMode==='ceiling',upperHeightCm:smartUpperMode==='70'?70:smartUpperMode==='90'?90:undefined});
+      stylePreset:smartStyle??undefined,pins:smartPins,details:smartDetails,...smartUpperOptions});
     if(smartStyle)setHoodKind(smartStyle.defaultHoodKind);
     if(res.changed){
       if(res.firstWallId)res.next.activeWallId=res.firstWallId;
@@ -4756,7 +4759,7 @@ export default function App() {
             {smartStyle&&<img src={import.meta.env.BASE_URL+smartStyle.image.replace(/^\.\//,'')} alt="" className="w-20 h-14 rounded object-cover"/>}
             <span className="flex-1 text-sm font-bold">{smartStyle?smartStyle.title:'انتخاب استایل از گالری'}<span className="block text-xs text-slate-500">{smartStyle?'تغییر استایل':'بدون انتخاب: طراحی با تنظیمات فعلی'}</span></span><span>❯</span>
           </button>
-          <SmartLayoutPlan project={project} equipment={smartEquipment} preset={smartStyle} fridgeModel={fridgeModel} fridgeHasFrame={fridgeHasFrame} sinkModel={sinkModel} gasWidth={gasWidth} pins={smartPins} onPins={setSmartPins} details={smartDetails} onDetails={setSmartDetails}/>
+          <SmartLayoutPlan {...smartUpperOptions} project={project} equipment={smartEquipment} preset={smartStyle} fridgeModel={fridgeModel} fridgeHasFrame={fridgeHasFrame} sinkModel={sinkModel} gasWidth={gasWidth} pins={smartPins} onPins={setSmartPins} details={smartDetails} onDetails={setSmartDetails}/>
           <label className="block text-sm font-bold">ارتفاع هوایی
             <select className="w-full mt-1 border rounded-lg p-2" value={smartUpperMode} onChange={e=>setSmartUpperMode(e.target.value as typeof smartUpperMode)}>
               <option value="style">پیشنهاد سبک (پیش‌فرض ساده ۷۰ سانت)</option><option value="70">۷۰ سانت</option><option value="90">۹۰ سانت</option><option value="ceiling">تا سقف واقعی</option>
@@ -4772,7 +4775,7 @@ export default function App() {
         </section>
       </div>}
       {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartDetails(d=>({...d,decor:referenceDetails(preset).decor}));setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
-      {overlap && tool === 'select' && !dialogOpen && (
+      {overlap && (tool === 'select' || tool === 'eraser') && !dialogOpen && (
         <SelectionPicker {...overlap} onChoose={chooseOverlap} onClose={closeOverlap} />
       )}
       {tool==='measure' && <div dir="rtl" className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[80] flex max-w-[90vw] flex-wrap items-center justify-center gap-2 bg-white rounded-xl border px-3 py-2 shadow-lg">

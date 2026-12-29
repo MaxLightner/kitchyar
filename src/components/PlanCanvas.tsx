@@ -847,7 +847,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     if (tool === 'cab-draw') {
       const hit = projectPointToWalls(ptCm, walls);
       if(isFreestandingKind(drawBoxKind)&&(forceFreeRun||freeRun||!hit||hit.score>85)){
-        if(freeRun&&confirmed){
+        if(freeRun&&(confirmed||freeRun.touch)){
           if(onPlaceFreestandingRun?.(drawBoxKind,freeRun.start,ptCm)){setFreeRun(null);setTouchTarget(null);}
           return;
         }
@@ -1238,7 +1238,13 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     }
     if(freeRun&&!freeRun.touch){
       if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
-      onPlaceFreestandingRun?.(drawBoxKind,freeRun.start,clientToCm(e.clientX,e.clientY));setFreeRun(null);return;
+      const end=clientToCm(e.clientX,e.clientY);
+      // A click sets the first point. Keep drag-to-place for mouse users.
+      if(forceFreeRun && Math.hypot(end.x-freeRun.start.x,end.y-freeRun.start.y)<5){
+        setFreeRun({...freeRun,touch:true});
+        return;
+      }
+      onPlaceFreestandingRun?.(drawBoxKind,freeRun.start,end);setFreeRun(null);return;
     }
     if (cabSweep.active) {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {

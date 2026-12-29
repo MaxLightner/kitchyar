@@ -293,7 +293,7 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
   const penReserved=new Map<string,Span>();
   if(options.details?.mode==='peninsula'||options.details?.mode==='reference'&&referenceDetails(options.stylePreset).mode==='peninsula'){
     const end=options.details.peninsula?.side==='left'?'start':'end';
-    const length=(options.details.peninsula?.length??150)+66;
+    const length=(options.details.peninsula?.length??120)+66;
     for(const j of junctions){
       const a=j.wallAId===primary.id&&j.wallAEnd===end,b=j.wallBId===primary.id&&j.wallBEnd===end;
       if(!a&&!b)continue;
