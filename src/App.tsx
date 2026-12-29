@@ -1,3 +1,6 @@
+import {alignSelectedUnits,type AlignResult} from './cad/alignUnits';
+import {createKitchenCeiling,type KitchenCeiling} from './cad/ceiling';
+import {defaultKitchenRegion} from './cad/kitchenRegion';
 import {SmartLayoutPlan} from './components/SmartLayoutPlan';
 import {referenceDetails,type SmartPins,type SmartDetails} from './cad/smartDetailPlanning';
 import {UnitPlacementPicker,type PlacementCategory,type ClosetPreset,type DetailPlacement} from './components/UnitPlacementPicker';
@@ -395,6 +398,10 @@ export default function App() {
   const [smartReport,setSmartReport]=useState<string[]|null>(null);
   const [doorToolbarHost,setDoorToolbarHost]=useState<HTMLDivElement|null>(null);
   const [hideFloor,setHideFloor]=useState(false);
+  const [ceilingSettingsOpen,setCeilingSettingsOpen]=useState(false);
+  const [alignDialog,setAlignDialog]=useState<{source:ProjectState;ids:string[];result:AlignResult;move:boolean}|null>(null);
+  const [ceilingDraft,setCeilingDraft]=useState<KitchenCeiling|null>(null);
+  const openCeilingSettings=()=>{setCeilingDraft(project.ceiling??createKitchenCeiling(project,undefined,project.kitchenRegion));setCeilingSettingsOpen(true);};
   const [hideBacksplash,setHideBacksplash]=useState(false);
   const [measurementError, setMeasurementError] = useState('');
   const [cameraToolbarHost, setCameraToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -3394,7 +3401,7 @@ export default function App() {
     const length=project.walls.filter(w=>!w.cabinetAxis).reduce((n,w)=>n+w.length,0);
     setSmartEquipment(hasEquipment?[]:recommendedSmartEquipment(project));
     setSmartStyle(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)??null);
-    setSmartStylePicker(false);setSmartUpperMode('style');setSmartPins({});setSmartDetails({mode:'reference',decor:referenceDetails(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)).decor});
+    setSmartStylePicker(false);setSmartUpperMode('style');setSmartPins({});setSmartDetails({mode:'reference',region:project.kitchenRegion??defaultKitchenRegion(project),decor:referenceDetails(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)).decor});
   });
   const handleSmartDesign=(equipment:SmartEquipment[])=>{
     setSmartEquipment(null);
@@ -3787,6 +3794,7 @@ export default function App() {
               multiSelection={project.multiSelection}
               selectionMode={selectionMode}
               onSetSelectionMode={handleSetSelectionMode}
+              onAlignUnits={()=>{const source=getProject(),ids=source.multiSelection?.doorIds.length?source.multiSelection.doorIds:source.selectedDoorId?[source.selectedDoorId]:[];if(!ids.length){showToast('حداقل دو در را انتخاب کنید');return;}setAlignDialog({source,ids,result:alignSelectedUnits(source,ids),move:false});}}
               onSelectAllBoxDoors={handleSelectAllBoxDoors}
               designStyle={project.designStyle}
               usedFinishes={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]}
@@ -3936,6 +3944,7 @@ export default function App() {
                 <button data-testid="rail-zoom-selected" type="button" aria-label="زوم روی انتخاب" title="زوم روی انتخاب" disabled={!hasAnySelection} onClick={handleZoomToSelected} className="h-9 w-9 rounded-lg border bg-white/95 shadow flex items-center justify-center disabled:opacity-40"><ZoomIn size={18}/></button>
               </div>
               {viewMode==='3d'&&<div className="absolute bottom-2 right-2 z-40 flex gap-1">
+                <button type="button" data-testid="ceiling-settings" title="تنظیمات سقف" aria-label="تنظیمات سقف" onClick={openCeilingSettings} className="h-11 px-2 rounded-lg border shadow bg-white/95 text-sm font-bold">سقف</button>
                 <button type="button" data-testid="toggle-floor-visible" title="نمایش یا مخفی کردن کف" aria-label="مخفی کردن کف" aria-pressed={hideFloor} onClick={()=>setHideFloor(v=>!v)} className={'h-11 w-11 rounded-lg border shadow flex items-center justify-center '+(hideFloor?'bg-indigo-600 text-white':'bg-white/95')}><Grid3X3 size={22}/></button>
                 <button type="button" data-testid="toggle-backsplash-visible" title="نمایش یا مخفی کردن کاشی بین کابینتی" aria-label="مخفی کردن کاشی بین کابینتی" aria-pressed={hideBacksplash} onClick={()=>setHideBacksplash(v=>!v)} className={'h-11 w-11 rounded-lg border shadow flex items-center justify-center '+(hideBacksplash?'bg-indigo-600 text-white':'bg-white/95')}><BrickWall size={22}/></button>
               </div>}
@@ -3956,7 +3965,7 @@ export default function App() {
               onFillGap={fillGap} onFrontCutPreview={updateFrontCutPreview} stagedFrontCut={stagedFrontCut}
               cameraToolbarHost={viewMode === '3d' ? cameraToolbarHost : null}
               doorToolbarHost={viewMode==='3d'?doorToolbarHost:null}
-              hideFloor={hideFloor} hideBacksplash={hideBacksplash}
+              hideFloor={hideFloor} hideBacksplash={hideBacksplash} onSelectCeiling={openCeilingSettings}
               diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
               onPlaceDining={placeDining} onMoveDining={moveDining}
               onSelectDining={selectDining} onDeleteDining={deleteDining}
@@ -4718,11 +4727,19 @@ export default function App() {
       )}
 
       {pendingTransition&&<div data-testid="edit-tool-transition" role="dialog" aria-modal="true" dir="rtl" className="fixed inset-0 z-[250] flex items-center justify-center bg-black/50 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-4"><h2 className="font-bold text-lg">تغییرات این مرحله ثبت نشده‌اند</h2><div className="flex gap-2"><button data-testid="edit-transition-confirm" type="button" className="flex-1 rounded-lg bg-emerald-700 text-white font-bold p-3" onClick={()=>{finishEdit(true);setPendingTransition(null);pendingTransition();}}>تأیید و ادامه</button><button data-testid="edit-transition-cancel" type="button" className="flex-1 rounded-lg border font-bold p-3" onClick={()=>{finishEdit(false);setPendingTransition(null);pendingTransition();}}>لغو تغییرات</button></div></section></div>}
+      {alignDialog&&<div role="dialog" aria-modal="true" aria-label="هم‌عرض‌سازی یونیت‌ها" dir="rtl" className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4"><section className="w-full max-w-sm bg-white rounded-xl p-4 space-y-3"><h2 className="font-bold text-lg">هم‌عرض‌سازی یونیت‌ها</h2><p className="text-sm">{alignDialog.result.message}</p>{alignDialog.result.ok&&<div className="flex gap-1">{Array.from({length:Math.min(12,alignDialog.result.doors??0)},(_,i)=><div key={i} className="flex-1 h-14 bg-amber-100 border border-amber-400 text-xs grid place-items-center">{alignDialog.result.width}</div>)}</div>}<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={alignDialog.move} onChange={e=>{const move=e.target.checked;setAlignDialog({...alignDialog,move,result:alignSelectedUnits(alignDialog.source,alignDialog.ids,move)});}}/>اجازه جابه‌جایی محدود تجهیزات</label><div className="flex gap-2"><button className="flex-1 border rounded p-2" onClick={()=>setAlignDialog(null)}>لغو</button><button disabled={!alignDialog.result.ok} className="flex-1 rounded bg-indigo-600 text-white p-2 disabled:opacity-40" onClick={()=>{commitState(alignDialog.result.next,true,alignDialog.result.next);confirmDraft();setAlignDialog(null);}}>تأیید</button></div></section></div>}
+      {ceilingSettingsOpen&&ceilingDraft&&<div dir="rtl" role="dialog" aria-modal="true" aria-label="تنظیمات سقف" className="fixed inset-0 z-[110] bg-black/40 flex items-center justify-center p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 space-y-3 shadow-xl">
+        <h2 className="text-lg font-bold">سقف آشپزخانه</h2>
+        <label className="block text-sm font-bold">متریال سقف<select className="w-full border rounded p-2 mt-1" value={ceilingDraft.finish} onChange={e=>setCeilingDraft({...ceilingDraft,finish:e.target.value as CabinetFinishId})}>{(['warm-white','greige','natural-oak','walnut','charcoal'] as CabinetFinishId[]).map(id=><option key={id} value={id}>{CABINET_FINISHES[id].label}</option>)}</select></label>
+        {([['spots','هالوژن توکار'],['linear','نور خطی'],['cove','نور مخفی ساده']] as const).map(([key,label])=><label key={key} className="flex gap-2 items-center text-sm"><input type="checkbox" checked={ceilingDraft[key]} onChange={e=>setCeilingDraft({...ceilingDraft,[key]:e.target.checked})}/>{label}</label>)}
+        <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={!ceilingDraft.hidden} onChange={e=>setCeilingDraft({...ceilingDraft,hidden:!e.target.checked})}/>نمایش سقف</label>
+        <div className="flex gap-2"><button className="flex-1 border rounded p-2" onClick={()=>setCeilingSettingsOpen(false)}>لغو</button><button data-testid="ceiling-confirm" className="flex-1 bg-indigo-600 text-white rounded p-2 font-bold" onClick={()=>{commitState(p=>({...p,ceiling:ceilingDraft}),true);confirmDraft();setCeilingSettingsOpen(false);}}>تأیید</button></div>
+        {project.ceiling&&<button className="w-full text-red-700 border rounded p-2" onClick={()=>{commitState(p=>({...p,ceiling:undefined}),true);confirmDraft();setCeilingSettingsOpen(false);}}>حذف سقف</button>}
+      </section></div>}
       {smartReport&&<div role="dialog" aria-modal="true" aria-label="گزارش تکمیل طرح" dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl space-y-3"><h2 className="font-extrabold">نتیجه تکمیل طرح</h2>{smartReport.map(m=><p key={m} className="text-sm">{m}</p>)}<button type="button" className="w-full h-10 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>setSmartReport(null)}>بستن</button></section></div>}
       {smartEquipment!==null&&!smartStylePicker&&<div role="dialog" aria-modal="true" aria-label="تکمیل هوشمند آشپزخانه" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" dir="rtl">
         <section className="w-full max-w-2xl max-h-[90dvh] overflow-auto rounded-xl bg-white shadow-2xl p-4 space-y-3">
           <h2 className="text-lg font-extrabold">طراحی هوشمند</h2>
-          <p className="text-sm text-slate-600">استایل و تجهیزات را پیش از طراحی انتخاب کنید. استایل در طرح جدید روی نوع و تعداد یونیت‌ها، هود و نما اثر دارد؛ تجهیزات دستی موجود حفظ می‌شوند.</p>
           <button type="button" onClick={()=>setSmartStylePicker(true)} className="w-full rounded-lg border p-2 flex items-center gap-3 text-right">
             {smartStyle&&<img src={import.meta.env.BASE_URL+smartStyle.image.replace(/^\.\//,'')} alt="" className="w-20 h-14 rounded object-cover"/>}
             <span className="flex-1 text-sm font-bold">{smartStyle?smartStyle.title:'انتخاب استایل از گالری'}<span className="block text-xs text-slate-500">{smartStyle?'تغییر استایل':'بدون انتخاب: طراحی با تنظیمات فعلی'}</span></span><span>❯</span>

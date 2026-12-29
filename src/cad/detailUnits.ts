@@ -31,6 +31,7 @@ export function applyCornerDetail(project:ProjectState,shape:'L'|'45'|'blind',ta
  const tier=tall?'tall':upper(sel.box)?sel.box.type:'base';
  const get=(s:typeof sides[number])=>s.w.boxes.filter(q=>!q.linkedToBoxId&&nearEnd(s.w,q,s.end)&&(tier==='tall'?q.type==='base':q.type===tier)).sort((x,y)=>s.end==='start'?x.offsetX-y.offsetX:y.offsetX+y.width-x.offsetX-x.width)[0];
  const refs=sides.map(get);const sample=refs[0]??refs[1]??sel.box;
+ if(tier==='base'&&refs[0]&&refs[1]&&(Math.abs(refs[0].elevY+refs[0].height-refs[1].elevY-refs[1].height)>.05||Math.abs(refs[0].countertopCm-refs[1].countertopCm)>.05||Math.abs(refs[0].plinth-refs[1].plinth)>.05))return failDetail(project,'ارتفاع صفحه یا پاخور دو ردیف کنج هماهنگ نیست');
  const depths=refs.map(q=>q?.depth??sample.depth);
  const widths=[depths[1]+40,depths[0]+40];
  const elev=tall?0:sample.elevY,top=tall?Math.min(a.height,b.height,Math.max(getWallTopAlignmentCm(a,next.walls,next.settings),getWallTopAlignmentCm(b,next.walls,next.settings))):sample.elevY+sample.height;
@@ -41,7 +42,7 @@ export function applyCornerDetail(project:ProjectState,shape:'L'|'45'|'blind',ta
  }
  const boxes=sides.map((s,i)=>{
    const q=createEmptyBox(tier,s.end==='start'?0:s.w.length-widths[i],widths[i],{settings:next.settings});
-   q.height=top-elev;q.elevY=elev;q.depth=depths[i];q.finish=(refs[i]??sample).finish;q.preferredHandleStyle=sample.preferredHandleStyle;q.preferredDoorStyle=sample.preferredDoorStyle;q.name=shape==='blind'?'کنج کور':shape==='45'?'کنج ۴۵°':'کنج L';return q;
+   q.height=top-elev;q.elevY=elev;q.depth=depths[i];if(tier==='base'){q.plinth=sample.plinth;q.countertopCm=sample.countertopCm;q.plinthStockLimitCm=(refs[i]??sample).plinthStockLimitCm;}q.finish=(refs[i]??sample).finish;q.preferredHandleStyle=sample.preferredHandleStyle;q.preferredDoorStyle=sample.preferredDoorStyle;q.name=shape==='blind'?'کنج کور':shape==='45'?'کنج ۴۵°':'کنج L';return q;
  });
  const [owner,proxy]=boxes;owner.cornerAssembly={shape,side:j.wallAEnd==='start'?'left':'right',returnLengthCm:proxy.width,returnDepthCm:proxy.depth,shelfCount:tall?4:1,returnBoxId:proxy.id};proxy.cornerAssemblyOwnerId=owner.id;
  if(!validCornerAssembly(owner))return failDetail(project,'ابعاد برای کنج کافی نیست');

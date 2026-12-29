@@ -1,3 +1,4 @@
+import {buildCeiling3D} from './ceiling3d';
 import {cooktopForWidth,cooktopPhysicalWidth} from './cooktopDimensions';
 import {makeDecorObject} from './decorObjectMeshes';
 import {islandBoardParts,islandSlab} from './islandLayout';
@@ -13,7 +14,7 @@ import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
 import { buildDrawerParts } from './carcassParts';
 import { buildUnitCarcasses } from './unitManufacturing';
 import { builtinInstallation } from './builtinInstallation';
-import { cornerAssemblyPlan } from './cornerAssembly';
+import { cornerAssemblyPlan,cornerCountertopPolygons } from './cornerAssembly';
 import { drawerMountingBounds, drawerSupportSeams } from './drawerMounting';
 import { fitHandleLengthCm } from './handleGeometry';
 import * as THREE from 'three';
@@ -85,6 +86,7 @@ export const CM = 0.01; // 1 cm = 0.01 world meter
 export interface Scene3DHitData {
   kind:
     | 'wall'
+    | 'ceiling'
     | 'backsplash'
     | 'countertop'
     | 'box'
@@ -933,6 +935,7 @@ export function buildKitchen3DScene(
   const ceilingIntensity = project.settings?.ceilingAreaIntensity ??
     (project.settings?.ceilingLightIntensities?.[0] ?? 12);
   const ceilingControls = addCeilingFillLights(root, vertices, ceilingHeightM, ceilingIntensity);
+  if(project.ceiling){const ceiling=buildCeiling3D(project,matPack.getDoorMaterial(project.ceiling.finish,'flat',false,false));root.add(ceiling.group);interactables.push(...ceiling.hits);}
   const kitchenLightMode = getKitchenCabinetLightMode(project);
 
   const stripMaterial = new THREE.MeshBasicMaterial({ color: 0xffdfb6 });
@@ -1766,7 +1769,13 @@ function buildBox3D(ctx: {
   const bodyH = Math.max(0.14, bh - plinthM - topPadM);
   const bodyBottomY = by + plinthM;
   const board = CABINET_BOARD_CM * CM;
-  if(box.cornerAssemblyOwnerId)return grp;
+  const renderDetailPlinth=(c:ReturnType<typeof buildUnitCarcasses>[number],p:ReturnType<typeof buildUnitCarcasses>[number]['parts'][number])=>{
+    const [x,y,z,X,Y,Z]=p.stock;
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mats.matPlinth);
+    mesh.position.set(bx+(c.x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
+    mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
+  };
+  if(box.cornerAssemblyOwnerId){for(const c of buildUnitCarcasses(box,wall,blockedZones,project.walls))for(const p of c.parts)if(p.kind==='plinth')renderDetailPlinth(c,p);return grp;}
   for(const p of islandBoardParts(box,wall,project.walls)){
     const [x,y,z,X,Y,Z]=p.stock,[[sx,sz],[ex,ez]]=p.panelSegmentXZ!;
     const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),boxBodyMat);
@@ -1780,19 +1789,20 @@ function buildBox3D(ctx: {
     }
   }
   if(box.cornerAssembly||box.decor){
-    const addPoly=(poly:[number,number][],y:number,thickness:number,mat:THREE.Material,id:string)=>{
+    const addPoly=(poly:[number,number][],y:number,thickness:number,mat:THREE.Material,id:string,hit?:{wallId:string;boxId:string})=>{
       const shape=new THREE.Shape();
       poly.forEach(([x,z],i)=>i?shape.lineTo(x*CM,-normalSign*z*CM):shape.moveTo(x*CM,-normalSign*z*CM));
       shape.closePath();
       const geo=new THREE.ExtrudeGeometry(shape,{depth:thickness*CM,bevelEnabled:false});
       geo.rotateX(-Math.PI/2);
       const mesh=new THREE.Mesh(geo,mat);mesh.position.set(bx,bodyBottomY+y*CM,0);
-      mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:id};mesh.castShadow=true;mesh.receiveShadow=true;
+      mesh.userData={kind:hit?'countertop':'box',wallId:hit?.wallId??wall.id,boxId:hit?.boxId??box.id,stockPartId:id};mesh.castShadow=true;mesh.receiveShadow=true;
       grp.add(mesh);interactables.push(mesh);
     };
-    for(const c of buildUnitCarcasses(box,wall,blockedZones))for(const p of c.parts){
+    for(const c of buildUnitCarcasses(box,wall,blockedZones,project.walls))for(const p of c.parts){
       const [x,y,z,X,Y,Z]=p.stock;
       if((p.kind==='corner-door'||p.id.startsWith('decor-glass-frame-'))&&doorsHidden)continue;
+      if(p.kind==='plinth'&&!p.panelSegmentXZ){renderDetailPlinth(c,p);continue;}
       if(p.planPolygonXZ)addPoly(p.planPolygonXZ,y,Y-y,box.decor?boxBodyMat:mats.matCarcass,p.id);
       if(p.panelSegmentXZ){
         const [[sx,sz],[ex,ez]]=p.panelSegmentXZ;
@@ -1829,7 +1839,17 @@ function buildBox3D(ctx: {
       if(o.light){const strip=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.05,bw-.05),.009,.012),new THREE.MeshBasicMaterial({color:0xffe6b0}));strip.position.set(bx+bw/2,bodyBottomY+bodyH-.025,normalSign*.045);grp.add(strip);}
       if(box.plinth>0){const kick=new THREE.Mesh(new THREE.BoxGeometry(bw,plinthM,Math.max(.03,bd-.08)),mats.matPlinth);kick.position.set(bx+bw/2,by+plinthM/2,normalSign*bd/2);grp.add(kick);}
     }
-    if(box.countertopCm>0)addPoly(box.decor?decorPolygon(box):cornerAssemblyPlan(box).polygon,bodyH/CM,box.countertopCm,mats.matCountertop,'detail-countertop');
+    if(box.countertopCm>0&&box.decor)addPoly(decorPolygon(box),bodyH/CM,box.countertopCm,mats.matCountertop,'detail-countertop',{wallId:wall.id,boxId:box.id});
+    if(box.cornerAssembly&&box.type==='base'){
+      const proxyWall=project.walls.find(w=>w.boxes.some(b=>b.id===box.cornerAssembly!.returnBoxId));
+      const proxy=proxyWall?.boxes.find(b=>b.id===box.cornerAssembly!.returnBoxId);
+      const adjacent=(w:Wall,b:CabinetBox)=>w.boxes.find(q=>q.id!==b.id&&q.type==='base'&&!q.cornerAssembly&&!q.cornerAssemblyOwnerId&&(Math.abs(q.offsetX+q.width-b.offsetX)<.12||Math.abs(b.offsetX+b.width-q.offsetX)<.12));
+      for(const section of cornerCountertopPolygons(box)){
+        const w=section.run==='return'&&proxyWall?proxyWall:wall;
+        const host=section.run==='diagonal'?box:adjacent(w,section.run==='return'&&proxy?proxy:box)??(section.run==='return'&&proxy?proxy:box);
+        addPoly(section.polygon,bodyH/CM,box.countertopCm,mats.matCountertop,'countertop-'+section.run,{wallId:w.id,boxId:host.id});
+      }
+    }
     return grp;
   }
 
@@ -1883,7 +1903,7 @@ function buildBox3D(ctx: {
       (box.fridgeFrameDepthCm === 80 ? 0.80 : 0.60);
 
     if (ff > 0) {
-      for(const {unit,parts} of buildUnitCarcasses(box,wall,blockedZones)){
+      for(const {unit,parts} of buildUnitCarcasses(box,wall,blockedZones,project.walls)){
         for(const part of parts){
           let mesh:THREE.Mesh;
           const [x,y,z,X,Y,Z]=part.stock;
@@ -2101,7 +2121,7 @@ function buildBox3D(ctx: {
   const cz = normalSign * (carcD / 2);
   const bodyCenterY = bodyBottomY + bodyH / 2;
 
-  const unitCarcasses=buildUnitCarcasses(box,wall,blockedZones);
+  const unitCarcasses=buildUnitCarcasses(box,wall,blockedZones,project.walls);
   const solidHorizSpans=unitCarcasses.filter(c=>c.parts.length).map(c=>({s:c.x0,e:c.x1}));
   const carcassMeshes: THREE.Mesh[] = [];
   const rawIn=getBoxFrameInsets(box);
@@ -2124,7 +2144,7 @@ function buildBox3D(ctx: {
     const u0=unit.startCm,u1=unit.endCm;
     for(const part of parts){
       const fr=part.frameId?box.frames?.find(f=>f.id===part.frameId):undefined;
-      const trimMat=fr?.color?new THREE.MeshStandardMaterial({color:fr.color,roughness:.4}):fr?.id===project.selectedFrameId?mats.matHandleGizmo:boxBodyMat;
+      const trimMat=fr?.color?new THREE.MeshStandardMaterial({color:fr.color,roughness:.4}):fr?.id===project.selectedFrameId?mats.matHandleGizmo:fr?.finish?matPack.getDoorMaterial(fr.finish,'flat',false,false):boxBodyMat;
       if(part.miterPolygonXZ){
         const shape=new THREE.Shape();
         part.miterPolygonXZ.forEach(([x,z],i)=>i?shape.lineTo(x*CM,-normalSign*z*CM):shape.moveTo(x*CM,-normalSign*z*CM));
@@ -2257,7 +2277,7 @@ function buildBox3D(ctx: {
     }
     const fM = fr.widthCm * CM;
     const isFSel = fr.id === project.selectedFrameId;
-    const fMat = fr.facadePreset&&box.facadeMount==='body-inset' ? boxBodyMat : fr.color ? new THREE.MeshStandardMaterial({ color: fr.color, roughness: 0.4 }) : isFSel ? mats.matHandleGizmo : mats.matFrame;
+    const fMat = fr.facadePreset&&box.facadeMount==='body-inset' ? boxBodyMat : fr.color ? new THREE.MeshStandardMaterial({ color: fr.color, roughness: 0.4 }) : isFSel ? mats.matHandleGizmo : fr.finish?matPack.getDoorMaterial(fr.finish,'flat',false,false):mats.matFrame;
     let mesh: THREE.Mesh | null = null;
     if (fr.side === 'left') {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(fM, bodyH, 0.022), fMat);

@@ -47,3 +47,72 @@ test('decor objects attach to cabinets, avoid sink, and never add cutlist entrie
  const before=collectCutMasterParts(p).length,r=decorateKitchen(p);assert.ok(r.ok);assert.ok(r.next.decorObjects?.every(o=>o.xCm<50||o.xCm>170));assert.equal(collectCutMasterParts(r.next).length,before);
  const q=room(),decor=decorateKitchen(q);assert.ok(decor.next.decorObjects!.length>0);assert.ok(decor.next.decorObjects!.every(o=>o.boxId===q.activeBoxId));
 });
+
+import {cornerCountertopPolygons} from './cornerAssembly';
+import {buildUnitCarcasses} from './unitManufacturing';
+import {getCornerBlockedZonesForWall,getWallVectors} from './cornerLogic';
+import {alignSelectedUnits} from './alignUnits';
+import {boxInKitchenRegion,regionWallSpan} from './kitchenRegion';
+import {ceilingVisualLayout,createKitchenCeiling} from './ceiling';
+import {buildCeiling3D} from './ceiling3d';
+import * as THREE from 'three';
+test('L corner worktop follows two runs, only 45 owns a dedicated slab; tall has none',()=>{
+ const p=room(),[a,b]=p.walls;a.boxes=[createEmptyBox('base',0,500)];b.boxes=[createEmptyBox('base',0,500)];
+ p.activeBoxId=a.boxes[0].id;p.selectedUnit={boxId:a.boxes[0].id,startCm:400,endCm:500};initializeProjectUnits(p);
+ for(const shape of ['L','blind','45'] as const){
+  const q=applyCornerDetail(p,shape);assert.ok(q.ok,q.message);
+  const owner=q.next.walls.flatMap(w=>w.boxes).find(b=>b.cornerAssembly)!;
+  const slab=cornerCountertopPolygons(owner);
+  assert.deepEqual(slab.map(s=>s.run),shape==='45'?['diagonal']:['primary','return']);
+  if(shape==='45')assert.equal(slab[0].polygon.length,5);
+  else{
+   const parts=q.next.walls.flatMap(w=>w.boxes.flatMap(box=>buildUnitCarcasses(box,w,getCornerBlockedZonesForWall(w,q.next.walls,q.next.cornerOwners),q.next.walls).flatMap(c=>c.parts)));
+   assert.ok(parts.some(x=>x.kind==='plinth'&&x.stock[3]-x.stock[0]>owner.width));
+   assert.ok(!parts.some(x=>x.id.startsWith('corner-plinth-')));
+  }
+ }
+ const t=applyCornerDetail(p,'L',true);assert.ok(t.ok);assert.equal(cornerCountertopPolygons(t.next.walls.flatMap(w=>w.boxes).find(b=>b.cornerAssembly)!).length,0);
+});
+test('island front faces the closest cabinet run and has a functional waterfall end',()=>{
+ const p=room(),r=createIsland(p,{x:150,y:240},{x:330,y:240});assert.ok(r.ok,r.message);
+ const w=r.next.walls.find(w=>w.island)!;const v=getWallVectors(w);
+ assert.ok(v.ny<0);assert.ok(w.island?.waterfallRight);assert.ok(w.island?.groupId);
+});
+test('region clips cabinet rows; no new cabinets beyond selected rectangle',()=>{
+ const p=room(700);for(const w of p.walls)w.boxes=[];
+ const region={x:100,y:0,width:350,height:250};const span=regionWallSpan(p.walls[0],region,62);assert.deepEqual(span,{start:100,end:450});
+ const r=applySmartKitchenDesign(p,{equipment:['sink'],pins:{sink:{wallId:p.walls[0].id,centerCm:108}},details:{mode:'none',decor:false,cornerMode:'none',region}});
+ assert.ok(r.changed);assert.ok(r.next.walls[0].appliances.some(a=>a.kind==='sink'),'approximate position snaps to a legal unit');
+ for(const w of r.next.walls)for(const b of w.boxes)assert.ok(boxInKitchenRegion(w,b,region),JSON.stringify(b));
+ assert.deepEqual(r.next.kitchenRegion,region);assert.ok(r.next.ceiling);
+});
+test('ceiling geometry has no lights or shadows and follows selected region',()=>{
+ const p=room();p.ceiling=createKitchenCeiling(p,undefined,{x:0,y:0,width:500,height:500});p.ceiling.linear=true;p.ceiling.cove=true;
+ const o=buildCeiling3D(p,new THREE.MeshStandardMaterial());assert.ok(o.group.children.length>3);assert.equal(o.hits.length,1);
+ o.group.traverse(n=>{assert.ok(!(n instanceof THREE.Light));assert.equal(n.castShadow,false);});
+ assert.ok(ceilingVisualLayout(p).spots.length);
+});
+test('Align resizes the owning units and equalizes selected leaves without a gap',()=>{
+ const p=room(),w=p.walls[0],b=createEmptyBox('base',0,200);w.boxes=[b];
+ b.liveUnitLayout=true;b.unitDividers=[90];b.doors=[40,50,55,55].map((width,i)=>({id:'align'+i,startCm:[0,40,90,145][i],widthCm:width,kind:'door' as const,drawerRatios:[],doorStyle:'flat' as const,hingeSide:i%2?'right':'left'}));
+ initializeProjectUnits(p);
+ const source=JSON.stringify(p);const r=alignSelectedUnits(p,[b.doors[0].id,b.doors.at(-1)!.id]);assert.ok(r.ok,r.message);
+ const d=r.next.walls[0].boxes[0];assert.equal(d.width,200);assert.equal(d.doors.length,4);
+ assert.ok(d.doors.every(d=>Math.abs(d.widthCm-50)<.1),JSON.stringify(d.doors));assert.deepEqual(d.unitDividers,[100]);assert.equal(JSON.stringify(p),source);
+});
+
+import {applySmartFrames} from './smartFrames';
+import {KITCHEN_STYLE_PRESETS} from './stylePresets';
+test('reference-specific smart frame is an actual trim with separate finish and cutlist entry',()=>{
+ const p=room(),w=p.walls[0],b=createEmptyBox('wall',0,100);b.smartGenerated=true;w.boxes=[b];initializeProjectUnits(p);
+ const preset=KITCHEN_STYLE_PRESETS.find(s=>s.referenceId==='CM16');assert.ok(preset);
+ assert.ok(applySmartFrames(p,preset)>0);
+ assert.ok(b.frames?.some(f=>f.side==='top'&&f.finish==='natural-oak'));
+ assert.ok(collectCutMasterParts(p).some(c=>c.boxId===b.id&&c.sourceItemId?.includes('frame')));
+});
+test('Align refuses unrelated fixed-width groups and preserves every original dimension when infeasible',()=>{
+ const p=room(),a=createEmptyBox('base',0,45),b=createEmptyBox('base',0,55);
+ p.walls[0].boxes=[a];p.walls[1].boxes=[b];for(const box of [a,b]){box.liveUnitLayout=true;box.doors=[{id:'fixed-'+box.id,startCm:0,widthCm:box.width,kind:'door',drawerRatios:[],doorStyle:'flat',hingeSide:'left'}];}initializeProjectUnits(p);
+ const before=JSON.stringify(p),r=alignSelectedUnits(p,[a.doors[0].id,b.doors[0].id]);
+ assert.equal(r.ok,false);assert.equal(JSON.stringify(p),before);assert.equal(r.next,p);
+});

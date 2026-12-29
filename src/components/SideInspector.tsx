@@ -221,6 +221,7 @@ interface SideInspectorProps {
   multiSelection?: MultiSelection;
   selectionMode: SelectionMode;
   onSetSelectionMode: (m: SelectionMode) => void;
+  onAlignUnits?:()=>void;
   onSelectAllBoxDoors: () => void;
   designStyle?: DesignStyle;
   cabinetFinishBrush: CabinetFinishId;
@@ -584,6 +585,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
       </button>
 
       <SelectionModeSwitch selectionMode={selectionMode} onChange={props.onSetSelectionMode}/>
+      <button data-testid="align-unit-widths" type="button" title="هم‌عرض‌سازی هوشمند درها و یونیت‌ها" aria-label="هم‌عرض‌سازی یونیت‌ها" onClick={props.onAlignUnits} className="h-10 w-10 rounded-lg border bg-white text-slate-700 font-bold text-xs">Align</button>
 
       <div className="flex-1" />
       </div>

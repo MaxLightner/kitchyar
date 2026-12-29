@@ -1,3 +1,6 @@
+import {applySmartFrames} from './smartFrames';
+import {createKitchenCeiling} from './ceiling';
+import {boxInKitchenRegion} from './kitchenRegion';
 import {planSmartDetails} from './smartDetailPlanning';
 import { normalizeKitchenHandles } from './frontLeafModel';
 import { applyKitchenStylePreset } from './stylePresets';
@@ -337,9 +340,10 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     next.settings={...DEFAULT_PROJECT_SETTINGS,...next.settings,defaultHoodKind:preset.defaultHoodKind};
   }
   const shell=generateKitchenShell(next,options);
+  if(options.details?.region){next.kitchenRegion={...options.details.region};next.ceiling=createKitchenCeiling(next,preset,options.details.region);}
   const detail=planSmartDetails(next,options.details,preset);next=detail.next;
   const totalBoxes=next.walls.reduce((sum,w)=>sum+w.boxes.filter(b=>b.type!=='fridge').length,0);
-  if (!totalBoxes) return {next,changed:false,changedBoxes:0,placedDoors:0,placedHandles:0,syncedAppliances:0,
+  if (!totalBoxes||options.details?.region&&!next.walls.some(w=>w.boxes.some(b=>boxInKitchenRegion(w,b,options.details?.region)&&b.type!=='fridge'))) return {next,changed:false,changedBoxes:0,placedDoors:0,placedHandles:0,syncedAppliances:0,
     summary:'فضای قابل استفاده برای یونیت پیدا نشد؛ ابعاد دیوار و بازشوها را بررسی کنید.'};
 
   const designStyle = next.designStyle || 'modern';
@@ -359,7 +363,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
   if(hasLive){
     for(const wall of next.walls){
       const zones=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);
-      for(const box of wall.boxes.filter(b=>b.type==='base'&&b.liveUnitLayout)){
+      for(const box of wall.boxes.filter(b=>b.type==='base'&&b.liveUnitLayout&&boxInKitchenRegion(wall,b,options.details?.region))){
         // Repair invalid auto-generated old placements. Do not delete or
         // relocate manually installed equipment. Newly placed laundry
         // machines are not repeatedly pushed toward the sink by balancing.
@@ -402,7 +406,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
     // 1) Optimize loose dishwasher/washing positions AND nudge gas/sink to eliminate dead <30cm slivers
     for (const box of wall.boxes) {
-      if (box.type !== 'base'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
+      if (box.type !== 'base'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId||!boxInKitchenRegion(wall,box,options.details?.region)) continue;
       if (box.liveUnitLayout || options.equipment && wall.appliances.some(a=>!a.smartGenerated&&findParentBoxForAppliance(wall,a)?.id===box.id)) continue;
       const opt = optimizeBoxWithAppliances(wall, next.walls, box, next.cornerOwners);
       if (opt.ok) syncedAppliances++;
@@ -431,7 +435,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
     // 2) Ensure sink & gas spans, drawers under gas, chimney/hidden hood bays, and over-sink dish racks
     for (const box of wall.boxes) {
-      if (box.type === 'fridge'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
+      if (box.type === 'fridge'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId||!boxInKitchenRegion(wall,box,options.details?.region)) continue;
       if (box.liveUnitLayout||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
       const prevDoors = box.doors.length;
       const res = ensureApplianceSpanReady(
@@ -448,7 +452,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
     // 3) Fill remaining empty bays on base, tall, closet, and wall cabinets cleanly (excluding columns!)
     for (const box of wall.boxes) {
-      if (box.type === 'fridge'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId) continue;
+      if (box.type === 'fridge'||box.decor||box.cornerAssembly||box.cornerAssemblyOwnerId||!boxInKitchenRegion(wall,box,options.details?.region)) continue;
       if (box.liveUnitLayout) {
         const bays=resolveCabinetUnits(box,wall,blockedZones).map(unitToBay);
         if(!box.units?.length)installLiveSeams(box,bays);
@@ -568,7 +572,16 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     const styled=applyKitchenStylePreset(next,preset,true,undefined,true);
     if(styled){next=styled.next;changedBoxes++;}
   }
+  changedBoxes+=applySmartFrames(next,preset,options.details?.region);
   if(options.details?.countertop)next.countertopFinish=options.details.countertop;
+  if(options.details?.region)for(const w of next.walls){
+    const old=project.walls.find(q=>q.id===w.id);if(!old)continue;
+    for(const b of old.boxes.filter(b=>!boxInKitchenRegion(old,b,options.details?.region))){
+      const prior=structuredClone(b);if(preset&&!prior.finish)prior.finish=project.cabinetFinish??'warm-white';
+      const i=w.boxes.findIndex(q=>q.id===b.id);if(i>=0)w.boxes[i]=prior;else w.boxes.push(prior);
+      for(const app of old.appliances.filter(a=>a.boxId===b.id)){const j=w.appliances.findIndex(q=>q.id===app.id);if(j>=0)w.appliances[j]=structuredClone(app);else w.appliances.push(structuredClone(app));}
+    }
+  }
   // Clear stale sub-selections in case door ids shifted
   next.doorsLocked = false;
   next.doorsHidden = false;
@@ -578,7 +591,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
 
   const firstWall = next.walls.find((w) => w.boxes.some((b) => b.type !== 'fridge')) || next.walls[0];
   const firstBox = firstWall?.boxes.find((b) => b.type !== 'fridge') || firstWall?.boxes[0];
-  const changed = shell.appliancesAdded>0 || shell.boxesAdded>0 || changedBoxes > 0 || placedDoors > 0 || placedHandles > 0 || syncedAppliances > 0;
+  const changed = JSON.stringify(next.ceiling)!==JSON.stringify(project.ceiling)||shell.appliancesAdded>0 || shell.boxesAdded>0 || changedBoxes > 0 || placedDoors > 0 || placedHandles > 0 || syncedAppliances > 0;
 
   const missing = missingSmartEquipment(next,options);
   const labels={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'لباسشویی',dishwasher:'ظرفشویی','builtin-oven':'فر',microwave:'مایکروفر'};

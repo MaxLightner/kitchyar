@@ -206,6 +206,7 @@ interface Scene3DCanvasProps {
   cameraToolbarHost?: HTMLDivElement | null;
   doorToolbarHost?: HTMLDivElement | null;
   hideFloor?: boolean;
+  onSelectCeiling?:()=>void;
   hideBacksplash?: boolean;
   onSelectWallAndBox: (
     wallId: string,
@@ -1613,6 +1614,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       const data = resolveHitData(topHit.object);
       if (!data) return;
       const moveActive = cur.tool === 'move';
+      if(data.kind==='ceiling'&&cur.tool==='select'){cur.onSelectCeiling?.();return;}
       if (cur.tool === 'select' || moveActive) {
         const item = data.kind === 'dining' ? cur.project.diningSets?.find(d => d.id === data.diningId) : null;
         if (item) {

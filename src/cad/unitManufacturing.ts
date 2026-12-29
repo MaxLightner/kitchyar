@@ -46,12 +46,58 @@ export function buildFridgeSurround(box:CabinetBox,wall:Wall):UnitCarcass[]{
   return [{unit:surroundUnit(box,h,d),x0:0,x1:w,parts}];
 }
 
+
+/** Straight base corner is part of the two wall runs, not a new plinth identity. */
+function straightCornerPlinth(b:CabinetBox,w:Wall,all:Wall[]){
+ if(b.type!=='base')return null;
+ const owner=b.cornerAssembly?b:all.flatMap(w=>w.boxes).find(q=>q.id===b.cornerAssemblyOwnerId);
+ const c=owner?.cornerAssembly;if(!c||c.shape==='45'||owner!.type!=='base')return null;
+ const isOwner=owner!.id===b.id,cut=(isOwner?c.returnDepthCm:owner!.depth)-4-(isOwner?0:CABINET_BOARD_CM);
+ const atStart=b.offsetX<.1;
+ return {start:atStart?Math.max(0,cut):0,end:atStart?b.width:b.width-Math.max(0,cut)};
+}
+function appendContinuousPlinth(box:CabinetBox,wall:Wall,zones:BlockedZone[],result:UnitCarcass[],all:Wall[]){
+ if(box.plinth<=.05||!['base','tall','closet'].includes(box.type))return;
+ const physical=wall.boxes.filter(b=>['base','tall','closet'].includes(b.type)&&Math.abs(b.plinth-box.plinth)<.05&&Math.abs(b.depth-box.depth)<.05&&Math.abs(b.elevY-box.elevY)<.05)
+ .flatMap(b=>{
+  const c=straightCornerPlinth(b,wall,all);
+  if(c)return[{start:b.offsetX+c.start,end:b.offsetX+c.end,box:b,unit:surroundUnit(b,b.height-b.plinth-b.countertopCm,b.depth)}];
+  if(b.cornerAssembly||b.cornerAssemblyOwnerId)return [];
+  return resolveCabinetUnits(b,wall,zones).filter(u=>!isVoidUnit(u)).map(u=>({start:b.offsetX+u.startCm,end:b.offsetX+u.endCm,box:b,unit:u}));
+ }).sort((a,b)=>a.start-b.start);
+ const spans:{start:number;end:number;ownerBox:CabinetBox;ownerUnitId:string;seams:number[];limit:number}[]=[];
+ for(const c of physical){
+  const last=spans.at(-1),limit=Math.max(30,Math.min(360,c.box.plinthStockLimitCm??360));
+  if(last&&Math.abs(c.start-last.end)<.06){last.seams.push(c.start);last.end=c.end;last.limit=Math.min(last.limit,limit);}
+  else spans.push({start:c.start,end:c.end,ownerBox:c.box,ownerUnitId:c.unit.id,seams:[],limit});
+ }
+ const d=Math.max(12,box.depth-2),t=CABINET_BOARD_CM;
+ for(const span of spans.filter(s=>s.ownerBox.id===box.id)){
+  const owner=result.find(c=>c.unit.id===span.ownerUnitId);if(!owner)continue;
+  const count=Math.ceil((span.end-span.start)/span.limit);let start=span.start;
+  for(let i=0;i<count;i++){
+   const remaining=count-i-1,ideal=start+(span.end-start)/(remaining+1);
+   const legal=span.seams.filter(s=>s>start+20&&s<=start+span.limit+.001&&span.end-s<=remaining*span.limit+.001&&span.end-s>=remaining*20).sort((a,b)=>Math.abs(a-ideal)-Math.abs(b-ideal));
+   const end=remaining===0?span.end:legal[0]??ideal;
+   const stock:StockCuboid=[start-box.offsetX-owner.x0,-box.plinth,d-2-t,end-box.offsetX-owner.x0,0,d-2];
+   owner.parts.push({id:'plinth-'+i,kind:'plinth',stock,solids:[stock],grooves:[]});start=end;
+  }
+ }
+}
 /** This is the sole physical blank generator for a rectangular unit.
  * Coordinates are cm, relative to the run. A machine opening has no blanks. */
-export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[]):UnitCarcass[]{
-  if(box.cornerAssemblyOwnerId)return [];
+export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=[],allWalls:Wall[]=[wall]):UnitCarcass[]{
+  if(box.cornerAssemblyOwnerId){
+    if(!straightCornerPlinth(box,wall,allWalls))return [];
+    const r=[{unit:surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),x0:0,x1:box.width,parts:[] as CarcassPart[]}];
+    appendContinuousPlinth(box,wall,zones,r,allWalls);return r;
+  }
   if(box.decor)return [{unit:resolveCabinetUnits(box,wall,zones)[0],x0:0,x1:box.width,parts:buildDecorParts(box)}];
-  if(box.cornerAssembly)return [{unit:{...surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),kind:'corner'},x0:0,x1:box.width,parts:buildCornerAssemblyParts(box)}];
+  if(box.cornerAssembly){
+    const shared=!!straightCornerPlinth(box,wall,allWalls);
+    const r:UnitCarcass[]=[{unit:{...surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),kind:'corner'},x0:0,x1:box.width,parts:buildCornerAssemblyParts(box).filter(p=>!shared||p.kind!=='plinth')}];
+    if(shared)appendContinuousPlinth(box,wall,zones,r,allWalls);return r;
+  }
   if(box.type==='fridge')return buildFridgeSurround(box,wall);
   const frame=getBoxFrameInsets(box);
   const fridge=wall.boxes.find(b=>b.id===box.linkedToBoxId&&b.type==='fridge');
@@ -156,31 +202,7 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
     }
     return {unit,x0,x1,parts};
   });
-  // One continuous plinth per solid span, not one part per unit. A machine
-  // opening breaks the span. Nominal 360 cm is the upper stock limit.
-  if(box.plinth>.05&&['base','tall','closet'].includes(box.type)){
-    const physical=wall.boxes.filter(b=>!b.cornerAssembly&&!b.cornerAssemblyOwnerId&&['base','tall','closet'].includes(b.type)&&Math.abs(b.plinth-box.plinth)<.05&&Math.abs(b.depth-box.depth)<.05&&Math.abs(b.elevY-box.elevY)<.05)
-      .flatMap(b=>resolveCabinetUnits(b,wall,zones).filter(u=>!isVoidUnit(u)).map(u=>({start:b.offsetX+u.startCm,end:b.offsetX+u.endCm,box:b,unit:u}))).sort((a,b)=>a.start-b.start);
-    const spans:{start:number;end:number;ownerBox:CabinetBox;ownerUnitId:string;seams:number[];limit:number}[]=[];
-    for(const c of physical){
-      const last=spans.at(-1),limit=Math.max(30,Math.min(360,c.box.plinthStockLimitCm??360));
-      if(last&&Math.abs(c.start-last.end)<.06){last.seams.push(c.start);last.end=c.end;last.limit=Math.min(last.limit,limit);}
-      else spans.push({start:c.start,end:c.end,ownerBox:c.box,ownerUnitId:c.unit.id,seams:[],limit});
-    }
-    const d=Math.max(12,box.depth-2),t=CABINET_BOARD_CM;
-    for(const span of spans.filter(s=>s.ownerBox.id===box.id)){
-      const owner=result.find(c=>c.unit.id===span.ownerUnitId);if(!owner)continue;
-      const count=Math.ceil((span.end-span.start)/span.limit);
-      let start=span.start;
-      for(let i=0;i<count;i++){
-        const remaining=count-i-1,ideal=start+(span.end-start)/(remaining+1);
-        const legal=span.seams.filter(s=>s>start+20&&s<=start+span.limit+.001&&span.end-s<=remaining*span.limit+.001&&span.end-s>=remaining*20).sort((a,b)=>Math.abs(a-ideal)-Math.abs(b-ideal));
-        const end=remaining===0?span.end:legal[0]??ideal;
-        const stock:StockCuboid=[start-box.offsetX-owner.x0,-box.plinth,d-2-t,end-box.offsetX-owner.x0,0,d-2];
-        owner.parts.push({id:'plinth-'+i,kind:'plinth',stock,solids:[stock],grooves:[]});start=end;
-      }
-    }
-  }
+  appendContinuousPlinth(box,wall,zones,result,allWalls);
   if(result.length)result[0].parts.push(...buildFrameParts(box,result[0].x0,units.filter(u=>u.kind==='hood'||u.kind==='machine').map(u=>({start:u.startCm,end:u.endCm}))));
   return result;
 }

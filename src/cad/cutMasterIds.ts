@@ -137,7 +137,7 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
       const bodyD = Math.round(Math.max(12,box.depth-2)*10);
 
       const zones=getCornerBlockedZonesForWall(wall,project.walls,project.cornerOwners||{});
-      for(const [index,{unit,parts:stock}] of buildUnitCarcasses(box,wall,zones).entries()){
+      for(const [index,{unit,parts:stock}] of buildUnitCarcasses(box,wall,zones,project.walls).entries()){
         const blanks=index===0?[...stock,...islandBoardParts(box,wall,project.walls)]:stock;
         for(const p of blanks){
           const [x,y,z,X,Y,Z]=p.stock,dx=Math.round((X-x)*10),dy=Math.round((Y-y)*10),dz=Math.round((Z-z)*10);
@@ -145,14 +145,14 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           const category:CutPartCategory=p.kind==='corner-door'?'DOOR':plinth?'PLINTH':p.kind==='shelf'?'SHELF':p.kind==='oven-shelf'?'OVEN_SHELF':trimFace||p.kind==='trim-return'?'FILLER':isSide?'UNIT_SIDE':isBack?'UNIT_BACK':p.kind==='floor'?'UNIT_BOTTOM':p.kind==='roof'?'UNIT_TOP':'UNIT_BRACE';
           const dims=[dx,dy,dz].sort((a,b)=>a-b);
           const decorative=!!box.decor||p.kind==='corner-door'||trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
-          const frameColor=p.frameId?box.frames?.find(f=>f.id===p.frameId)?.color:undefined;
-          const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':frameColor?boxMat+'_'+sanitizeToken(frameColor):decorative||p.frameId?boxMat:neutral;
+          const frame=p.frameId?box.frames?.find(f=>f.id===p.frameId):undefined;const frameColor=frame?.color;
+          const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':frameColor?boxMat+'_'+sanitizeToken(frameColor):frame?.finish?buildMaterialSignature(project,{...box,finish:frame.finish,texture:'smooth',color:undefined}):decorative||p.frameId?boxMat:neutral;
           const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
           const heightMm=isSide||isBack||verticalFace||p.kind==='corner-door'?dy:p.kind==='brace'?dims[1]:dz;
           parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
             sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||verticalFace||p.kind==='corner-door'?dz:p.kind==='brace'?dims[0]:dy,
             profileMm:p.planPolygonXZ?.map(([px,pz])=>[Math.round((px-x)*10),Math.round((pz-z)*10)]),
-            grain:decorative&&grainFor(project,box)?isSide||trimFace||p.kind==='corner-door'?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack||p.kind==='corner-door'?1:2,isSide?0:verticalFace||isBack||p.kind==='corner-door'?2:1,isBack||p.miterEdge||p.planPolygonXZ?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),...(p.kind==='corner-door'?{operations:{band:{left:true,right:true,top:true,bottom:true}}}:{}),label:box.name+' / '+unit.kind+' '+unit.startCm+'-'+unit.endCm+' / '+p.id});
+            grain:decorative&&grainFor(project,frame?.finish?{...box,finish:frame.finish,texture:'smooth'}:box)?isSide||trimFace||p.kind==='corner-door'?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack||p.kind==='corner-door'?1:2,isSide?0:verticalFace||isBack||p.kind==='corner-door'?2:1,isBack||p.miterEdge||p.planPolygonXZ?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),...(p.kind==='corner-door'?{operations:{band:{left:true,right:true,top:true,bottom:true}}}:{}),label:box.name+' / '+unit.kind+' '+unit.startCm+'-'+unit.endCm+' / '+p.id});
         }
       }
       const frame = getBoxFrameInsets(box);

@@ -13,6 +13,17 @@ export function cornerAssemblyPlan(box:CabinetBox){
   const fronts:[Point,Point][]=c.shape!=='45'?[[[a,da],[db,da]],[[db,da],[db,b]]]:[[[a,da],[db,b]]];
   return {polygon:p.map(mirror),fronts:fronts.map(([s,e])=>[mirror(s),mirror(e)] as [Point,Point]),mirror};
 }
+/**
+ * Base counter follows the two straight worktop runs. Only 45 has a dedicated
+ * polygon. Front overhang matches the neighboring straight slab (2 cm).
+ */
+export function cornerCountertopPolygons(box:CabinetBox):{polygon:Point[];run:'primary'|'return'|'diagonal'}[]{
+ const c=box.cornerAssembly;if(!c||box.type!=='base'||box.countertopCm<=0)return [];
+ const a=box.width,b=c.returnLengthCm,da=box.depth+2,db=c.returnDepthCm+2,{mirror}=cornerAssemblyPlan(box);
+ const section=(p:Point[],run:'primary'|'return'|'diagonal')=>({polygon:p.map(mirror),run});
+ if(c.shape==='45')return[section([[0,0],[a,0],[a,da],[db,b],[0,b]],'diagonal')];
+ return[section([[0,0],[a,0],[a,da],[0,da]],'primary'),section([[0,da],[db,da],[db,b],[0,b]],'return')];
+}
 export function validCornerAssembly(box:CabinetBox){
   const c=box.cornerAssembly;if(!c)return false;
   const a=box.width-c.returnDepthCm,b=c.returnLengthCm-box.depth;
@@ -55,12 +66,14 @@ export function buildCornerAssemblyParts(box:CabinetBox):CarcassPart[]{
     const y=(h-T)*i/(c.shelfCount+1);
     if(!dividers.some(v=>Math.abs(v-y)<T))horizontal('corner-shelf-'+i,'shelf',y,inner);
   }
-  for(const [i,[s,e]] of fronts.entries()){
-    if(c.shape==='blind'&&i===1){segment('corner-blind-face','trim-front',s,e,0,h);if(box.plinth>0)segment('corner-plinth-'+i,'plinth',s,e,-box.plinth,0);continue;}
+  const inset=4+T/2;
+ const kicks:[Point,Point][]=c.shape==='45'?[[mirror([w,d-inset]),mirror([db-inset,b])]]:[[mirror([w,d-inset]),mirror([db-inset,d-inset])],[mirror([db-inset,d-inset]),mirror([db-inset,b])]];
+ for(const [i,[s,e]] of fronts.entries()){
+    if(c.shape==='blind'&&i===1){segment('corner-blind-face','trim-front',s,e,0,h);if(box.plinth>0)segment('corner-plinth-'+i,'plinth',kicks[i][0],kicks[i][1],-box.plinth,0);continue;}
     const len=Math.hypot(e[0]-s[0],e[1]-s[1]),gap=.3/len;
     const a:Point=[s[0]+(e[0]-s[0])*gap,s[1]+(e[1]-s[1])*gap],z:Point=[e[0]+(s[0]-e[0])*gap,e[1]+(s[1]-e[1])*gap];
     for(let j=0;j<bands;j++)segment('corner-door-'+i+'-'+j,'corner-door',a,z,h*j/bands+.3,h*(j+1)/bands-.3);
-    if(box.plinth>0)segment('corner-plinth-'+i,'plinth',s,e,-box.plinth,0);
+    if(box.plinth>0)segment('corner-plinth-'+i,'plinth',kicks[i][0],kicks[i][1],-box.plinth,0);
   }
   return p;
 }

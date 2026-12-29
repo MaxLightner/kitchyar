@@ -1,3 +1,4 @@
+import {createKitchenCeiling} from './ceiling';
 import { catalogMdfMaterial } from './catalogMdf';
 import type { LibraryHandleFinishId } from './assetLibrary';
 import { RESEARCH_STYLE_PRESETS } from './researchStyleRecipes';
@@ -288,6 +289,7 @@ export function applyKitchenStylePreset(
   if (!preset) return null;
 
   const next: ProjectState = JSON.parse(JSON.stringify(project));
+  if(next.ceiling)next.ceiling=createKitchenCeiling(next,preset);
   if (applyCabinetModel) next.designStyle = preset.designStyle;
   next.cabinetFinish = preset.cabinetFinish;
   next.cabinetTexture = preset.cabinetFinish === 'natural-oak' ? 'oak' : preset.cabinetFinish === 'walnut' ? 'walnut' : 'smooth';

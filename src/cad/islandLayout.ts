@@ -42,9 +42,19 @@ function outcome(project:ProjectState,next:ProjectState,w:Wall,label:string):Det
  return okDetail(next,label+(v.clearance<100?' — '+v.message:''));
 }
 function select(p:ProjectState,w:Wall){p.activeWallId=w.id;p.activeBoxId=w.boxes[0].id;p.selectedDoorId=null;p.selectedUnit=null;}
+export function faceIslandIntoKitchen(w:Wall,project:ProjectState){
+ const v=getWallVectors(w),center={x:(w.x1Cm+w.x2Cm)/2,y:(w.y1Cm+w.y2Cm)/2};
+ const candidates=project.walls.filter(q=>!q.cabinetAxis).flatMap(q=>{
+  const u=getWallVectors(q);return q.boxes.filter(b=>b.type==='base').map(b=>{
+   const p=world(q,b.offsetX+b.width/2,b.depth),dx=p.x-center.x,dy=p.y-center.y;
+   return {dot:dx*v.nx+dy*v.ny,score:Math.hypot(dx,dy)+(1-Math.abs(u.tx*v.tx+u.ty*v.ty))*150};
+  });
+ }).filter(q=>Math.abs(q.dot)>5).sort((a,b)=>a.score-b.score);
+ if(candidates[0]&&candidates[0].dot<0)w.flipSide=w.flipSide===1?-1:1;
+}
 export function createIsland(project:ProjectState,a:FreeRunPoint,b:FreeRunPoint):DetailResult{
  const next=structuredClone(project),w=createFreestandingRun(next,'base',a,b);if(!w||w.length<60)return failDetail(project,'طول جزیره حداقل ۶۰ سانت');
- w.name='جزیره';w.island={groupId:uid('island'),overhangCm:30,waterfallLeft:false,waterfallRight:false,finished:true};
+ faceIslandIntoKitchen(w,next);w.name='جزیره';w.island={groupId:uid('island'),overhangCm:30,waterfallLeft:false,waterfallRight:true,finished:true};
  next.walls.push(w);select(next,w);return outcome(project,next,w,'جزیره ساخته شد');
 }
 export function createPeninsula(project:ProjectState,side:'left'|'right',length=150):DetailResult{
