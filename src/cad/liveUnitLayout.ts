@@ -115,7 +115,7 @@ function applyEquipmentAllowances(box:CabinetBox,fixed:LiveBay[],from:number,to:
 }/** Appliance openings are anchors. The full sink deck defines the preferred cabinet,
  * except where installed equipment safely occupies the tray. Absorb non-useful slivers into its unit;
  * reserve useful narrow gaps for a pull-out instead. */
-export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone[] = [], preferred?:number[]): LiveBay[] {
+export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone[] = [], preferred?:number[], splitWideSpans=false): LiveBay[] {
   if(box.linkedToBoxId&&box.fridgeSurroundInsetCm)return [{start:0,end:box.width,kind:'cabinet'}];
   let {startCm: from, endCm: to} = getBoxUsableFrontSpan(box, zones);
   const tier=box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower';
@@ -175,21 +175,33 @@ export function planLiveUnitBays(box: CabinetBox, wall: Wall, zones: BlockedZone
     }
   }
   const result: LiveBay[] = [];
+  const keepWashingClearance = (sink:LiveBay|undefined,neighbor:LiveBay|undefined) =>
+    sink?.kind==='sink'&&neighbor?.kind==='machine'&&
+    wall.appliances.some(a=>a.kind==='washing'&&neighbor.applianceIds?.includes(a.id))&&
+    wall.appliances.some(a=>a.kind==='sink'&&sink.applianceIds?.includes(a.id)&&
+      applianceSupport(a,wall).hasTray&&Math.abs((sink.coreEnd??sink.end)-(sink.coreStart??sink.start)-a.width)<=EPS);
   const cornerKind=(s:number,e:number):Kind=>zones.some(z=>(!z.boxId||z.boxId===box.id)&&z.tier===(box.type==='wall'?'wall-lower':box.type==='wall-deep'?'wall-upper':'lower')&&z.role==='side-profile'&&overlaps(s+box.offsetX,e+box.offsetX,z.startCm,z.endCm))?'corner-void':'corner';
   if(from>EPS)result.push({start:0,end:from,kind:cornerKind(0,from),corner:(leftOwner||manualLeft)&&from-leftBlind>=40?{blindCm:leftBlind,blindSide:'left',key:leftOwner?.cornerKey}:undefined});
   for (let i = 0; i <= fixed.length; i++) {
     const left = fixed[i-1], right = fixed[i];
     const start = left?.end ?? from, end = right?.start ?? to, gap = end-start;
     if (gap > EPS) {
-      // Under a sink a 1cm machine installation clearance remains inside the
-      // sink bay, not an independent carcass. A 15cm+ bay can take a pull-out.
       const absorbLimit=isUpper(box)?MIN_DOOR_CM:MIN_PANTRY_CM;
-      if (gap < absorbLimit - EPS && canExtend(left, gap)) left!.end = end;
+      // Beside a full sink, the washer's clearance is void space. Under a
+      // tray it can still be absorbed into the reduced sink bay.
+      if (gap <= 1 + EPS && (keepWashingClearance(left,right)||keepWashingClearance(right,left)))
+        result.push({start,end,kind:'filler'});
+      else if (gap < absorbLimit - EPS && canExtend(left, gap)) left!.end = end;
       else if (gap < absorbLimit - EPS && canExtend(right, gap)) right!.start = start;
       else {
         const seams=preferred?.filter(n=>n>start+15-EPS&&n<end-15+EPS).sort((a,b)=>a-b).filter((n,j,arr)=>j===0||n-arr[j-1]>=15-EPS);
         if(seams?.length||preferred&&(gap<=125+EPS||box.type==='closet')){
-          const pts=[start,...(seams??[]),end];result.push(...pts.slice(1).map((e,j):LiveBay=>({start:pts[j],end:e,kind:e-pts[j]<15?'filler':e-pts[j]<40?(isUpper(box)?'filler':'pantry'):e-pts[j]>60&&e-pts[j]<80?(box.type==='base'?'drawers':'lift'):'cabinet'})));
+          const pts=[start,...(seams??[]),end];
+          result.push(...pts.slice(1).flatMap((e,j):LiveBay[]=>{
+            const s=pts[j],w=e-s;
+            if(splitWideSpans&&w>2*MAX_DOOR_CM+EPS) return regularLiveBays(s,e,box.type==='base',!isUpper(box));
+            return [{start:s,end:e,kind:w<15?'filler':w<40?(isUpper(box)?'filler':'pantry'):w>60&&w<80?(box.type==='base'?'drawers':'lift'):'cabinet'}];
+          }));
         }else result.push(...regularLiveBays(start,end,box.type==='base',!isUpper(box)));
       }
     }
@@ -299,10 +311,26 @@ export function resolveCabinetUnits(box:CabinetBox,wall:Wall,zones:BlockedZone[]
   const bays=wardrobePlanBays(box,wall,zones)??planLiveUnitBays(box,wall,zones,box.unitDividers.length||box.doors.length?box.unitDividers:undefined);
   return bays.map((b,i)=>({id:box.id+'_legacy_'+i,startCm:b.start,endCm:b.end,widthCm:round(b.end-b.start),heightCm:Math.max(0,box.height-box.plinth-box.countertopCm),depthCm:box.depth,kind:b.kind,applianceIds:b.applianceIds||[],frontIds:[],shelfIds:[],coreStartCm:b.coreStart,coreEndCm:b.coreEnd,corner:b.corner}));
 }
+function seamsOutsideSinkMove(box:CabinetBox,anchors:LiveBay[]):number[]|undefined {
+  const units=box.units??[];
+  const moved=units.flatMap(unit=>{
+    if(unit.kind!=='sink'||unit.coreStartCm===undefined||unit.coreEndCm===undefined)return [];
+    const anchor=anchors.find(b=>sameEquipment(unit,b));
+    if(anchor?.coreStart===undefined||anchor.coreEnd===undefined)return [];
+    const delta=anchor.coreStart-unit.coreStartCm;
+    if(Math.abs(delta)<=EPS||Math.abs(anchor.coreEnd-unit.coreEndCm-delta)>EPS)return [];
+    return [[Math.min(unit.startCm,anchor.start),Math.max(unit.endCm,anchor.end)]];
+  });
+  if(!moved.length)return undefined;
+  return units.filter(unit=>!unit.applianceIds.length&&
+    moved.every(([start,end])=>unit.endCm<start-EPS||unit.startCm>end+EPS))
+    .flatMap(unit=>[unit.startCm,unit.endCm]);
+}
+
 /** Reflow owner contents, not independent door/shelf coordinates.
  * Old arrays are compatibility projections; match the previous unit first,
  * then regenerate valid fronts and transfer its internal contents. */
-function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: CabinetBox, preserve=false, equipmentChanged=false, manual=false) {
+function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: CabinetBox, preserve=false, equipmentChanged=false, manual=false, retainedSeams?:number[]) {
   const edited=!!before&&box.unitEditRevision!==before.unitEditRevision;
   const inputUnits=box.units??[];
   const previous=before??box;
@@ -311,7 +339,7 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
   const sourceShelves=(manual&&!edited?box.shelves:previous.shelves).slice();
   const sourceHandles=(manual&&!edited?box.handles:previous.handles).slice();
   const incomingDoors=box.doors.slice(),incomingHandles=box.handles.slice();
-  const bays=planLiveUnitBays(box,wall,zones,preserve?box.unitDividers:undefined);
+  const bays=planLiveUnitBays(box,wall,zones,preserve?box.unitDividers:retainedSeams,!preserve&&retainedSeams!==undefined);
   for(const b of bays){const old=inputUnits.find(u=>Math.abs(u.startCm-b.start)<EPS&&Math.abs(u.endCm-b.end)<EPS);if(old&&b.kind==='cabinet'&&!old.applianceIds.length&&['drawers','lift'].includes(old.kind))b.kind=old.kind;}
   installLiveSeams(box,bays);
   const oldFor=(u:CabinetUnit,b:LiveBay)=>oldUnits.find(o=>o.id===u.id&&compatible(o,b))??oldUnits.filter(o=>compatible(o,b)&&(
@@ -501,7 +529,8 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
       }
       if(!migrating&&!geometryChanged&&!equipmentChanged&&!designChanged&&!invalidUpperPantry)continue;
       const preserve=!staleAnchors&&!repairOldLayout&&((!geometryChanged&&!equipmentChanged&&designChanged)||(!before&&!!box.units?.length)||migrating&&(box.doors.length>0||box.unitDividers.length>0)||box.type==='closet'||!!box.linkedToBoxId);
-      reflowBox(box,wall,zones,before,preserve,equipmentChanged&&(!!before||repairOldLayout),!geometryChanged&&!equipmentChanged&&designChanged);
+      const retainedSeams=before&&!geometryChanged&&equipmentChanged ? seamsOutsideSinkMove(before,actualAnchors) : undefined;
+      reflowBox(box,wall,zones,before,preserve,equipmentChanged&&(!!before||repairOldLayout),!geometryChanged&&!equipmentChanged&&designChanged,retainedSeams);
     }
   }
 }

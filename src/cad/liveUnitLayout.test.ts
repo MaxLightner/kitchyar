@@ -213,6 +213,56 @@ test('installed washing and dishwasher reduce the sink footprint only under the 
     assert.ok(w.appliances.some(a=>a.id===sink.id));
   }
 });
+test('manual washing placement and drag keep a sink deck clear whenever a separate slot fits',async()=>{
+  const {moveApplianceHierarchically,placeApplianceWithCabinetRules}=await import('./doorRules');
+  const {overlapsSinkDeck,sinkMachineConflict}=await import('./sinkGeometry');
+  for(const runWidth of [230,160]){
+    const p=make(runWidth);activate(p);
+    const wall=p.walls[0],box=wall.boxes[0];
+    const sink={id:'sink',kind:'sink' as const,boxId:box.id,offsetX:0,width:110,sinkModel:'sink-double-flat-chrome' as const};
+    wall.appliances=[sink];
+    synchronizeLiveUnitLayouts(make(runWidth),p);
+    const separate=runWidth===230;
+    const placed=placeApplianceWithCabinetRules(wall,p.walls,'washing',box,80,p.cornerOwners);
+    assert.ok(placed.ok&&placed.appliance,placed.message);
+    const machine=placed.appliance;
+    assert.equal(machine.width,60);
+    assert.equal(overlapsSinkDeck(machine,sink),!separate);
+    assert.equal(sinkMachineConflict(machine,sink,wall),false);
+    assert.ok(moveApplianceHierarchically(wall,p.walls,machine.id,80,p.cornerOwners));
+    assert.equal(overlapsSinkDeck(machine,sink),!separate);
+    assert.equal(sinkMachineConflict(machine,sink,wall),false);
+    assert.equal(sink.width,110);
+    if(separate){
+      const bays=planLiveUnitBays(box,wall);
+      const sinkBay=bays.find(bay=>bay.kind==='sink')!;
+      assert.deepEqual([sinkBay.start,sinkBay.end],[0,110]);
+      assert.ok(bays.some(bay=>bay.kind==='filler'&&bay.start===110&&bay.end===111));
+    }
+  }
+});
+
+test('a sink drag keeps distant units, widths and fronts in the same run',async()=>{
+  const {moveApplianceHierarchically}=await import('./doorRules');
+  const p=make(465),wall=p.walls[0],box=wall.boxes[0];
+  wall.appliances=[{id:'sink',kind:'sink',boxId:box.id,offsetX:100,width:110,sinkModel:'sink-double-flat-chrome'}];
+  activate(p);
+  const before=applySmartKitchenDesign(p).next;
+  const next=clone(before),run=next.walls[0].boxes[0];
+  const far=run.units!.filter(u=>u.startCm>=310);
+  assert.ok(far.length>=2);
+  assert.ok(moveApplianceHierarchically(next.walls[0],next.walls,'sink',75,next.cornerOwners));
+  synchronizeLiveUnitLayouts(before,next);
+  const saved=clone(next).walls[0].boxes[0];
+  assert.ok(saved.doors.every(d=>d.kind!=='door'||d.widthCm<=60.05));
+  for(const unit of far){
+    assert.deepEqual(saved.units!.find(u=>u.id===unit.id),unit);
+    for(const id of unit.frontIds){
+      assert.deepEqual(saved.doors.find(d=>d.id===id),before.walls[0].boxes[0].doors.find(d=>d.id===id));
+    }
+  }
+});
+
 test('upper live bays never generate a pantry pullout',()=>{
   const w=createWall('wall',0,0,250,0,1),b=createEmptyBox('wall',0,30);
   w.boxes.push(b);const bays=planLiveUnitBays(b,w);

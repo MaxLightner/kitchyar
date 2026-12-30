@@ -2454,6 +2454,11 @@ export function ensureHorizontalDoorsAboveSink(
 const SINK_UNIT_CLEARANCE_CM = 1;
 type ApplianceSpan = [number, number];
 
+function sinkDeckClearanceSpans(wall: Wall): ApplianceSpan[] {
+  return wall.appliances.filter(a=>a.kind==='sink')
+    .map(a=>[a.offsetX-SINK_UNIT_CLEARANCE_CM,a.offsetX+a.width+SINK_UNIT_CLEARANCE_CM]);
+}
+
 function protectedSinkSpans(wall: Wall, blocked: BlockedZone[]): ApplianceSpan[] {
   return wall.appliances.filter(app => app.kind === 'sink').map(sink => {
     const box = findParentBoxForAppliance(wall, sink);
@@ -2688,13 +2693,18 @@ export function placeApplianceWithCabinetRules(
     // Countertop sink/gas: replace other countertop items, NEVER delete an under-counter builtin-oven unless replacing another gas/sink
     return other.kind !== 'builtin-oven' && other.kind !== 'microwave';
   });
-  const machineSinkBlockers: ApplianceSpan[] = opts?.avoidSinkTray
-    ? wall.appliances.filter(a=>a.kind==='sink').map(a=>[a.offsetX-1,a.offsetX+a.width+1])
-    : protectedSinkSpans(wall, blocked);
-  const safeMachineX = isMachine ? nearestClearApplianceOffset(desiredClamped, minX, maxX, width,
-    [...machineSinkBlockers,
-      ...wall.appliances.filter(app => app !== directHit && app.kind !== 'sink' && conflictsWithOther(app, elevY))
-        .map((app): ApplianceSpan => [app.offsetX, app.offsetX + app.width])]) : undefined;
+  const occupiedMachineSpans = isMachine ? wall.appliances
+    .filter(app=>app!==directHit&&app.kind!=='sink'&&conflictsWithOther(app,elevY))
+    .map((app): ApplianceSpan=>[app.offsetX,app.offsetX+app.width]) : [];
+  const fullSinkDecks = isMachine && (opts?.avoidSinkTray ?? kind==='washing') ? sinkDeckClearanceSpans(wall) : [];
+  const independentMachineX = fullSinkDecks.length
+    ? nearestClearApplianceOffset(desiredClamped,minX,maxX,width,[...fullSinkDecks,...occupiedMachineSpans])
+    : undefined;
+  const machineSinkBlockers = independentMachineX!==undefined || opts?.avoidSinkTray
+    ? fullSinkDecks : isMachine ? protectedSinkSpans(wall,blocked) : [];
+  const safeMachineX = independentMachineX ?? (isMachine && (!opts?.avoidSinkTray || !fullSinkDecks.length)
+    ? nearestClearApplianceOffset(desiredClamped,minX,maxX,width,[...machineSinkBlockers,...occupiedMachineSpans])
+    : undefined);
   if (isMachine && safeMachineX === undefined) {
     return { ok: false, message: 'برای نصب تجهیز با فاصلهٔ ۱ سانتی‌متر از یونیت سینک جا نیست' };
   }
@@ -2816,8 +2826,8 @@ export function placeApplianceWithCabinetRules(
       directHit?.id);
     if(snapped===undefined){
       // A real independent opening is better than a tray overlap. In the
-      // automatic first pass, allow a small filler rather than reject a safe fit.
-      if(!(isMachine&&opts?.avoidSinkTray&&safeMachineX!==undefined&&!overlapsAny(safeMachineX)))return {ok:false,message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد'};
+      // independent opening, allow a small filler rather than reject a safe fit.
+      if(!(isMachine&&(opts?.avoidSinkTray||independentMachineX!==undefined)&&safeMachineX!==undefined&&!overlapsAny(safeMachineX)))return {ok:false,message:'فضای مناسب برای این تجهیز در محدوده یونیت‌ها وجود ندارد'};
       offsetX=safeMachineX;
     }else offsetX=snapped;
   }
@@ -4588,9 +4598,14 @@ export function moveApplianceHierarchically(
   }
 
   if (app.kind === 'dishwasher' || app.kind === 'washing') {
-    const protectedSpans = protectedSinkSpans(wall, getCornerBlockedZonesForWall(wall, allWalls, cornerOwners));
-    const occupied: ApplianceSpan[] = [...protectedSpans, ...wall.appliances.filter(other => other.id !== app.id && other.kind !== 'sink' && other.kind !== 'microwave' && (!parentBox || findParentBoxForAppliance(wall, other)?.id === parentBox.id)).map(other => [other.offsetX, other.offsetX + other.width] as ApplianceSpan)];
-    const safe = nearestClearApplianceOffset(target, minX, maxX, app.width, occupied);
+    const occupied = wall.appliances.filter(other => other.id !== app.id && other.kind !== 'sink' &&
+      other.kind !== 'microwave' && (!parentBox || findParentBoxForAppliance(wall, other)?.id === parentBox.id))
+      .map((other): ApplianceSpan => [other.offsetX, other.offsetX+other.width]);
+    const independent = app.kind==='washing'&&!opts?.exact
+      ? nearestClearApplianceOffset(target,minX,maxX,app.width,[...occupied,...sinkDeckClearanceSpans(wall)])
+      : undefined;
+    const safe = independent ?? nearestClearApplianceOffset(target,minX,maxX,app.width,
+      [...occupied,...protectedSinkSpans(wall,getCornerBlockedZonesForWall(wall,allWalls,cornerOwners))]);
     if (safe === undefined) return null;
     target = safe;
   }
