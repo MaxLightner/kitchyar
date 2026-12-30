@@ -1,4 +1,5 @@
 import {buildDecorParts} from './detailUnits';
+import {resolveUnitComposition, unitPartPrefix, type UnitOpening} from './unitComposition';
 import { sharedWardrobeSeam, wardrobeHeightSeams, wardrobeSeamClear } from './wardrobeGeometry';
 import { builtinInstallation, isBuiltIn } from './builtinInstallation';
 import { FRIDGE_MODELS } from './constants';
@@ -12,6 +13,62 @@ import { isVoidUnit, resolveCabinetUnits } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, CabinetUnit, Wall } from './types';
 
 export interface UnitCarcass { unit: CabinetUnit; x0:number; x1:number; parts:CarcassPart[] }
+
+/** This opening uses mounting faces, not the nominal width of the unit. */
+export function compositionOpening(box: CabinetBox, carcass: UnitCarcass): UnitOpening | undefined {
+  const {unit, x0, x1, parts} = carcass;
+  if (box.cornerAssembly || box.cornerAssemblyOwnerId || box.linkedToBoxId ||
+      !['cabinet','drawers','lift'].includes(unit.kind) || unit.applianceIds.length || box.decor && box.decor.shape !== 'square') return;
+  const t = CABINET_BOARD_CM;
+  const leftPanel = parts.find(p => p.id === 'left');
+  const rightPanel = parts.find(p => p.id === 'right');
+  const h = box.height - box.plinth - box.countertopCm;
+  const frame = getBoxFrameInsets(box);
+  return {
+    left: box.decor ? t : Math.max(frame.left - x0, leftPanel?.stock[3] ?? t / 2),
+    right: box.decor ? x1 - x0 - t : Math.min(box.width - frame.right - x0, rightPanel?.stock[0] ?? x1 - x0 - t),
+    bottom: Math.max(t, frame.bottom),
+    top: h - Math.max(t, frame.top),
+    back: box.decor ? t : 2,
+    front: box.depth - (box.decor ? t : 4),
+  };
+}
+
+function rangesOverlap(a: number, b: number, c: number, d: number) {
+  return Math.min(b, d) - Math.max(a, c) > .05;
+}
+
+export function fittedComposition(box: CabinetBox, wall: Wall, carcass: UnitCarcass) {
+  const layout = box.unitCompositions?.find(c => c.unitId === carcass.unit.id)?.layout;
+  const opening = compositionOpening(box, carcass);
+  if (!layout || !opening) return;
+  const result = resolveUnitComposition(layout, opening);
+  if (!result.ok) return;
+  const {unit} = carcass;
+  const overlapsUnit = (start: number, end: number) => rangesOverlap(start, end, unit.startCm, unit.endCm);
+  if (box.doors.some(d => overlapsUnit(d.startCm, d.startCm + d.widthCm) &&
+      (d.kind === 'drawer' || d.lowerDrawers || d.hardwareKind === 'pantry-pullout'))) return;
+  const h = box.height - box.plinth - box.countertopCm;
+  const frame = getBoxFrameInsets(box);
+  const interiorHeight = h - frame.bottom - frame.top;
+  const overlapsBoard = (y: number, radius: number, board: StockCuboid) =>
+    rangesOverlap(board[1], board[4], y - radius, y + radius);
+  const collides = result.parts.some(({stock: board}) =>
+    carcass.parts.some(p => !p.id.startsWith(unitPartPrefix) && (p.kind === 'shelf' || p.kind === 'oven-shelf') &&
+      rangesOverlap(p.stock[0], p.stock[3], board[0], board[3]) &&
+      rangesOverlap(p.stock[1], p.stock[4], board[1], board[4])) ||
+    effectiveInteriorShelves(box, wall).some(s => overlapsUnit(s.startCm, s.endCm) &&
+      (s.orient === 'vertical' || overlapsBoard(frame.bottom + interiorHeight * (1 - s.yRatio), CABINET_BOARD_CM / 2, board))) ||
+    box.wardrobeRods?.some(r => overlapsUnit(r.startCm, r.endCm) &&
+      overlapsBoard(frame.bottom + interiorHeight * r.yRatio, 1.4, board)));
+  return collides ? undefined : result;
+}
+
+function appendComposition(box: CabinetBox, wall: Wall, carcass: UnitCarcass) {
+  const fit = fittedComposition(box, wall, carcass);
+  if (fit) carcass.parts.push(...fit.parts);
+  return carcass;
+}
 
 function surroundUnit(box:CabinetBox,height:number,depth:number):CabinetUnit{
   return {id:box.id+'_surround',kind:'cabinet',startCm:0,endCm:box.width,widthCm:box.width,heightCm:height,depthCm:depth,applianceIds:[],frontIds:[],shelfIds:[]};
@@ -92,7 +149,10 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
     const r=[{unit:surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),x0:0,x1:box.width,parts:[] as CarcassPart[]}];
     appendContinuousPlinth(box,wall,zones,r,allWalls);return r;
   }
-  if(box.decor)return [{unit:resolveCabinetUnits(box,wall,zones)[0],x0:0,x1:box.width,parts:buildDecorParts(box)}];
+  if(box.decor){
+    const carcass = {unit:resolveCabinetUnits(box,wall,zones)[0],x0:0,x1:box.width,parts:buildDecorParts(box)};
+    return [appendComposition(box,wall,carcass)];
+  }
   if(box.cornerAssembly){
     const shared=!!straightCornerPlinth(box,wall,allWalls);
     const r:UnitCarcass[]=[{unit:{...surroundUnit(box,box.height-box.plinth-box.countertopCm,box.depth),kind:'corner'},x0:0,x1:box.width,parts:buildCornerAssemblyParts(box).filter(p=>!shared||p.kind!=='plinth')}];
@@ -212,7 +272,7 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
       const x=c.blindSide==='left'?0:w-blind;
       if(blind>0){const stock:StockCuboid=[x,0,d,x+blind,h,d+t];parts.push({id:'corner-blind-front',kind:'trim-front',stock,solids:[stock],grooves:[]});}
     }
-    return {unit,x0,x1,parts};
+    return appendComposition(box,wall,{unit,x0,x1,parts});
   });
   // A chimney hood is an open service bay, but owns a real overhead closing panel.
   for(const unit of units.filter(u=>u.kind==='hood')){

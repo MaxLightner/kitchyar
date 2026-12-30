@@ -1828,6 +1828,15 @@ function buildBox3D(ctx: {
       if((p.kind==='corner-door'||p.id.startsWith('decor-glass-frame-'))&&doorsHidden)continue;
       if(p.kind==='plinth'&&!p.panelSegmentXZ){renderDetailPlinth(c,p);continue;}
       if(p.planPolygonXZ)addPoly(p.planPolygonXZ,y,Y-y,box.decor?boxBodyMat:mats.matCarcass,p.id);
+      if(!p.panelSegmentXZ&&!p.planPolygonXZ&&p.solids.length){
+        const material=p.finish?matPack.getCabinetBodyMaterial(p.finish,{...box,color:undefined,texture:'smooth'}):boxBodyMat;
+        for(const [l,b,r,L,B,R] of p.solids){
+          const mesh=new THREE.Mesh(new THREE.BoxGeometry((L-l)*CM,(B-b)*CM,(R-r)*CM),material);
+          mesh.position.set(bx+(c.x0+(l+L)/2)*CM,bodyBottomY+(b+B)/2*CM,normalSign*(r+R)/2*CM);
+          mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id,stockSizeMm:[(X-x)*10,(Y-y)*10,(Z-z)*10]};
+          mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
+        }
+      }
       if(p.panelSegmentXZ){
         const [[sx,sz],[ex,ez]]=p.panelSegmentXZ;
         const mat=p.kind==='plinth'?mats.matPlinth:p.kind==='corner-door'||p.kind==='trim-front'?boxBodyMat:mats.matCarcass;
@@ -2183,7 +2192,7 @@ function buildBox3D(ctx: {
       const seam=part.kind==='side-left'&&structuralSeams.some(s=>Math.abs(s-u0)<.1)?u0:
         part.kind==='side-right'&&structuralSeams.some(s=>Math.abs(s-u1)<.1)?u1:undefined;
       const isDivSel=seam!==undefined&&project.selectedUnitDivider?.boxId===box.id&&Math.abs(project.selectedUnitDivider.seamCm-seam)<=1.2;
-      const mat=fr?trimMat:part.kind==='plinth'?mats.matPlinth:part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
+      const mat=part.finish?matPack.getCabinetBodyMaterial(part.finish,{...box,color:undefined,texture:'smooth'}):fr?trimMat:part.kind==='plinth'?mats.matPlinth:part.kind==='fiber'?mats.matCabinetBack:isDivSel?mats.matHandleGizmo:
         ((part.kind==='side-left'||part.kind==='side-right')&&seam===undefined||part.kind==='trim-front'||part.kind==='trim-return')?boxBodyMat:mats.matCarcass;
       for(const [x,y,z,X,Y,Z] of part.solids){
         const mesh=new THREE.Mesh(new THREE.BoxGeometry((X-x)*CM,(Y-y)*CM,(Z-z)*CM),mat);

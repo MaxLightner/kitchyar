@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ProjectState } from '../cad/types';
 import { initializeProjectUnits, synchronizeLiveUnitLayouts } from '../cad/liveUnitLayout';
+import {invalidUnitCompositionChange} from '../cad/unitCompositionDesign';
 import {invalidIslandChange} from '../cad/islandLayout';
 
 type Update = ProjectState | ((previous: ProjectState) => ProjectState);
@@ -60,9 +61,14 @@ export function useProjectHistory(initialProject: ProjectState) {
     synchronizeLiveUnitLayouts(prev.project,project,layoutBase??prev.project);
     if(project!==prev.project&&project.walls.some(w=>w.island)){
       const failure=invalidIslandChange(prev.project,project);
-      if(failure){if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('kitchyar-island-invalid',{detail:failure}));return;}
+      if(failure){if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('kitchyar-island-invalid',{detail:failure}));return false;}
+    }
+    if(project!==prev.project){
+      const failure=invalidUnitCompositionChange(prev.project,project);
+      if(failure){if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('kitchyar-unit-composition-invalid',{detail:failure}));return false;}
     }
     publish(stageEditorChange(prev,project,pushHistory));
+    return true;
   },[publish]);
   const setProject=useCallback((update:Update)=>commitState(update,false),[commitState]);
   const resetHistory=useCallback((project:ProjectState)=>publish(createEditorHistory(project)),[publish]);

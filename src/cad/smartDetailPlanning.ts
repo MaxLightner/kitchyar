@@ -3,7 +3,8 @@ import type { ProjectState,CountertopFinishId,Wall } from './types';
 import type { SmartEquipment } from './smartKitchenShell';
 import type { KitchenStylePreset } from './stylePresets';
 import { STYLE_RESEARCH_REFERENCES } from './styleGalleryCatalog';
-import { createIsland,createPeninsula,editIsland,validateIsland,islandFootprint } from './islandLayout';
+import { editUnitComposition } from './unitCompositionDesign';
+import { createIsland,createPeninsula,editIsland,editIslandEdge,edgeOf,validateIsland,islandFootprint } from './islandLayout';
 import { applyCornerDetail,applyDecorDetail } from './detailUnits';
 import { getWallVectors,getCornerBlockedZonesForWall,detectCornerJunctions,analyzeCornerJunction } from './cornerLogic';
 import { resolveCabinetUnits } from './liveUnitLayout';
@@ -91,6 +92,22 @@ export function planSmartDetails(project:ProjectState,options:SmartDetails|undef
    if(result?.ok){
      next=result.next;added++;
      if(recipe.waterfall&&!next.walls.find(w=>w.id===next.activeWallId)?.island?.waterfallRight){const r=editIsland(next,'waterfallRight');if(r.ok)next=r.next;}
+     const host=next.walls.find(w=>w.id===next.activeWallId);
+     if(host?.island && (recipe.decor || options.decor || mode==='peninsula')) {
+       const edges = mode==='peninsula' ? ['right'] as const : ['left','right'] as const;
+       for(const edge of edges){
+         if(edgeOf(host,edge).kind==='waterfall')continue;
+         const candidate=editIslandEdge(next,edge,'decor');
+         if(!candidate.ok)continue;
+         const module=candidate.next.walls.find(w=>w.island?.edgeModule?.parentWallId===host.id&&w.island.edgeModule.edge===edge);
+         const box=module?.boxes[0];
+         if(!module||!box||!boxInKitchenRegion(module,box,options.region))continue;
+         if(!editUnitComposition(candidate.next,module,box,box.width/2,{kind:'recipe',profile:mode})){
+           next=candidate.next;
+           break;
+         }
+       }
+     }
    }else warnings.push(result?.message??'برای اپن یا جزیره فضای مناسب پیدا نشد');
  }
  // Use reference construction details only when the user has enabled them.
@@ -101,7 +118,12 @@ export function planSmartDetails(project:ProjectState,options:SmartDetails|undef
    })).sort((a,b)=>Number(b.b.type==='tall')-Number(a.b.type==='tall'));
    for(const c of candidates){
      const r=applyDecorDetail({...next,activeWallId:c.w.id,activeBoxId:c.b.id,selectedUnit:{boxId:c.b.id,startCm:c.u.startCm,endCm:c.u.endCm}},'square',{glass:recipe.glass,light:true});
-     if(r.ok){next=r.next;added++;break;}
+     if(r.ok){
+       const wall=r.next.walls.find(w=>w.id===r.next.activeWallId);
+       const box=wall?.boxes.find(b=>b.id===r.next.activeBoxId);
+       if(wall&&box)editUnitComposition(r.next,wall,box,box.width/2,{kind:'recipe',profile:'display'});
+       next=r.next;added++;break;
+     }
    }
    if(!next.walls.some(w=>w.boxes.some(b=>b.decor)))warnings.push('یونیت آزاد مناسب برای دکور ساختنی پیدا نشد');
  }

@@ -1,5 +1,5 @@
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
-import type { BoxKind } from './types';
+import type { BoxKind, CabinetFinishId } from './types';
 /** All coordinates are cm, X width, Y height, Z back->front. Rectangular
  * blanks remain independent; the machining cut is represented by disjoint solids. */
 export type StockCuboid=[number,number,number,number,number,number];
@@ -10,6 +10,7 @@ export interface CarcassPart {
   miterPolygonXZ?: [number,number][];
   miterEdge?: 'left'|'right';
   frameId?:string;
+  finish?: CabinetFinishId;
   /** CNC blank contour on the width/depth plane, in stock coordinates. */
   planPolygonXZ?: [number,number][];
   /** Vertical strip installed along this segment in the owner plan. */

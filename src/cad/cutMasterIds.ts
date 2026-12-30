@@ -146,13 +146,14 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
           const dims=[dx,dy,dz].sort((a,b)=>a-b);
           const decorative=!!box.decor||p.kind==='corner-door'||trimFace||p.kind==='trim-return'||isSide&&(box.type==='fridge'||p.kind==='side-left'&&unit.startCm<.05||p.kind==='side-right'&&unit.endCm>box.width-.05);
           const frame=p.frameId?box.frames?.find(f=>f.id===p.frameId):undefined;const frameColor=frame?.color;
-          const materialSig=isBack?backMat:plinth?'mdf-plinth-dark':frameColor?boxMat+'_'+sanitizeToken(frameColor):frame?.finish?buildMaterialSignature(project,{...box,finish:frame.finish,texture:'smooth',color:undefined}):decorative||p.frameId?boxMat:neutral;
+          const materialBox=(p.finish??frame?.finish)?{...box,finish:p.finish??frame?.finish,texture:'smooth' as const,color:undefined}:box;
+          const materialSig=p.finish?buildMaterialSignature(project,materialBox):isBack?backMat:plinth?'mdf-plinth-dark':frameColor?boxMat+'_'+sanitizeToken(frameColor):frame?.finish?buildMaterialSignature(project,{...box,finish:frame.finish,texture:'smooth',color:undefined}):decorative||p.frameId?boxMat:neutral;
           const widthMm=isSide?dz:isBack?dx:p.kind==='brace'?dims[2]:dx;
           const heightMm=isSide||isBack||verticalFace||p.kind==='corner-door'?dy:p.kind==='brace'?dims[1]:dz;
           parts.push({id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:unit.id+'_'+p.id,materialSig}),category,wallId:wall.id,boxId:box.id,
             sourceItemId:p.id,unitId:unit.id,materialSig,widthMm,heightMm,thicknessMm:isSide?dx:isBack||verticalFace||p.kind==='corner-door'?dz:p.kind==='brace'?dims[0]:dy,
             profileMm:p.planPolygonXZ?.map(([px,pz])=>[Math.round((px-x)*10),Math.round((pz-z)*10)]),
-            grain:decorative&&grainFor(project,frame?.finish?{...box,finish:frame.finish,texture:'smooth'}:box)?isSide||trimFace||p.kind==='corner-door'?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack||p.kind==='corner-door'?1:2,isSide?0:verticalFace||isBack||p.kind==='corner-door'?2:1,isBack||p.miterEdge||p.planPolygonXZ?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),...(p.kind==='corner-door'?{operations:{band:{left:true,right:true,top:true,bottom:true}}}:{}),label:box.name+' / '+unit.kind+' '+unit.startCm+'-'+unit.endCm+' / '+p.id});
+            grain:(decorative||!!p.finish)&&grainFor(project,materialBox)?isSide||trimFace||p.kind==='corner-door'?'vertical':'horizontal':'none',...machining(p,isSide?2:0,isSide||verticalFace||isBack||p.kind==='corner-door'?1:2,isSide?0:verticalFace||isBack||p.kind==='corner-door'?2:1,isBack||p.miterEdge||p.planPolygonXZ?undefined:p.id==='corner-blind-front'?(unit.corner?.blindSide==='left'?'right':'left'):isSide?'right':p.kind==='floor'||p.kind==='roof'||p.kind==='shelf'||p.kind==='oven-shelf'||plinth?'bottom':undefined),...(p.kind==='corner-door'?{operations:{band:{left:true,right:true,top:true,bottom:true}}}:{}),label:box.name+' / '+unit.kind+' '+unit.startCm+'-'+unit.endCm+' / '+p.id});
         }
       }
       const frame = getBoxFrameInsets(box);

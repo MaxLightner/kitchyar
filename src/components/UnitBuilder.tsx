@@ -3,6 +3,7 @@ import {ArrowLeft,Eye,EyeOff,DoorOpen,DoorClosed,GripHorizontal,Undo2,Redo2} fro
 import {Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3} from 'three';
 import {createUnitRenderer} from './unitRenderer';
 import {UnitPreview} from './UnitPreview';
+import {UnitWorkspace} from './UnitWorkspace';
 import {applyUnitDesign} from '../cad/wardrobeDesign';
 import {installed,wardrobeDefaults,wardrobeBays,type LayoutEdit} from '../cad/wardrobeLayout';
 import type {WardrobeSettings,BayMode} from '../cad/types';
@@ -10,11 +11,11 @@ import './UnitBuilder.css';
 import {getUnitsInBox,getBoxCarpentryElements} from '../cad/doorRules';
 import {analyzeCornerJunction, detectCornerJunctions,getCornerBlockedZonesForWall} from '../cad/cornerLogic';
 import {CABINET_BOARD_CM,CABINET_BACK_CM} from '../cad/constants';
-import type {UnitDesignAction} from '../cad/wardrobeDesign';
+import type {UnitDesignAction,WorkshopBoxType} from '../cad/wardrobeDesign';
 import {buildUnitCarcasses} from '../cad/unitManufacturing';
 import type {ProjectState,CabinetBox,Wall,FacadeMount} from '../cad/types';
 export type Entry={key:string;wall:Wall;box:CabinetBox;start:number;end:number;label:string;gap:boolean;index:number};
-type Props={initialCorner?:boolean;initialCornerTier?:'base'|'wall'|'tall';project:ProjectState;onClose:()=>void;onEditCorner:(boxId:string)=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
+type Props={initialCorner?:boolean;initialCornerTier?:'base'|'wall'|'tall';project:ProjectState;onClose:()=>void;onSave:()=>void;hasDraft:boolean;onEditCorner:(boxId:string)=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string;boxId?:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
 const workshopThree={Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3, WebGLRenderer:createUnitRenderer};
 const btn="ub-button";
 const mm=(v:number)=>Math.round(v*10);
@@ -197,14 +198,15 @@ function Split({value,set}:{value:number;set:(pct:number)=>void}){
     }}><GripHorizontal size={21}/></div>;
 }
 
-export function UnitBuilder({initialCorner=false,initialCornerTier='base',project,onClose,onEdit,onEditCorner,onCustomize,canUndo,canRedo,historyStep}:Props){
+export function UnitBuilder({initialCorner=false,initialCornerTier='base',project,onClose,onEdit,onEditCorner,onCustomize,canUndo,canRedo,historyStep,onSave,hasDraft}:Props){
  const [cornerForm,setCornerForm]=useState(initialCorner),[cornerKey,setCornerKey]=useState(''),[la,setLa]=useState(100),[lb,setLb]=useState(100),[da,setDa]=useState(initialCornerTier==='wall'?45:60),[db,setDb]=useState(initialCornerTier==='wall'?45:60),[ch,setCh]=useState(initialCornerTier==='base'?86:initialCornerTier==='wall'?75:240);
  const [cornerShape,setCornerShape]=useState<'blind'|'L'|'45'>('L'),[cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'|'closet'>(initialCornerTier);
  const corners=detectCornerJunctions(project.walls,project.cornerOwners).filter(j=>{const a=project.walls.find(w=>w.id===j.wallAId),b=project.walls.find(w=>w.id===j.wallBId);return a&&b&&analyzeCornerJunction(a,j.wallAEnd,b,j.wallBEnd).kind==='inside-90';});
+ const [boxForm,setBoxForm]=useState<{wallId:string;type:WorkshopBoxType;start:number;width:number}|null>(null);
  const [preview,setPreview]=useState<'wardrobe'|'corner'|null>(null);
  const [shelves,setShelves]=useState(5);
  const [only,setOnly]=useState(false),[doors,setDoors]=useState(true),[open,setOpen]=useState(false);
- const [split,setSplit]=useState(50),[notice,setNotice]=useState<{ok:boolean;message:string}|null>(null);
+ const [split,setSplit]=useState(74),[notice,setNotice]=useState<{ok:boolean;message:string}|null>(null);
  const [selection,select]=useState(()=>({wall:project.activeWallId,box:project.activeBoxId,
     x:project.selectedUnit&&project.selectedUnit.boxId===project.activeBoxId?project.selectedUnit.startCm+.1:0}));
  const wall=project.walls.find(w=>w.id===selection.wall&&w.boxes.length)??project.walls.find(w=>w.boxes.length);
@@ -313,6 +315,8 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
    <header className="ub-bar">
      <button className={btn} onClick={()=>preview?setPreview(null):onClose()}><ArrowLeft size={18}/> بازگشت</button>
      {!preview&&<>
+       <button className={btn} disabled={!project.walls.some(w=>!w.cabinetAxis)} onClick={()=>{const target=project.walls.find(w=>w.id===wall?.id&&!w.cabinetAxis)??project.walls.find(w=>!w.cabinetAxis);if(target)setBoxForm({wallId:target.id,type:'base',start:0,width:60});}}>باکس جدید</button>
+       <button className={btn+' ub-primary'} disabled={!hasDraft} onClick={onSave}>ثبت در پروژه</button>
        <select aria-label="دیوار" value={wall?.id??''} onChange={e=>switchWall(e.target.value)}>
          {!wall&&<option value="">بدون یونیت</option>}
          {project.walls.filter(w=>w.boxes.length).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
@@ -325,6 +329,24 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
      </>}
      {preview&&<span>پیش‌نمایش مستقل · تغییرات این بخش در پروژه ثبت نمی‌شود.</span>}
    </header>
+   {boxForm&&<form className="ub-new-box" onSubmit={event=>{
+     event.preventDefault();
+     const result=onCustomize({kind:'create-workshop-box',wallId:boxForm.wallId,boxType:boxForm.type,startCm:boxForm.start,widthCm:boxForm.width});
+     setNotice(result);
+     if(result.ok&&result.boxId){select({wall:boxForm.wallId,box:result.boxId,x:0});setBoxForm(null);}
+   }}>
+     <label>دیوار <select aria-label="دیوار باکس جدید" value={boxForm.wallId} onChange={event=>setBoxForm({...boxForm,wallId:event.target.value})}>
+       {project.walls.filter(w=>!w.cabinetAxis).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+     </select></label>
+     <label>نوع <select aria-label="نوع باکس جدید" value={boxForm.type} onChange={event=>setBoxForm({...boxForm,type:event.target.value as WorkshopBoxType})}>
+       <option value="base">زمینی</option><option value="wall">هوایی</option><option value="closet">کمد قدی</option>
+     </select></label>
+     <Field label="شروع از ابتدای دیوار" value={boxForm.start} onChange={start=>setBoxForm({...boxForm,start})}/>
+     <Field label="عرض باکس جدید" value={boxForm.width} min={300} onChange={width=>setBoxForm({...boxForm,width})}/>
+     <button className={btn+' ub-primary'}>ساخت باکس</button>
+     <button className={btn} type="button" onClick={()=>{setBoxForm(null);setNotice(null);}}>لغو</button>
+     {notice&&!notice.ok&&<span role="alert" className="ub-assembly-error">{notice.message}</span>}
+   </form>}
    {preview?<iframe ref={node=>{if(node)Object.assign(node,{workshopThree});}}
       data-type={box?.type} data-width={box&&mm(box.width)} data-height={box&&mm(box.height)} data-depth={box&&mm(box.depth)}
       className="flex-1 min-h-0 w-full border-0" title="طراح پارامتریک کنج"
@@ -339,10 +361,13 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
          </select>}
          <span className="ub-note">کلیک روی فضای خالی برای چرخش ۹۰° · دو کلیک روی در برای باز و بسته کردن</span>
        </div>
-       <div className="flex-1 min-h-0 relative">
-         {entry&&!entry.gap?<UnitPreview project={view} entry={entry} highlight={highlightedBay} only={only} doors={doors} open={open} onPick={choose}/>:
+       {entry&&!entry.gap?<UnitWorkspace key={entry.key} source={view} entry={entry} apply={edit=>{
+         const ok=apply(edit);
+         if(ok&&edit.kind==='composition')setDoors(edit.edit.kind==='front');
+         return ok;
+       }} render3D={(project,panelId,shelfId,showFront,onPiecePick)=><UnitPreview project={project} entry={entry} highlight={highlightedBay}
+         panelId={panelId} shelfId={shelfId} only={only} doors={showFront||(panelId||shelfId?false:doors)} open={open} onPick={choose} onPiecePick={onPiecePick}/>} />:
          <div className="grid h-full place-items-center">ابتدا یک باکس روی دیوار رسم کنید.</div>}
-       </div>
      </div>
      <Split value={split} set={setSplit}/>
      <div className="ub-bottom">

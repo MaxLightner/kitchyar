@@ -166,6 +166,8 @@ export interface ShelfItem {
   startCm: number;
   endCm: number;
   yRatio: number;
+  /** Authored height from the interior body bottom, in cm. */
+  wardrobeShelfHeightCm?: number;
   /** Shelf orientation inside unit bay: horizontal shelf (default) or vertical divider */
   orient?: Orientation;
   /** Normalized horizontal ratio (0..1) inside [startCm..endCm] when orient === 'vertical' */
@@ -246,6 +248,7 @@ export interface IslandEdgeSpec {kind:IslandEdgeKind;extensionCm?:number}
 export interface IslandSettings {groupId:string;overhangCm:number;waterfallLeft:boolean;waterfallRight:boolean;finished:boolean;attached?:{wallId:string;boxId:string;side:'left'|'right';mode?:'side'|'return'};secondary?:boolean;sideDecor?:boolean;edges?:Partial<Record<IslandEdge,IslandEdgeSpec>>;edgeModule?:{parentWallId:string;edge:IslandEdge};frontBackup?:{boxId:string;doors:DoorUnit[];handles:CabinetBox['handles'];shelves:CabinetBox['shelves'];unitDividers:number[];units?:CabinetUnit[];liveUnitLayout?:boolean;decor?:CabinetDecor}[]}
 export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:DecorKind;assetId?:string;rotation?:number;mirrored?:boolean;surface:'countertop'|'shelf'|'floor';color:string}
 export interface CabinetBox {
+  unitCompositions?: import("./unitComposition").UnitComposition[];
   decor?:CabinetDecor;
   id: string;
   name: string;

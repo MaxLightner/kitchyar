@@ -1,3 +1,4 @@
+import {resolveUnitComposition,unitPanelArray} from './unitComposition';
 import { wardrobeHeightSeams } from './wardrobeGeometry';
 import { APPLIANCE_CONFIGS, DRAWER_MIN_CM, MAX_DOOR_CM, MIN_DOOR_CM, MIN_PANTRY_CM, CORNER_FILLER_CM } from './constants';
 import { applyHandlesToBoxDoors, findParentBoxForAppliance, getBoxFrameInsets, getBoxUsableFrontSpan, getUnitsInBox, uid } from './doorRules';
@@ -151,6 +152,7 @@ function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s
   const height=Math.min(fullHeight,(wardrobeHeightSeams(box,wall)[0]??(fullHeight+inset.bottom))-inset.bottom);
   if(height<35)return 'ارتفاع داخلی کافی نیست';
   const oldDoors=box.doors;
+  const oldShelves=box.shelves;
   const edited=only===undefined?null:bays[only];
   const outside=(item:{startCm:number;endCm:number})=>edited&&
     (item.endCm<=edited.start+.08||item.startCm>=edited.end-.08);
@@ -206,7 +208,20 @@ function buildInteriors(box:CabinetBox,apps:ApplianceItem[],bays:WardrobeBay[],s
     if(stack)shelf(stack);
     if(b.mode==='shelves'||b.pullout||b.corner){
       if((height-stack)/(b.shelves+1)<5)return 'فاصله طبقات برای این تعداد کافی نیست';
-      for(let n=1;n<=b.shelves;n++)shelf(stack+(height-stack)*n/(b.shelves+1));
+      const opening = {left:frontStart,right:frontEnd,bottom:stack,top:height,back:0,front:box.depth};
+      const layout = unitPanelArray(opening,'horizontal',b.shelves,'board',index=>'wardrobe-shelf-'+index);
+      const fitted = resolveUnitComposition(layout,opening);
+      if(!fitted.ok)return 'فاصله طبقات برای این تعداد کافی نیست';
+      const previous = !stack && b.mode==='shelves' ? oldShelves.filter(sh=>sh.orient!=='vertical'&&
+        near(sh.startCm,start)&&near(sh.endCm,end)).sort((a,b)=>b.yRatio-a.yRatio) : [];
+      const manual = previous.filter(sh=>sh.wardrobeShelfHeightCm!==undefined);
+      if(manual.length&&previous.length!==fitted.panels.length)return 'تعداد طبقات این ستون با ارتفاع‌های قفل‌شده سازگار نیست';
+      const positions = fitted.panels.map((panel,index)=>previous[index]?.wardrobeShelfHeightCm??panel.position);
+      if(manual.length&&positions.some((y,index)=>y<2.4||y>height-2.4||
+        positions.some((other,j)=>j!==index&&Math.abs(y-other)<3.6)))return 'طبقهٔ ویرایش‌شده با بدنه یا طبقه‌های دیگر تداخل دارد';
+      for(const [index,y] of positions.entries()){
+        box.shelves.push({...item(),id:previous[index]?.id??uid('sh'),yRatio:1-y/fullHeight,wardrobeShelfHeightCm:previous[index]?.wardrobeShelfHeightCm});
+      }
     }else{
       if(box.depth<35)return 'رگال حداقل ۳۵۰ میلی‌متر عمق لازم دارد';
       if(b.mode==='short'){

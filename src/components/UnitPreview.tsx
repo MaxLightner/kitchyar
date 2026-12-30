@@ -4,6 +4,7 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RotateCcw} from 'lucide-react';
 import {buildKitchen3DScene,disposeObject3D,applyAnimatedDoorProgress,CM,type Scene3DHitData} from '../cad/scene3dBuilder';
 import type {ProjectState,CabinetBox} from '../cad/types';
+import {unitPartPrefix} from '../cad/unitComposition';
 import {createUnitRenderer} from './unitRenderer';
 import type {Entry} from './UnitBuilder';
 
@@ -13,7 +14,7 @@ import type {Entry} from './UnitBuilder';
  * bay without being cut off by global clipping planes. Never save this view. */
 function standalonePreview(project:ProjectState,entry:Entry):ProjectState{
  const source=entry.box,s=entry.start,e=entry.end;
- if(source.type==='fridge'||(s<.001&&Math.abs(e-source.width)<.001))return project;
+ if(source.unitCompositions?.length||source.type==='fridge'||(s<.001&&Math.abs(e-source.width)<.001))return project;
  const doors=source.doors.filter(d=>d.startCm>=s-.1&&d.startCm+d.widthCm<=e+.1).map(d=>({...d,startCm:Math.max(0,d.startCm-s)}));
  const doorIds=new Set(doors.map(d=>d.id));
  const frames=(source.frames||[]).flatMap(f=>{
@@ -33,11 +34,11 @@ function standalonePreview(project:ProjectState,entry:Entry):ProjectState{
  handles:source.handles.filter(h=>doorIds.has(h.doorId))};
  return {...project,walls:project.walls.map(w=>w.id!==entry.wall.id?w:{...w,boxes:w.boxes.map(b=>b.id===source.id?box:b)})};
 }
-type View={project:ProjectState;entry:Entry;highlight?:{start:number;end:number};only:boolean;doors:boolean;open:boolean};
+type View={project:ProjectState;entry:Entry;highlight?:{start:number;end:number};only:boolean;doors:boolean;open:boolean;panelId?:string;shelfId?:string};
 type Pick=(wallId:string,boxId:string,x:number)=>boolean;
 const up=new THREE.Vector3(0,1,0);
 
-function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
+function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void,pickPiece:(panelId?:string,shelfId?:string)=>void){
   const renderer=createUnitRenderer({antialias:true});
   const canvas=renderer.domElement;
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
@@ -115,10 +116,24 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
           a.offsetX<entry.box.offsetX+entry.end-.1&&a.offsetX+a.width>entry.box.offsetX+entry.start+.1)});
     built=buildKitchen3DScene({...source,walls,diningSets:[],doorsHidden:!doors,
       activeBoxId:null,activeWallId:null,selectedDoorId:null,multiSelection:undefined,
-      selectedUnit:null,selectedApplianceId:null,selectedUnitDivider:null,selectedShelfId:null},
+      selectedUnit:null,selectedApplianceId:null,selectedUnitDivider:null,selectedShelfId:next.shelfId??null},
       {hideFloor:true,deferOcclusion:true,doorOpenProgress:open?1:0,onTextureReady:()=>{if(version===generation)render();}});
     for(const h of built.animatedDoors)if(states.has(h.doorId))applyAnimatedDoorProgress(h,states.get(h.doorId)!);
     const root=built.root;
+    if(next.panelId){
+      const token=unitPartPrefix+next.panelId;
+      const marked:THREE.Mesh[]=[];
+      root.traverse(object=>{
+        if(!(object instanceof THREE.Mesh)||object.userData.boxId!==entry.box.id)return;
+        const id=String(object.userData.stockPartId??'');
+        if(id.endsWith(token)||id.includes(token+'/'))marked.push(object);
+      });
+      for(const mesh of marked){
+        const edge=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),new THREE.LineBasicMaterial({color:0x4f46e5,depthTest:false}));
+        edge.renderOrder=998;
+        mesh.add(edge);
+      }
+    }
     scene.add(root);root.updateMatrixWorld(true);
     for(const group of root.children){
       let showGroup=false;
@@ -196,6 +211,10 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
     const id=data?.boxId??view.entry.wall.appliances.find(a=>a.id===data?.appId)?.boxId;
     const stock=mesh.userData.stockSizeMm as number[]|undefined;
     const partId=mesh.userData.stockPartId as string|undefined;
+    if(id===view.entry.box.id){
+      const offset=partId?.indexOf(unitPartPrefix)??-1;
+      pickPiece(offset>=0?partId?.slice(offset+unitPartPrefix.length).split('/')[0]:undefined,mesh.userData.shelfId);
+    }
     if(partId&&stock){
       describe(partId+' · '+stock.map(v=>Math.round(v)).join(' × ')+' mm');
     }else if(id){
@@ -217,12 +236,13 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
   }};
 }
 
-export function UnitPreview({onPick,...view}:View&{onPick:Pick}){
+export function UnitPreview({onPick,onPiecePick,...view}:View&{onPick:Pick;onPiecePick?:(panelId?:string,shelfId?:string)=>void}){
   const host=useRef<HTMLDivElement>(null),engine=useRef<ReturnType<typeof createView>|null>(null);
   const pick=useRef(onPick);pick.current=onPick;
+  const pickPiece=useRef(onPiecePick);pickPiece.current=onPiecePick;
   const [error,setError]=useState(false),[part,setPart]=useState('');
   useEffect(()=>{
-    try{engine.current=createView(host.current!,(...args)=>pick.current(...args),setPart);}
+    try{engine.current=createView(host.current!,(...args)=>pick.current(...args),setPart,(...args)=>pickPiece.current?.(...args));}
     catch(err){console.error(err);setError(true);}
     return ()=>{engine.current?.dispose();engine.current=null;};
   },[]);
@@ -230,7 +250,7 @@ export function UnitPreview({onPick,...view}:View&{onPick:Pick}){
     if(!engine.current)return;
     try{engine.current.update(view);setError(false);}
     catch(err){console.error(err);setError(true);}
-  },[view.project,view.entry.key,view.highlight?.start,view.highlight?.end,view.only,view.doors,view.open]);
+  },[view.project,view.entry.key,view.highlight?.start,view.highlight?.end,view.only,view.doors,view.open,view.panelId,view.shelfId]);
   return <div className="relative w-full h-full min-h-0">
     <div data-testid="unit-preview" ref={host} className="absolute inset-0"/>
     <button type="button" title="بازنشانی دوربین" aria-label="بازنشانی دوربین" onClick={()=>engine.current?.reset()}

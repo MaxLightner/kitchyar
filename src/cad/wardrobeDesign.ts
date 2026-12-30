@@ -1,17 +1,21 @@
+import {editUnitComposition, type CompositionEdit} from './unitCompositionDesign';
 import { editWardrobe, type LayoutEdit } from './wardrobeLayout';
 import { applyHandlesToBoxDoors, createEmptyBox, uid } from './doorRules';
 import { analyzeCornerJunction, detectCornerJunctions } from './cornerLogic';
+import {resolveCabinetPlacement} from './cabinetPlacement';
 import { getWallColumnSpans } from './openingRules';
 import { planFrontModules, plannedFronts, setFacadeMount } from './unitPlanner';
 import { validCornerAssembly } from './cornerAssembly';
 import type { CabinetBox, FacadeMount, ProjectState } from './types';
 
 type Target={wallId:string;boxId:string;startCm:number;endCm:number};
-export type UnitDesignAction={kind:'corner-wardrobe';cornerKey:string;lengthA:number;lengthB:number;depthA:number;depthB:number;height:number;shelfCount:number;shape?:'blind'|'L'|'45';tier?:'base'|'wall'|'tall'|'closet';ownerBoxId?:string} | (Target & (
+export type WorkshopBoxType = 'base' | 'wall' | 'closet';
+export type UnitDesignAction={kind:'create-workshop-box';wallId:string;boxType:WorkshopBoxType;startCm:number;widthCm:number} | {kind:'corner-wardrobe';cornerKey:string;lengthA:number;lengthB:number;depthA:number;depthB:number;height:number;shelfCount:number;shape?:'blind'|'L'|'45';tier?:'base'|'wall'|'tall'|'closet';ownerBoxId?:string} | (Target & (
   {kind:'corner-shape';shape:'L'|'45'} |
   {kind:'facade';mount:FacadeMount;frameWidthCm?:number} |
   {kind:'depth';value:number} |
   {kind:'rail';value:number} |
+  {kind:'composition';edit:CompositionEdit} |
   {kind:'construction';mode?:'shared'|'independent';maxHingedDoorCm?:number} |
   {kind:'wardrobe';mode:'mixed'|'shelves'|'long'|'short';shelfCount:number;drawerCount:number;drawerHeightCm:number;drawerLayout:'equal'|'stepped';alternative?:boolean} |
   LayoutEdit
@@ -24,6 +28,34 @@ const wardrobe=(b:CabinetBox)=>b.type==='closet'||b.type==='tall';
 export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{next:ProjectState;ok:boolean;message:string}{
   const fail=(message:string)=>({next:project,ok:false,message});
   const next:ProjectState=typeof structuredClone==="function"?structuredClone(project):JSON.parse(JSON.stringify(project));
+  if(action.kind==='create-workshop-box'){
+    const wall=next.walls.find(w=>w.id===action.wallId && !w.cabinetAxis);
+    const {startCm,widthCm,boxType}=action;
+    if(!wall||!Number.isFinite(startCm+widthCm)||startCm<0||widthCm<30||startCm+widthCm>wall.length+.05)
+      return fail('دیوار و بازه‌ای به عرض حداقل ۳۰۰ میلی‌متر تعیین کنید');
+    const placement=resolveCabinetPlacement(next,[{wallId:wall.id,startCm,widthCm}],boxType);
+    if(placement.segments.length!==1||Math.abs(placement.segments[0].widthCm-widthCm)>.05||
+       Math.abs(placement.segments[0].startCm-startCm)>.05)return fail('بازهٔ انتخابی آزاد نیست');
+    const box=createEmptyBox(boxType,startCm,widthCm,{settings:next.settings});
+    const overlaps=(x:number,w:number,y:number,h:number)=> x+w>startCm+.05 && x<startCm+widthCm-.05 &&
+      y+h>box.elevY+.05 && y<box.elevY+box.height-.05;
+    if(box.elevY+box.height>wall.height+.05||
+       wall.boxes.some(b=>overlaps(b.offsetX,b.width,b.elevY,b.height))||
+       wall.openings?.some(o=>overlaps(o.offsetX,o.width,o.elevY,o.height))||
+       getWallColumnSpans(wall,next.columns??[]).some(c=>overlaps(c.startCm,c.endCm-c.startCm,c.elevY,c.height)))
+      return fail('باکس به یونیت، ستون، بازشو یا سقف برخورد می‌کند');
+    next.cornerOwners=placement.owners;
+    wall.boxes.push(box);
+    if(boxType==='closet'){
+      const error=editWardrobe(next,wall,box,{kind:'layout',settings:{}});
+      if(error)return fail(error);
+    }
+    next.activeWallId=wall.id;
+    next.activeBoxId=box.id;
+    next.selectedUnit=null;
+    next.selectedDoorId=null;
+    return {next,ok:true,message:'باکس در پروژه ساخته شد'};
+  }
   if(action.kind==='corner-wardrobe'){
     const j=detectCornerJunctions(next.walls,next.cornerOwners).find(j=>j.key===action.cornerKey);
     const a=next.walls.find(w=>w.id===j?.wallAId),b=next.walls.find(w=>w.id===j?.wallBId);
@@ -87,6 +119,12 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
     return {next,ok:true,message:'نوع کنج اصلاح شد'};
   }
   if(box.cornerAssembly||box.cornerAssemblyOwnerId)return fail('تنظیمات یونیت کنج مستقل است');
+  if(action.kind==='composition'){
+    const error = editUnitComposition(next,wall,box,(action.startCm+action.endCm)/2,action.edit);
+    if(error)return fail(error);
+    box.smartGenerated = false;
+    return {next,ok:true,message:'قطعات یونیت در پروژه ثبت شدند'};
+  }
   if(action.kind==='construction'){
     if(!wardrobe(box))return fail('این تنظیم برای کمد و کابینت قدی است');
     if(action.mode)box.constructionMode=action.mode;

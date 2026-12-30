@@ -667,7 +667,7 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
-  useEffect(()=>{const warn=(e:Event)=>queueMicrotask(()=>showToast((e as CustomEvent<string>).detail));window.addEventListener('kitchyar-island-invalid',warn);return()=>window.removeEventListener('kitchyar-island-invalid',warn);},[showToast]);
+  useEffect(()=>{const warn=(e:Event)=>queueMicrotask(()=>showToast((e as CustomEvent<string>).detail));const events=['kitchyar-island-invalid','kitchyar-unit-composition-invalid'];for(const event of events)window.addEventListener(event,warn);return()=>{for(const event of events)window.removeEventListener(event,warn);};},[showToast]);
 
   // Preserve transparent WebXR DOM overlay all the way to the page root.
   useEffect(() => {
@@ -5208,13 +5208,13 @@ export default function App() {
           </div>
         </div>
       )}
-      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} canUndo={canUndo} canRedo={canRedo}
+      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} onSave={confirmDraft} hasDraft={hasDraft} canUndo={canUndo} canRedo={canRedo}
         onEditCorner={editCornerLengths} historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
           const source=base??getProject();
           const r=applyUnitDesign(source,action);
-          if(r.ok)commitState(r.next,true,source);
-          return {ok:r.ok,message:r.message};
+          if(r.ok&&!commitState(r.next,true,source))return {ok:false,message:'تغییر با ساختار فعلی پروژه سازگار نیست'};
+          return {ok:r.ok,message:r.message,boxId:r.next.activeBoxId??undefined};
         }} onEdit={(wallId,boxId,field,cm,oldSeam) => {
         if (!Number.isFinite(cm)) return;
         if (field === 'width' || field === 'height' || field === 'elevY') { editCabinetDimension(wallId,boxId,field,cm,true); return; }

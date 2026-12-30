@@ -3,6 +3,7 @@ import {uid} from './doorRules';
 import {okDetail} from './detailUnits';
 import {decorVariants,resolveDecorModel,type DecorKind,type DecorModel} from './decorCatalog';
 import {getWallVectors} from './cornerLogic';
+import {composedDisplayShelves} from './unitCompositionDesign';
 import {deriveFloorPolygon} from './floorPolygon';
 type Range=[number,number];
 const intersects=(a:Range,b:Range)=>a[0]<b[1]-.01&&a[1]>b[0]+.01;
@@ -33,11 +34,14 @@ export function decorateKitchen(project:ProjectState,clear=false){
    if(!b.decor)continue;
    const h=b.height-b.plinth-b.countertopCm,bays=b.decor.shelves+1,vertical=h/bays;
    const available=b.decor.shape==='square'?b.width-8:b.width*.48;
-   for(let i=1;i<=Math.min(3,b.decor.shelves);i++){
-     const list:DecorKind[]=i===1?['books','cup','bowl']:i===2?['succulent','vase','plant','bowl']:['jar','teapot','books'];
-     const m=list.flatMap(k=>choices(k,'shelf')).find(m=>m.h+3<=vertical&&m.w+4<=available&&m.d+4<=b.depth);
-     if(!m)continue;const x=b.decor.side==='left'&&b.decor.shape!=='square'?b.width*.72:b.decor.side==='right'&&b.decor.shape!=='square'?b.width*.28:b.width*.46;
-     add(b,m,x,Math.min(b.depth*.5,b.depth-m.d/2-2),'shelf',vertical*i+1.6);
+   const x=b.decor.side==='left'&&b.decor.shape!=='square'?b.width*.72:b.decor.side==='right'&&b.decor.shape!=='square'?b.width*.28:b.width*.46;
+   const openings=composedDisplayShelves(next,w,b)??Array.from({length:b.decor.shelves},(_,i)=>({
+      left:x-available/2,right:x+available/2,bottom:vertical*(i+1)+1.6,top:vertical*(i+2)+1.6,back:0,front:b.depth,
+   }));
+   for(const [i,opening] of openings.slice(0,3).entries()){
+     const list:DecorKind[]=i===0?['books','cup','bowl']:i===1?['succulent','vase','plant','bowl']:['jar','teapot','books'];
+     const m=list.flatMap(k=>choices(k,'shelf')).find(m=>m.h+3<=opening.top-opening.bottom&&m.w+4<=opening.right-opening.left&&m.d+4<=opening.front-opening.back);
+     if(m)add(b,m,(opening.left+opening.right)/2,(opening.back+opening.front)/2,'shelf',opening.bottom);
    }
  }
  // Countertop groups: sort dry spans for coffee zone, proximity to gas for
