@@ -70,24 +70,61 @@ const isTall=(b:CabinetBox)=>b.type==='tall'||b.type==='closet';
 type Target={wallId:string;boxId:string;startCm:number;endCm:number};
 const full=(wall:Wall,box:CabinetBox):Target=>({wallId:wall.id,boxId:box.id,startCm:0,endCm:box.width});
 
+function baysForEntry(entry: Entry, x: number) {
+  const bays=entry.box.wardrobePlan?.bays??wardrobeBays(entry.box,entry.wall);
+  const position=x>=entry.start&&x<entry.end ? x : (entry.start+entry.end)/2;
+  return {bays,index:bays.findIndex(bay=>position>=bay.start&&position<bay.end)};
+}
+
 type WardrobeEdit=LayoutEdit|{kind:'construction';mode?:'shared'|'independent';maxHingedDoorCm?:number};
-function Wardrobe({entry,change,pick,draft}:{
-  entry:Entry;change:(edit:WardrobeEdit)=>void;pick:(x:number)=>void;draft:boolean
+function Wardrobe({entry,x,change,pick,draft}:{
+  entry:Entry;x:number;change:(edit:WardrobeEdit)=>void;pick:(x:number)=>void;draft:boolean
 }){
   const {wall,box}=entry;
   const s=wardrobeDefaults(box),apps=installed(wall,box);
-  const bays=box.wardrobePlan?.bays??wardrobeBays(box,wall);
+  const {bays,index:selected}=baysForEntry(entry,x);
   const layout=(settings:Partial<WardrobeSettings>)=>change({kind:'layout',settings});
   const cols=(Object.keys(modes) as BayMode[]);
   const left=apps[0]?.offsetX??box.offsetX;
+  const bay=bays[selected];
+  const column='ستون '+(selected+1);
   return <>
+    <div className="ub-group" data-testid="unit-bay-settings">
+      <h3>ستون‌های باکس</h3>
+      <div className="ub-row">
+        {bays.map((b,i)=><button key={b.start} type="button" className={btn}
+          aria-pressed={i===selected} onClick={()=>pick((b.start+b.end)/2)}>
+          {i+1} · {mm(b.end-b.start)} mm {b.equipment?'· تجهیزات':b.corner?'· کنج':b.pullout?'· سوپری':''}
+        </button>)}
+      </div>
+      {bay&&<div className="ub-bay" key={bay.start} data-active="true">
+        <strong>{column} · {bay.leaves===2?'دو در':'یک در'}</strong>
+        {bay.equipment ? <p>{apps.filter(a=>a.offsetX-box.offsetX>=bay.start-.1&&a.offsetX-box.offsetX<bay.end-.1)
+          .map(a=>a.kind==='microwave'?'مایکروفر':'فر توکار').join(' و ')}</p> : <>
+          <label className="ub-field">کاربری
+            <select aria-label={'کاربری '+column} value={bay.mode}
+              onChange={e=>change({kind:'bay',index:selected,patch:{mode:e.target.value as BayMode}})}>
+              {cols.map(mode=><option key={mode} value={mode}>{modes[mode]}</option>)}
+            </select>
+          </label>
+          {bay.mode==='shelves'&&<Field label={'طبقات '+column} value={bay.shelves} count max={15}
+            onChange={shelves=>change({kind:'bay',index:selected,patch:{shelves}})}/>}
+          <Field label={'کشوی '+column} value={bay.drawers} count max={6}
+            onChange={drawers=>change({kind:'bay',index:selected,patch:{drawers}})}/>
+        </>}
+      </div>}
+    </div>
     <div className="ub-group">
       <div className="ub-row">
-        <h3>طراحی کل باکس {box.name}</h3>
+        <h3>طراحی کل باکس</h3>
         {draft&&<button className={btn} onClick={()=>layout({})}>ثبت همین طرح</button>}
-        <button className="ub-button ub-primary" onClick={()=>change({kind:'layout',settings:{},alternative:true})}>طراحی مجدد</button>
       </div>
       {draft&&<p className="ub-note">طرح پیشنهادی با اولین تغییر ثبت می‌شود.</p>}
+      <details>
+        <summary>چیدمان، تجهیزات و روش ساخت</summary>
+        <div className="grid gap-2">
+          <button type="button" className="ub-button ub-primary"
+            onClick={()=>change({kind:'layout',settings:{},alternative:true})}>طراحی مجدد</button>
       {box.type==='tall'&&<div className="ub-equipment">
         <div className="ub-row">
           {(['microwave','builtin-oven'] as const).map(kind=>{
@@ -136,26 +173,8 @@ function Wardrobe({entry,change,pick,draft}:{
         <option value="stepped">پلکانی</option><option value="equal">هم‌اندازه</option>
       </select></label>
       <Field label={s.drawerHeightMode==='stack'?'ارتفاع مجموع کشوهای قدیمی':'ارتفاع هر کشو'} value={s.drawerHeightCm} min={120} max={s.drawerHeightMode==='stack'?mm(box.height):400} onChange={drawerHeightCm=>layout({drawerHeightCm,drawerHeightMode:s.drawerHeightMode??'each'})}/>
-    </div>
-    <div className="ub-group">
-      <h3>ویرایش ستون‌ها</h3>
-      {bays.map((b,i)=>{
-        const selected=Math.abs(entry.start-b.start)<.1;
-        const side='ستون '+(i+1);
-        return <div className="ub-bay" key={i} data-active={selected}>
-          <button type="button" onClick={()=>pick((b.start+b.end)/2)}>{side} · {mm(b.end-b.start)} mm · {b.corner?'کنج کور':b.pullout?'سوپری':b.leaves===2?'دو در':'یک در'}</button>
-          {b.equipment?<p>{apps.filter(a=>a.offsetX-box.offsetX>=b.start-.1&&a.offsetX-box.offsetX<b.end-.1)
-            .map(a=>a.kind==='microwave'?'مایکروفر':'فر توکار').join(' و ')}</p>:<>
-            <label className="ub-field">کاربری
-              <select aria-label={'کاربری '+side} value={b.mode} onChange={e=>change({kind:'bay',index:i,patch:{mode:e.target.value as BayMode}})}>
-                {cols.map(m=><option key={m} value={m}>{modes[m]}</option>)}
-              </select>
-            </label>
-            {b.mode==='shelves'&&<Field label={'طبقات '+side} value={b.shelves} count max={15} onChange={shelves=>change({kind:'bay',index:i,patch:{shelves}})}/>}
-            <Field label={'کشوی '+side} value={b.drawers} count max={6} onChange={drawers=>change({kind:'bay',index:i,patch:{drawers}})}/>
-          </>}
-        </div>;
-      })}
+        </div>
+      </details>
     </div>
   </>;
 }
@@ -202,12 +221,17 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
  const local=list.filter(e=>e.box.id===box?.id);
  const entry=local.find(e=>!e.gap&&selection.x>=e.start-.04&&selection.x<e.end-.04)??
    local.find(e=>!e.gap)??list.find(e=>!e.gap)??list[0];
+ const selectionX=entry?.box.id===selection.box ? selection.x : 0;
+ const wardrobe=entry&&!entry.gap&&isTall(entry.box)&&!entry.box.cornerAssembly ? baysForEntry(entry,selectionX) : undefined;
+ const highlightedBay=wardrobe?.bays[wardrobe.index];
  const choose=(wallId:string,boxId:string,x:number)=>{
    const b=project.walls.find(w=>w.id===wallId)?.boxes.find(b=>b.id===boxId);
-   if(!b)return;
+   if(!b)return false;
    const localX=Math.max(0,Math.min(b.width-.05,x-b.offsetX));
-   if(entry?.box.id===boxId&&localX>=entry.start&&localX<entry.end)return;
+   if(entry?.wall.id===wallId&&entry.box.id===boxId&&localX>=entry.start&&localX<entry.end&&
+     (!highlightedBay||localX>=highlightedBay.start&&localX<highlightedBay.end))return false;
    select({wall:wallId,box:boxId,x:localX});setNotice(null);
+   return true;
  };
  const switchWall=(id:string)=>{
    select({wall:id,box:project.walls.find(w=>w.id===id)?.boxes[0]?.id??null,x:0});setNotice(null);
@@ -220,7 +244,8 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
  const change=(edit:WardrobeEdit)=>{
    if(!entry||!apply({...full(entry.wall,entry.box),...edit}))return;
    if(edit.kind==='bay'){
-     const bay=entry.box.wardrobePlan?.bays[edit.index];
+     const bays=entry.box.wardrobePlan?.bays??wardrobeBays(entry.box,entry.wall);
+     const bay=bays[edit.index];
      if(bay)select({wall:entry.wall.id,box:entry.box.id,x:bay.start+.1});
      if(edit.patch.mode||edit.patch.shelves!==undefined)setDoors(false);
      if(edit.patch.drawers!==undefined)setDoors(true);
@@ -249,7 +274,7 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
    const blocked=getCornerBlockedZonesForWall(e.wall,project.walls,project.cornerOwners);
    const carpentry=getBoxCarpentryElements(b,e.wall,blocked,project.columns||[]).filter(p=>p.startCm<e.end&&p.startCm+p.widthCm>e.start&&p.kind!=='top-rail');
    return <div className="ub-settings" data-tall={tall} key={b.id}>
-     {tall&&<Wardrobe entry={e} change={change} pick={x=>choose(e.wall.id,b.id,b.offsetX+x)} draft={!!draft}/>}
+     {tall&&<Wardrobe entry={e} x={selectionX} change={change} pick={x=>choose(e.wall.id,b.id,b.offsetX+x)} draft={!!draft}/>}
      <div className="ub-group">
        <h3>{b.name} · {e.wall.name}</h3>
        {tall?<Field label="عرض کل باکس" value={b.width} min={300} max={mm(e.wall.length-b.offsetX)} onChange={v=>edit('width',v)}/>:
@@ -261,7 +286,9 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
        {b.type==='base'&&<Field label="ارتفاع پاخور" value={b.plinth} max={200} onChange={v=>edit('plinth',v)}/>}
        {tall&&only&&(left||right)&&<Field label="عمق مستقل این یونیت" value={b.depth} min={150} max={1200}
          onChange={value=>apply({...target,startCm:e.start,endCm:e.end,kind:'depth',value})}/>}
-       {!fixed&&<>
+       {!fixed&&<details>
+         <summary>نصب در، قاب و ریل</summary>
+         <div className="grid gap-2">
          <label className="ub-field">نصب در و قاب<select value={b.facadeMount??'overlay'}
            onChange={ev=>apply({...target,kind:'facade',mount:ev.target.value as FacadeMount})}>
            <option value="overlay">روکار</option><option value="body-inset">توکار با لبهٔ بدنه</option><option value="framed-inset">توکار با قاب</option>
@@ -270,7 +297,8 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
            min={30} max={110} onChange={v=>apply({...target,kind:'facade',mount:'framed-inset',frameWidthCm:v})}/>}
          <Field label="فاصله ریل هر طرف" value={b.drawerRailClearanceCm??1.25} min={10} max={20}
            onChange={value=>apply({...target,kind:'rail',value})}/>
-       </>}
+         </div>
+       </details>}
        <details><summary>قطعات و اندازه‌های ساخت</summary>
          <p>بدنه {mm(CABINET_BOARD_CM)} و پشت {mm(CABINET_BACK_CM)} میلی‌متر</p>
          <p>{b.doors.filter(d=>d.startCm<e.end&&d.startCm+d.widthCm>e.start).length} در · {b.shelves.filter(s=>s.startCm<e.end&&s.endCm>e.start).length} طبقه</p>
@@ -312,11 +340,11 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
          <span className="ub-note">کلیک روی فضای خالی برای چرخش ۹۰° · دو کلیک روی در برای باز و بسته کردن</span>
        </div>
        <div className="flex-1 min-h-0 relative">
-         {entry&&!entry.gap?<UnitPreview project={view} entry={entry} only={only} doors={doors} open={open} onPick={choose}/>:
+         {entry&&!entry.gap?<UnitPreview project={view} entry={entry} highlight={highlightedBay} only={only} doors={doors} open={open} onPick={choose}/>:
          <div className="grid h-full place-items-center">ابتدا یک باکس روی دیوار رسم کنید.</div>}
        </div>
      </div>
-     <div className="flex items-center justify-center gap-1 bg-white border-y overflow-auto" style={{gridRow:2}}>{entry&&isTall(entry.box)&&!entry.box.cornerAssembly&&<><button className="px-2 text-xs" onClick={()=>change({kind:'bay',index:entry.index,patch:{mode:'shelves',shelves:1}})}>طبقه</button><button className="px-2 text-xs" onClick={()=>change({kind:'bay',index:entry.index,patch:{mode:'long',drawers:0}})}>آویز</button><button className="px-2 text-xs" onClick={()=>change({kind:'bay',index:entry.index,patch:{drawers:3}})}>کشو</button><button className="px-2 text-xs" onClick={()=>change({kind:'layout',settings:{inside:!wardrobeDefaults(entry.box).inside}})}>توکار / روکار</button><button className="px-2 text-xs" onClick={()=>change({kind:'layout',settings:{split:'single'}})}>تقسیم در</button></>}<Split value={split} set={setSplit}/></div>
+     <Split value={split} set={setSplit}/>
      <div className="ub-bottom">
        {notice&&<div className="ub-status" role={notice.ok?'status':'alert'} data-error={!notice.ok}>
          {notice.message}<button aria-label="بستن پیام" onClick={()=>setNotice(null)}>×</button>

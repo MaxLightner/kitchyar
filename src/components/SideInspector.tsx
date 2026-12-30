@@ -6,7 +6,7 @@ import { SelectionModeSwitch } from './SelectionModeSwitch';
 import type { CabinetLighting, CabinetLightMode, ProjectSettings } from '../cad/types';
 import { SurfaceFinishControls, type SurfaceFinishPatch } from './SurfaceFinishControls';
 import { getCabinetLighting } from '../cad/cabinetLighting';
-import { APPLIANCE_CATALOG } from '../hoods/catalog';
+import { HoodModelChooser } from './HoodModelChooser';
 import { SinkModelChooser } from './SinkModelChooser';
 import { FridgeModelChooser } from './FridgeModelChooser';
 import { CooktopModelChooser } from './CooktopModelChooser';
@@ -61,6 +61,7 @@ import {
   DRAWER_PATTERNS,
   FRIDGE_MODELS,
   GAS_WIDTH_OPTIONS,
+  HOOD_MODELS,
   HARDWARE_KIND_META,
   HARDWARE_KIND_ORDER,
   LIFT_PATTERNS,
@@ -184,7 +185,7 @@ function DoorSettings({door,box,onChange,multiCount,projectFinish,usedFinishes}:
 
 interface SideInspectorProps {
   onOpenFixtures?:()=>void;
-  onOpenDetails?:()=>void;
+  onOpenDetails?:(accessories?:boolean)=>void;
   ceilingSelected?:boolean;
   ceiling?:KitchenCeiling;
   onUpdateCeiling?:(patch:Partial<KitchenCeiling>)=>void;
@@ -289,6 +290,10 @@ interface SideInspectorProps {
   sinkModel: SinkModel;
   onSetSinkModel: (m: SinkModel) => void;
   gasWidth: number;
+  placementCooktopModel: CooktopModel;
+  onSetPlacementCooktop: (model: CooktopModel) => void;
+  placementHoodModel: HoodModel;
+  onSetPlacementHood: (model: HoodModel) => void;
   onSetGasWidth: (w: number) => void;
   applianceKind: ApplianceKind;
   hoodKind: 'hidden' | 'chimney';
@@ -386,6 +391,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
   } = props;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [placementCooktopOpen, setPlacementCooktopOpen] = useState(false);
   const [libraryPopup,setLibraryPopup]=useState<'cabinet'|'backsplash'|'countertop'|null>(null);
   const toggleSettings = () => {
     setSettingsOpen((cur) => !cur);
@@ -608,9 +614,11 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           </div>
 
           <div className="p-3 overflow-y-auto no-scrollbar space-y-3 text-[13px]">
-            {activeTool==='select'&&(props.onOpenFixtures||props.onOpenDetails)&&<div className="flex flex-wrap gap-1.5">
+            {(activeTool==='select'||activeTool==='move')&&(props.onOpenFixtures||props.onOpenDetails)&&<div className="flex flex-wrap gap-1.5">
               {props.onOpenDetails&&<button type="button" data-testid="context-unit-details"
-                className="min-h-10 rounded border px-2 font-bold" onClick={props.onOpenDetails}>{activeBox?'جزئیات یونیت':'تزئینات محیط'}</button>}
+                className="min-h-10 rounded border px-2 font-bold" onClick={()=>props.onOpenDetails?.(!activeBox)}>{activeBox?'جزئیات یونیت':'دکور هوشمند'}</button>}
+              {props.onOpenDetails&&activeBox&&<button type="button" data-testid="context-smart-decor"
+                className="min-h-10 rounded border px-2 font-bold" onClick={()=>props.onOpenDetails?.(true)}>دکور هوشمند</button>}
               {props.onOpenFixtures&&<button type="button" data-testid="context-fixtures"
                 className="min-h-10 rounded border border-amber-300 bg-amber-50 px-2 font-bold" onClick={props.onOpenFixtures}>نور و جزئیات دستی</button>}
             </div>}
@@ -999,6 +1007,11 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
 
                 {activeTool === 'gas' && (
                   <section className="space-y-2.5">
+                    <button type="button" aria-expanded={placementCooktopOpen}
+                      className="min-h-10 rounded border px-2 font-bold"
+                      onClick={()=>setPlacementCooktopOpen(open=>!open)}>مدل صفحه گاز</button>
+                    {placementCooktopOpen&&<CooktopModelChooser
+                      value={props.placementCooktopModel} onChange={props.onSetPlacementCooktop}/>}
                     <span className="text-[13px] font-bold text-slate-600 block">عرض گاز (cm)</span>
                     <div className="grid grid-cols-3 gap-1">
                       {GAS_WIDTH_OPTIONS.map((w) => (
@@ -1041,6 +1054,10 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         شومینه‌ای
                       </button>
                     </div>
+                    {props.hoodKind === 'chimney' && <details>
+                      <summary className="min-h-10 cursor-pointer py-2 font-bold">{HOOD_MODELS[props.placementHoodModel].shortLabel}</summary>
+                      <HoodModelChooser value={props.placementHoodModel} onChange={props.onSetPlacementHood}/>
+                    </details>}
                   </section>
                 )}
 
@@ -1593,15 +1610,11 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                     )}
                     {props.selectedAppliance.kind === 'gas' && props.selectedAppliancePart !== 'gas' &&
                       props.onSetSelectedHoodModel && (
-                      <div className="space-y-1">
-                        <label htmlFor="selected-hood-model" className="text-[12px] font-bold">مدل هود</label>
-                        <select id="selected-hood-model" data-testid="selected-hood-model"
-                          className="w-full h-9 border rounded-lg px-2 text-xs"
-                          value={props.selectedAppliance.hoodModel && APPLIANCE_CATALOG.some(x=>x.id===props.selectedAppliance?.hoodModel && x.category==='hood') ? props.selectedAppliance.hoodModel : 'curved-black'}
-                          onChange={e=>props.onSetSelectedHoodModel?.(e.target.value as HoodModel)}>
-                          {APPLIANCE_CATALOG.filter(x=>x.category==='hood').map(x=><option key={x.id} value={x.id}>{x.titleFa}</option>)}
-                        </select>
-                      </div>
+                      <details data-testid="selected-hood-model">
+                        <summary className="min-h-10 cursor-pointer py-2 font-bold">مدل هود</summary>
+                        <HoodModelChooser value={props.selectedAppliance.hoodModel ?? 'curved-black'}
+                          onChange={props.onSetSelectedHoodModel}/>
+                      </details>
                     )}
                     {props.selectedAppliance.kind === 'gas' && props.selectedAppliancePart !== 'gas' &&
                       props.onChangeSelectedApplianceHood && (

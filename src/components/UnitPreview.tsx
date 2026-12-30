@@ -33,8 +33,8 @@ function standalonePreview(project:ProjectState,entry:Entry):ProjectState{
  handles:source.handles.filter(h=>doorIds.has(h.doorId))};
  return {...project,walls:project.walls.map(w=>w.id!==entry.wall.id?w:{...w,boxes:w.boxes.map(b=>b.id===source.id?box:b)})};
 }
-type View={project:ProjectState;entry:Entry;only:boolean;doors:boolean;open:boolean};
-type Pick=(wallId:string,boxId:string,x:number)=>void;
+type View={project:ProjectState;entry:Entry;highlight?:{start:number;end:number};only:boolean;doors:boolean;open:boolean};
+type Pick=(wallId:string,boxId:string,x:number)=>boolean;
 const up=new THREE.Vector3(0,1,0);
 
 function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
@@ -57,6 +57,7 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
   const center=new THREE.Vector3(),initial=new THREE.Vector3(),bounds=new THREE.Box3();
   const states=new Map<string,number>();
   let last={key:'',time:0};
+  let keepPickedPart=false;
   let fitted=0;
   const render=()=>{if(!disposed&&built)renderer.render(scene,camera);};
   controls.addEventListener('change',render);
@@ -101,7 +102,9 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
     const keep=scope===key&&!!built;
     const pan=controls.target.clone().sub(center),dir=direction(),zoom=zoomRatio();
     if(!keep||view?.open!==open||view?.doors!==doors){states.clear();last={key:'',time:0};}
-    scope=key;view=next;clear();describe('');bounds.makeEmpty();
+    const keepPart=keepPickedPart&&view?.project===project&&view.only===only&&view.doors===doors&&view.open===open;
+    keepPickedPart=false;
+    scope=key;view=next;clear();if(!keepPart)describe('');bounds.makeEmpty();
     const version=++generation;
     const source=only?standalonePreview(project,entry):project;
     // Retain adjacent wall endpoints for corner calculations. Avoid building
@@ -129,11 +132,12 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
     const t=built.wallTransforms.get(entry.wall.id);
     if(!t||bounds.isEmpty())throw Error('No visible cabinet geometry');
     if(!only&&!entry.gap){
-      const geo=new THREE.BoxGeometry((entry.end-entry.start)*CM,entry.box.height*CM,entry.box.depth*CM);
+      const {start,end}=next.highlight??entry;
+      const geo=new THREE.BoxGeometry((end-start)*CM,entry.box.height*CM,entry.box.depth*CM);
       const marker=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({
         color:0x4f46e5,depthTest:false,transparent:true,opacity:.85}));
       geo.dispose();
-      marker.position.copy(t.origin).addScaledVector(t.tangent,(entry.box.offsetX+(entry.start+entry.end)/2)*CM)
+      marker.position.copy(t.origin).addScaledVector(t.tangent,(entry.box.offsetX+(start+end)/2)*CM)
         .addScaledVector(t.normal,entry.box.depth*CM/2);
       marker.position.y=(entry.box.elevY+entry.box.height/2)*CM;
       marker.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t.tangent,up,t.rightVec));
@@ -190,14 +194,18 @@ function createView(host:HTMLDivElement,pick:Pick,describe:(s:string)=>void){
     last={key:anim?.doorId??'',time:now};
     const data=[...parents].find(n=>n.userData.boxId||n.userData.appId)?.userData;
     const id=data?.boxId??view.entry.wall.appliances.find(a=>a.id===data?.appId)?.boxId;
-    if(view.only){
+    const stock=mesh.userData.stockSizeMm as number[]|undefined;
+    const partId=mesh.userData.stockPartId as string|undefined;
+    if(partId&&stock){
+      describe(partId+' · '+stock.map(v=>Math.round(v)).join(' × ')+' mm');
+    }else if(id){
       mesh.geometry?.computeBoundingBox();
       const size=mesh.geometry?.boundingBox?.getSize(new THREE.Vector3()).multiply(mesh.getWorldScale(new THREE.Vector3()));
-      if(size)describe((mesh.userData.stockPartId??data?.kind??'')+' · '+
-        (mesh.userData.stockSizeMm??size.toArray().map(v=>Math.round(v*1000))).join(' × ')+' mm');
-    }else if(id){
-      const t=built.wallTransforms.get(view.entry.wall.id)!;
-      pick(view.entry.wall.id,id,hit.point.clone().sub(t.origin).dot(t.tangent)/CM);
+      describe(size ? (partId??data?.kind??'')+' · '+size.toArray().map(v=>Math.round(v*1000)).join(' × ')+' mm' : '');
+    }else describe('');
+    if(id&&!view.only){
+      const t=built.wallTransforms.get(view.entry.wall.id);
+      if(t)keepPickedPart=pick(view.entry.wall.id,id,hit.point.clone().sub(t.origin).dot(t.tangent)/CM);
     }
   }
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);
@@ -222,12 +230,12 @@ export function UnitPreview({onPick,...view}:View&{onPick:Pick}){
     if(!engine.current)return;
     try{engine.current.update(view);setError(false);}
     catch(err){console.error(err);setError(true);}
-  },[view.project,view.entry.key,view.only,view.doors,view.open]);
+  },[view.project,view.entry.key,view.highlight?.start,view.highlight?.end,view.only,view.doors,view.open]);
   return <div className="relative w-full h-full min-h-0">
-    <div ref={host} className="absolute inset-0"/>
+    <div data-testid="unit-preview" ref={host} className="absolute inset-0"/>
     <button type="button" title="بازنشانی دوربین" aria-label="بازنشانی دوربین" onClick={()=>engine.current?.reset()}
       className="absolute bottom-2 right-2 w-9 h-9 rounded-lg bg-white border border-slate-200 text-slate-600 grid place-items-center shadow-sm"><RotateCcw size={17}/></button>
     {error&&<p role="alert" className="absolute inset-0 grid place-items-center text-red-700">نمای سه‌بعدی در دسترس نیست</p>}
-    {part&&<span className="absolute bottom-1 left-1 bg-white rounded px-2 text-sm" dir="ltr">{part}</span>}
+    {part&&<span data-testid="unit-preview-part" className="pointer-events-none absolute bottom-1 left-1 max-w-[80%] rounded bg-white px-2 text-sm" dir="ltr">{part}</span>}
   </div>;
 }

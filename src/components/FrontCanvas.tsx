@@ -3120,6 +3120,75 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
               </g>
             );
 
+            if (fm.startsWith('fridge-')) {
+              // Fractions follow the visible dividers on the corresponding 3D model.
+              const topFreezer = fm === 'fridge-topfreezer-steel';
+              const combi = fm === 'fridge-combi-white';
+              const twin = fm === 'fridge-twin-steel';
+              const homebar = fm === 'fridge-sbs-homebar';
+              const instaview = fm === 'fridge-instaview-black';
+              const split = homebar ? 0.43 : 0.5;
+              const upper = instaview ? 0.56 : 0.55;
+              const finish = instaview ? '#273340' :
+                combi ? '#f1f5f9' : 'url(#fridge-metal-grad)';
+              const panel = (x: number, y: number, width: number, height: number) => (
+                <rect data-fridge-leaf="" x={dx + x * dw + 1.5} y={dy + y * leafH + 1.5}
+                  width={Math.max(0, width * dw - 3)} height={Math.max(0, height * leafH - 3)}
+                  fill={finish} stroke={eqStroke} strokeWidth={0.8} rx={2} />
+              );
+              const hatch = (x: number, y: number, w: number, h: number, fill: string) => (
+                <rect x={dx + x * dw} y={dy + y * leafH} width={dw * w} height={leafH * h}
+                  fill={fill} stroke={eqStroke} strokeWidth={0.8} rx={2} pointerEvents="none" />
+              );
+              const verticalHandle = (x: number, start: number, end: number) =>
+                renderHandleBar(dx + dw * x, dy + leafH * start, dy + leafH * end);
+
+              return (
+                <g data-fridge-model={fm} aria-label={FRIDGE_MODELS[fm].label}>
+                  <rect x={dx} y={dy} width={dw} height={dh} rx={3} fill="#1e293b" stroke={selStroke} strokeWidth={isDoorSel ? 2 : 1.4} />
+                  {topFreezer || combi ? (() => {
+                    const seam = topFreezer ? 0.33 : 0.64;
+                    return <>
+                      {panel(0, 0, 1, seam)}{panel(0, seam, 1, 1 - seam)}
+                      {verticalHandle(0.08, 0.09, seam - 0.05)}
+                      {verticalHandle(0.08, seam + 0.07, 0.91)}
+                      {topFreezer && <>
+                        {hatch(0.15, seam - 0.055, 0.76, 0.026, '#1e293b')}
+                        {renderDispenser(dx + dw * 0.41, dy + leafH * 0.43, dw * 0.18, leafH * 0.11)}
+                      </>}
+                    </>;
+                  })() : twin || homebar ? <>
+                    {panel(0, 0, split, 1)}{panel(split, 0, 1 - split, 1)}
+                    {verticalHandle(twin ? 0.43 : 0.36, 0.24, 0.68)}
+                    {verticalHandle(twin ? 0.57 : 0.50, 0.24, 0.68)}
+                    {homebar && <>
+                      {renderDispenser(dx + dw * 0.12, dy + leafH * 0.32, dw * 0.18, leafH * 0.20)}
+                      {hatch(0.60, 0.30, 0.29, 0.21, '#52616d')}
+                    </>}
+                  </> : <>
+                    {panel(0, 0, 0.5, upper)}{panel(0.5, 0, 0.5, upper)}
+                    {instaview ? <>
+                      {panel(0, upper, 0.5, 1 - upper)}{panel(0.5, upper, 0.5, 1 - upper)}
+                      {hatch(0.58, 0.12, 0.34, 0.37, 'url(#fridge-glass-disp)')}
+                    </> : <>
+                      {panel(0, upper, 1, 0.15)}{panel(0, upper + 0.15, 1, 1 - upper - 0.15)}
+                      {[upper + 0.06, upper + 0.22].map(y => <line key={y}
+                        x1={dx + dw * 0.14} x2={dx + dw * 0.86} y1={dy + leafH * y} y2={dy + leafH * y}
+                        stroke="#64748b" strokeWidth={2} strokeLinecap="round" pointerEvents="none" />)}
+                    </>}
+                    {renderDispenser(dx + dw * 0.12, dy + leafH * 0.25, dw * 0.22, leafH * 0.21)}
+                    {verticalHandle(0.44, 0.20, upper - 0.05)}
+                    {verticalHandle(0.56, 0.20, upper - 0.05)}
+                  </>}
+                  {renderVentSlots(dx + 2, dw - 4, dy + dh - grillH, grillH - 1)}
+                  <text x={dx + dw / 2} y={dy + leafH * 0.105} fontSize={Math.min(13, dw / 8)}
+                    fontWeight={800} fill={instaview ? '#f8fafc' : '#334155'} textAnchor="middle" pointerEvents="none">
+                    {FRIDGE_MODELS[fm].shortLabel} ({widthText})
+                  </text>
+                </g>
+              );
+            }
+
             if (fm === 'single-door') {
               return (
                 <>

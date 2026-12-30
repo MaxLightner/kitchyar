@@ -50,7 +50,7 @@
 .ub-equipment,.ub-bay {display:grid;gap:7px;padding:10px;border-radius:10px;border:1px solid var(--border)}
 .ub-equipment {background:#f0fdfa;border-color:#99f6e4}
 .ub-bay[data-active=true] {border-color:#818cf8;background:#eef2ff}
-.ub-bay>button {text-align:right;font-weight:600;color:#3730a3}
+.ub-settings .ub-button,.ub-settings summary {min-height:40px}
 .ub-field {justify-content:space-between;flex-wrap:wrap}
 .ub-field span {white-space:nowrap}
 .ub-field input {width:88px;text-align:center;font-variant-numeric:tabular-nums}

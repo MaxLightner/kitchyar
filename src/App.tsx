@@ -619,6 +619,10 @@ export default function App() {
   const [fridgeHasFrame, setFridgeHasFrame] = useState<boolean>(true);
   const [sinkModel, setSinkModel] = useState<SinkModel>('sink-double-flat-chrome');
   const [gasWidth, setGasWidth] = useState<number>(90);
+  const [placementCooktop, setPlacementCooktop] = useState<CooktopModel>();
+  const [placementHood, setPlacementHood] = useState<HoodModel>('curved-black');
+  const placementCooktopModel = placementCooktop && cooktopPhysicalWidth(placementCooktop, gasWidth) === gasWidth
+    ? placementCooktop : cooktopForWidth(gasWidth);
   const [diningSeats, setDiningSeats] = useState<DiningSeats>(4);
   const [diningShape, setDiningShape] = useState<'round' | 'rect'>('rect');
   const [furnitureKind, setFurnitureKind] = useState<FloorFurnitureKind>('dining');
@@ -1281,11 +1285,16 @@ export default function App() {
         desiredElevY,
         sinkModel: kind === 'sink' ? sinkModel : undefined,
         customWidth: kind === 'gas' ? gasWidth : undefined,
+        hoodModel: kind === 'gas' ? placementHood : undefined,
       }
     );
     if (!res.ok) {
       showToast(res.message);
       return;
+    }
+    if (kind === 'gas' && res.appliance &&
+      cooktopPhysicalWidth(placementCooktopModel, res.appliance.width) === res.appliance.width) {
+      res.appliance.cooktopModel = placementCooktopModel;
     }
     const wallChanged = next.activeWallId !== w.id;
     next.activeWallId = w.id;
@@ -3795,7 +3804,14 @@ export default function App() {
             <SideInspector
               activeTool={tool}
               onOpenFixtures={project.walls.length?()=>requestTransition(()=>setFixturesOpen(true)):undefined}
-              onOpenDetails={project.walls.length?()=>setDetailTab(activeWall?.island&&!activeWall.island.sideDecor?'island':project.activeBoxId?'decor':'accessories'):undefined}
+              onOpenDetails={project.walls.length ? (accessories) => requestTransition(() => {
+                const saved = getProject();
+                const wall = saved.walls.find(w => w.id === saved.activeWallId);
+                setTool('select');
+                setDetailTab(accessories ? 'accessories'
+                  : wall?.island && !wall.island.sideDecor ? 'island'
+                  : saved.activeBoxId ? 'decor' : 'accessories');
+              }) : undefined}
               ceilingSelected={ceilingSelected} ceiling={project.ceiling} onUpdateCeiling={updateCeiling} onDeleteCeiling={deleteCeiling}
               diningSelected={Boolean(project.selectedDiningId)}
               selectedDiningSeats={selectedDiningSeats}
@@ -3906,6 +3922,10 @@ export default function App() {
               onSetSinkModel={setSinkModel}
               gasWidth={gasWidth}
               onSetGasWidth={setGasWidth}
+              placementCooktopModel={placementCooktopModel}
+              onSetPlacementCooktop={model => {setPlacementCooktop(model);setGasWidth(COOKTOP_WIDTH_CM[model]);}}
+              placementHoodModel={placementHood}
+              onSetPlacementHood={setPlacementHood}
               applianceKind={applianceKind}
               hoodKind={hoodKind}
               onSetHoodKind={setHoodKind}
