@@ -365,7 +365,7 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
     const frontArea=b.corner?{s:b.corner.blindSide==='left'?b.start+b.corner.blindCm+(b.corner.key?CORNER_FILLER_CM:0):b.start,e:b.corner.blindSide==='right'?b.end-b.corner.blindCm-(b.corner.key?CORNER_FILLER_CM:0):b.end}:{s:b.start,e:b.end};
     const valid=(d:DoorUnit)=>d.startCm>=frontArea.s-EPS&&d.startCm+d.widthCm<=frontArea.e+EPS;
     const requiresCoverage=isLiveRun(box)&&!box.wardrobePlan&&!b.corner&&b.kind!=='oven';
-    const complete=(ds:DoorUnit[])=>!requiresCoverage||frontsCoverSpan(ds,frontArea.s,frontArea.e)&&ds.every(d=>d.kind!=='door'||d.widthCm<=MAX_DOOR_CM+EPS||box.type==='tall'&&d.widthCm<80&&ds.length===1||d.hardwareKind==='pantry-pullout')&& (b.kind!=='sink'||ds.every(d=>d.kind==='door'&&!d.drawerBand&&d.hardwareKind!=='pantry-pullout'));
+    const complete=(ds:DoorUnit[])=>!requiresCoverage||frontsCoverSpan(ds,frontArea.s,frontArea.e)&&ds.every(d=>d.kind!=='door'||d.manualFrontSize||d.widthCm<=MAX_DOOR_CM+EPS||box.type==='tall'&&d.widthCm<80&&ds.length===1||d.hardwareKind==='pantry-pullout')&& (b.kind!=='sink'||ds.every(d=>d.kind==='door'&&!d.drawerBand&&d.hardwareKind!=='pantry-pullout'));
     const exactOld=!!old&&Math.abs(old.startCm-b.start)<EPS&&Math.abs(old.endCm-b.end)<EPS&&JSON.stringify(old.corner)===JSON.stringify(b.corner);
     // A front belongs to its unit, not a coordinate range. A moving gas
     // drawer (or temporary pantry) must not seed new ordinary fronts in a
@@ -384,6 +384,8 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
       fronts=oldDoors.map(d=>({...d}));
     }else if(!before&&inside.length&&inside.every(valid)&&!b.corner&&complete(inside)){
       fronts=inside;
+    }else if(oldDoors.length===1&&oldDoors[0].manualFrontSize&&!b.applianceIds?.length&&!isVoidUnit(b)&&!b.corner){
+      fronts=[{...oldDoors[0],startCm:b.start,widthCm:round(b.end-b.start)}];
     }else if(oldDoors.length||relatedFront||fullyDesigned||b.corner||(b.kind==='pantry'&&(equipmentChanged||edited))||adjustableEquipment(b.kind)&&equipmentChanged){
       fronts=liveBayFronts(b,baseStyle,box).map((d,j)=>{
         const prior=oldDoors[j];

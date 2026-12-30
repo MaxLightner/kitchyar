@@ -5,7 +5,7 @@ import { nearestLiveUnitSeam, canResizeLiveUnitSeam } from '../cad/doorRules';
 import {measureDistance,rulerEditable,rulerMovingIndex,type MeasurePoint,type RulerAxis,type MeasureRuler,type RulerGesture,type RulerHit} from '../cad/ruler';
 import { getCabinetLighting } from '../cad/cabinetLighting';
 import { svgPickTargets, type OfferSelection, type PickCandidate } from './SelectionPicker';
-import { findFrontCut, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
+import { findFrontCut, findVerticalPencil, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
 import {eraseOptions,applyEraseAction} from '../cad/eraser';
 import { HANDLE_STYLES, fitHandleLengthCm, allowedHandleOrient, defaultHandleLengthCm } from '../cad/handleGeometry';
 import { isFrontPlacement, placementAt, type CanvasAction, type PlacementPoint } from '../utils/touchPlacement';
@@ -670,7 +670,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
 
   const cutHit = tool === 'front-cut' && wall && cursorPt ? hitTestBox(cursorPt) : null;
   const hoverCut = cutHit && wall && cursorPt
-    ? findFrontCut(wall, cutHit.box, frontCutOrient, (cursorPt.x - originX) / s, (floorY - cursorPt.y) / s, blockedZones)
+    ? (frontCutOrient==='vertical'?findVerticalPencil(wall,cutHit.box,(cursorPt.x-originX)/s,(floorY-cursorPt.y)/s,blockedZones):findFrontCut(wall, cutHit.box, frontCutOrient, (cursorPt.x - originX) / s, (floorY - cursorPt.y) / s, blockedZones))
     : null;
   useEffect(()=>{if(wall && cutHit && hoverCut)onFrontCutPreview?.(wall.id,cutHit.box.id,hoverCut);},[wall,cutHit?.box.id,hoverCut?.at,hoverCut?.orientation,hoverCut?.doorId,hoverCut?.row,onFrontCutPreview]);
   const cutPreview = tool==='front-cut' && stagedFrontCut?.wallId===wall?.id ? stagedFrontCut?.cut : hoverCut;

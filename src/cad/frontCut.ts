@@ -1,5 +1,5 @@
 import { canDoorOpenIn3D, getBoxFrameInsets, getDoorFrontPanels, uid } from './doorRules';
-import { resolveCabinetUnits, liveBayFronts, unitToBay, isVoidUnit } from './liveUnitLayout';
+import { resolveCabinetUnits, liveBayFronts, unitToBay, isVoidUnit, attachUnitContents } from './liveUnitLayout';
 import type { BlockedZone, CabinetBox, DoorUnit, Orientation, Wall } from './types';
 
 const SNAP_CM = 4;
@@ -121,7 +121,7 @@ export const HORIZONTAL_PENCIL_MODES = [
 ] as const;
 // Materialize the existing physical divisions before authoring a new one.
 export function materializeTallSeams(wall:Wall,box:CabinetBox,door:DoorUnit):boolean{
-  if(!['tall','closet'].includes(box.type)||door.kind!=='door'||door.hardwareKind==='pantry-pullout'||door.drawerBand||door.lowerDrawers)return false;
+  if(door.manualFrontSize||!['tall','closet'].includes(box.type)||door.kind!=='door'||door.hardwareKind==='pantry-pullout'||door.drawerBand||door.lowerDrawers)return false;
   if(wall.appliances.some(a=>a.boxId===box.id&&a.offsetX<box.offsetX+door.startCm+door.widthCm-.05&&a.offsetX+a.width>box.offsetX+door.startCm+.05))return false;
   const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
   const panels=getDoorFrontPanels(box,door,wall).sort((a,b)=>a.trimTop-b.trimTop);
@@ -169,8 +169,7 @@ export function removeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string
  const idx=door.drawerRatios.findIndex(r=>Math.abs(top-r*h-y)<.15);
  if(idx<0)return {ok:false,message:'درز پیدا نشد'};
  const mergedHeight=((door.drawerRatios[idx+1]??1)-(door.drawerRatios[idx-1]??0))*h;
- if(['tall','closet'].includes(box.type)&&mergedHeight>190.05)return {ok:false,message:'ارتفاع درب ادغام‌شده نباید از ۱۹۰ سانت بیشتر شود'};
- if(door.kind==='drawer'&&mergedHeight>60)return {ok:false,message:'ارتفاع کشوی ادغام‌شده بیش از ۶۰ سانت است'};
+ door.manualFrontSize=true;
  const ids=door.frontLeafIds;const removed=ids?.[idx+1];
  if([idx,idx+1].some(row=>door.frontLeafSettings?.[ids?.[row]??door.id+':leaf:'+row]?.pencilPattern)){
    return {ok:false,message:'این تقسیم مرز یک ردیف کشو است'};
@@ -187,7 +186,7 @@ export function removeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string
    delete original.cutMount;
  }
  box.handles=box.handles.filter(hh=>hh.doorId!==door.id||hh.rowIndex!==idx+1).map(hh=>hh.doorId===door.id&&hh.rowIndex>idx+1?{...hh,rowIndex:hh.rowIndex-1}:hh);
- Object.assign(original,door);return {ok:true,message:'خط تقسیم حذف شد و دو بخش ادغام شدند'};
+ Object.assign(original,door);return {ok:true,message:mergedHeight>190.05||door.kind==='drawer'&&mergedHeight>60?'درز ادغام شد؛ ابعاد غیرمعمول، یراق و ساخت بررسی شود':'خط تقسیم حذف شد و دو بخش ادغام شدند'};
 }
 export function resizeHorizontalFrontSeam(wall:Wall,box:CabinetBox,doorId:string,fromY:number,toY:number):boolean{
   const source=box.doors.find(d=>d.id===doorId);if(!source||!Number.isFinite(toY))return false;
@@ -256,7 +255,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
         const start=Math.min(...group.map(v=>v.startCm)),end=Math.max(...group.map(v=>v.startCm+v.widthCm));
         if(group.length>1&&group.every(v=>v.kind==='door'&&!v.drawerRatios.length&&!v.frontLeafSettings)) {
           const first=group[0];
-          const merged:DoorUnit={...first,startCm:start,widthCm:end-start,kind:'lift',drawerRatios:[ratio],frontLeafIds:[uid('leaf'),uid('leaf')],frontCutHinges:false,hardwareKind:undefined,hingeSide:undefined};
+          const merged:DoorUnit={...first,startCm:start,widthCm:end-start,kind:'lift',drawerRatios:[ratio],frontLeafIds:[uid('leaf'),uid('leaf')],frontCutHinges:false,hardwareKind:undefined,hingeSide:undefined,manualFrontSize:true};
           group.forEach(v=>ids.add(v.id));
           box.doors=box.doors.filter(v=>!group.some(g=>g.id===v.id));box.doors.push(merged);
           box.handles=box.handles.filter(v=>!group.some(g=>g.id===v.doorId));
@@ -272,7 +271,7 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
       if(tall)Object.assign(d,wd);
       applyFrontCut(box,cut);
       const result=box.doors.find(v=>v.id===d.id);
-      if(result){if(upper)result.frontCutHinges=false;if(tall)result.tallDoorSplit=false;}
+      if(result){if(upper){result.frontCutHinges=false;result.manualFrontSize=true;}if(tall)result.tallDoorSplit=false;}
       count++;ids.add(d.id);continue;
     }
     const ratios=mode==='equal3'?[1/3,2/3]:mode==='stepped3'?[.22,.54]:[.25,.5,.75];
@@ -301,4 +300,44 @@ export function applyHorizontalPencil(wall:Wall,box:CabinetBox,x0:number,x1:numb
   }
   box.doors.sort((a,b)=>a.startCm-b.startCm);
   return count;
+}
+
+/** Explicit vertical mode converts an appliance-free upper's lift front into two
+ * full-height hinged leaves in the SAME physical unit. */
+export function findVerticalPencil(wall:Wall,box:CabinetBox,x:number,y:number,zones:BlockedZone[]=[]):FrontCut|null{
+ if(box.type!=='wall'&&box.type!=='wall-deep')return null;
+ const f=getBoxFrameInsets(box),left=box.offsetX+f.left,scale=(box.width-f.left-f.right)/box.width,local=(x-left)/scale;
+ const d=box.doors.find(q=>q.kind==='lift'&&local>=q.startCm&&local<=q.startCm+q.widthCm);
+ if(!d||d.widthCm<44||scale<=0)return null;
+ const unit=resolveCabinetUnits(box,wall,zones).find(u=>d.startCm>=u.startCm-.05&&d.startCm+d.widthCm<=u.endCm+.05);
+ if(!unit||unit.applianceIds.length||!['cabinet','lift'].includes(unit.kind))return null;
+ const bottom=box.elevY+box.plinth+f.bottom,top=box.elevY+box.height-box.countertopCm-f.top;if(y<bottom||y>top)return null;
+ const ratio=d.startCm+d.widthCm/2;return {orientation:'vertical',x1:left+d.startCm*scale,x2:left+(d.startCm+d.widthCm)*scale,y1:bottom,y2:top,at:left+ratio*scale,snapped:true,doorId:d.id,logicalStart:d.startCm,logicalEnd:d.startCm+d.widthCm,row:0,ratio};
+}
+export function applyVerticalPencil(wall:Wall,box:CabinetBox,x:number,y:number,zones:BlockedZone[]=[]):number{
+ const cut=findVerticalPencil(wall,box,x,y,zones);if(!cut)return 0;
+ const d=box.doors.find(q=>q.id===cut.doorId);if(!d)return 0;
+ const count=Math.max(2,Math.ceil(d.widthCm/60)),start=d.startCm,width=d.widthCm;
+ const front:DoorUnit={...d,kind:'door',drawerRatios:[],frontLeafIds:undefined,frontLeafSettings:undefined,frontCutHinges:false,hardwareKind:'hinged',drawerBand:undefined,lowerDrawers:undefined,manualFrontSize:true,cutMount:undefined};
+ const doors=Array.from({length:count},(_,i)=>({...front,id:i===0?d.id:uid('door'),startCm:+(start+width*i/count).toFixed(2),widthCm:+((start+width*(i+1)/count)-(start+width*i/count)).toFixed(2),hingeSide:i%2===0?'left' as const:'right' as const}));
+ box.doors=[...box.doors.filter(q=>q.id!==d.id),...doors].sort((a,b)=>a.startCm-b.startCm);box.handles=box.handles.filter(h=>h.doorId!==d.id);attachUnitContents(box,true);return 1;
+}
+export function nearestVerticalFrontSeam(wall:Wall,box:CabinetBox,x:number,y:number,tolerance=5):{leftId:string;at:number}|undefined{
+ const f=getBoxFrameInsets(box),scale=(box.width-f.left-f.right)/box.width,left=box.offsetX+f.left;
+ if(y<box.elevY+box.plinth+f.bottom||y>box.elevY+box.height-box.countertopCm-f.top)return;
+ const doors=box.doors.slice().sort((a,b)=>a.startCm-b.startCm);
+ const units=resolveCabinetUnits(box,wall);
+ for(let i=0;i<doors.length-1;i++){
+   const a=doors[i],b=doors[i+1],at=a.startCm+a.widthCm;
+   if(Math.abs(at-b.startCm)>.1||Math.abs(x-(left+at*scale))>tolerance||box.unitDividers.some(s=>Math.abs(s-at)<.2))continue;
+   if(!['door','lift'].includes(a.kind)||a.kind!==b.kind||a.drawerBand||b.drawerBand||a.lowerDrawers||b.lowerDrawers||a.hardwareKind==='pantry-pullout'||b.hardwareKind==='pantry-pullout'||a.hardwareKind==='lift-bifold'||b.hardwareKind==='lift-bifold'||JSON.stringify(a.drawerRatios)!==JSON.stringify(b.drawerRatios))continue;
+   if(units.some(u=>u.startCm<=a.startCm+.05&&u.endCm>=b.startCm+b.widthCm-.05&&!u.applianceIds.length))return {leftId:a.id,at};
+ }
+}
+export function removeVerticalFrontSeam(wall:Wall,box:CabinetBox,leftId:string,at:number):{ok:boolean;message:string}{
+ const a=box.doors.find(d=>d.id===leftId),b=box.doors.find(d=>Math.abs(d.startCm-at)<.1&&d.id!==leftId);
+ if(!a||!b||!nearestVerticalFrontSeam(wall,box,box.offsetX+getBoxFrameInsets(box).left+at*(box.width-getBoxFrameInsets(box).left-getBoxFrameInsets(box).right)/box.width,box.elevY+box.plinth+(box.height-box.plinth-box.countertopCm)/2))return {ok:false,message:'درز قابل ادغام نیست'};
+ a.widthCm=+(b.startCm+b.widthCm-a.startCm).toFixed(2);a.manualFrontSize=true;a.frontLeafSettings=undefined;a.frontLeafIds=undefined;
+ box.doors=box.doors.filter(d=>d.id!==b.id);box.handles=box.handles.filter(h=>h.doorId!==b.id);attachUnitContents(box,true);
+ return {ok:true,message:a.widthCm>60?'درز حذف شد؛ درب غیرمعمول، یراق و ساخت بررسی شود':'درز حذف و درها ادغام شدند'};
 }

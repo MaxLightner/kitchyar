@@ -118,6 +118,8 @@ export interface DoorUnit {
   kind: DoorKind;
   /** Vertical split ratios (0..1) for drawers or stacked horizontal lift doors */
   drawerRatios: number[];
+  /** Explicit pencil/eraser frontage override; automatic solver must not resize it to standard leaves. */
+  manualFrontSize?:boolean;
   /** Stacked facade panels from the division pencil swing sideways instead of lifting. */
   frontCutHinges?: boolean;
   /** Original mounting before a free horizontal cut normalizes the leaf handles. */

@@ -10,7 +10,7 @@ import { createKitchenReflections } from '../cad/kitchenReflections';
 import type { CabinetBox } from '../cad/types';
 import type { OfferSelection, PickCandidate } from './SelectionPicker';
 import {eraseOptions,applyEraseAction} from '../cad/eraser';
-import { findFrontCut, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
+import { findFrontCut, findVerticalPencil, nearestHorizontalFrontSeam, type HeightSeam, type FrontCut } from '../cad/frontCut';
 import type { FloorFurnitureKind } from '../cad/types';
 import { buildDiningFootprint3D } from '../cad/dining3d';
 import { snapDiningPosition } from '../cad/diningLayout';
@@ -1242,7 +1242,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (cur.tool === 'front-cut') {
         const box = wall.boxes.find(item => item.id === data.boxId);
         const zones = getCornerBlockedZonesForWall(wall, cur.project.walls, cur.project.cornerOwners);
-        const cut = box && findFrontCut(wall, box, cur.frontCutOrient, scratchRel.dot(tr.tangent) / CM, lockedCutY??hitYCm, zones);
+        const cut = box && (cur.frontCutOrient==='vertical'?findVerticalPencil(wall,box,scratchRel.dot(tr.tangent)/CM,lockedCutY??hitYCm,zones):findFrontCut(wall, box, cur.frontCutOrient, scratchRel.dot(tr.tangent) / CM, lockedCutY??hitYCm, zones));
         targetStatus = cut ? 'valid' : 'neutral';
         if (box && cut && cur.onFrontCutPreview?.(wall.id,box.id,cut)!==false && !cur.stagedFrontCut) {
           const vertical = cut.orientation === 'vertical';

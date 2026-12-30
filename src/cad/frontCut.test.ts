@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyHandlesToBoxDoors, canDoorOpenIn3D, createEmptyBox, createWall } from './doorRules';
-import { applyFrontCut, findFrontCut, applyHorizontalPencil, horizontalFrontSeams, resizeHorizontalFrontSeam } from './frontCut';
+import { applyFrontCut, findFrontCut, applyHorizontalPencil, applyVerticalPencil, removeVerticalFrontSeam, removeHorizontalFrontSeam, horizontalFrontSeams, resizeHorizontalFrontSeam } from './frontCut';
 import { fitHandleLengthCm } from './handleGeometry';
 import { applyKitchenStylePreset } from './stylePresets';
 import type { ProjectState } from './types';
@@ -231,4 +231,23 @@ test('top door uses its movable bottom seam irrespective of the order of measuri
  const height=b.y-a.y-5,next=applyRulerDistance(p,a,b,height,1)!;assert.ok(next);
  assert.equal(next.walls[0].boxes[0].height,220);
  assert.ok(horizontalFrontSeams(next.walls[0],next.walls[0].boxes[0]).some(s=>Math.abs(s.y-(a.y+5))<.1));
+});
+
+test('upper lift converts to two hinged leaves without a carcass divider; eraser merges into a 120cm door',async()=>{
+ const {initializeProjectUnits,synchronizeLiveUnitLayouts}=await import('./liveUnitLayout');
+ const w=createWall('upper',0,0,400,0),b=createEmptyBox('wall',0,120);b.doors=[{id:'lift',kind:'lift',startCm:0,widthCm:120,drawerRatios:[.5]}];w.boxes=[b];
+ const p=initializeProjectUnits({walls:[w],cornerOwners:{}} as ProjectState),box=p.walls[0].boxes[0],wall=p.walls[0];const beforeSeams=box.unitDividers.slice();
+ assert.equal(applyVerticalPencil(wall,box,60,box.elevY+30),1);assert.deepEqual(box.doors.map(d=>d.widthCm),[60,60]);assert.deepEqual(box.unitDividers,beforeSeams);assert.ok(box.doors.every(d=>d.kind==='door'));
+ assert.ok(removeVerticalFrontSeam(wall,box,box.doors[0].id,60).ok);assert.equal(box.doors.length,1);assert.equal(box.doors[0].widthCm,120);assert.equal(box.doors[0].manualFrontSize,true);
+ const next=structuredClone(p);synchronizeLiveUnitLayouts(p,next);assert.equal(next.walls[0].boxes[0].doors[0].widthCm,120);assert.deepEqual(next.walls[0].boxes[0].unitDividers,beforeSeams);
+});
+test('manual tall seam removal intentionally permits one full-height door',async()=>{
+ const {getDoorFrontPanels}=await import('./doorRules');
+ const {wall,box}=cabinet();box.width=60;box.doors[0].widthCm=60;
+ const seams=horizontalFrontSeams(wall,box);assert.ok(seams.length);assert.ok(removeHorizontalFrontSeam(wall,box,box.doors[0].id,seams[0].y).ok);
+ assert.equal(getDoorFrontPanels(box,box.doors[0],wall).length,1);assert.equal(box.doors[0].manualFrontSize,true);
+});
+test('small upper unit may carry two horizontal leaves without increasing unit width',()=>{
+ const w=createWall('upper',0,0,300,0),b=createEmptyBox('wall',0,40);b.doors=[{id:'single',kind:'door',startCm:0,widthCm:40,drawerRatios:[]}];w.boxes=[b];
+ assert.equal(applyHorizontalPencil(w,b,20,20,b.elevY+b.height/2,'free'),1);assert.equal(b.width,40);assert.equal(b.doors[0].widthCm,40);assert.equal(b.doors[0].drawerRatios.length,1);
 });

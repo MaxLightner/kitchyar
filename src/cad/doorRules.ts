@@ -1620,7 +1620,7 @@ export function eraseDoorWithRule(box: CabinetBox, doorId: string): string {
  */
 export function clampBoxInternalsAfterResize(box: CabinetBox): void {
   const minForDoor = (d: DoorUnit) =>
-    d.hardwareKind === 'pantry-pullout' ? MIN_PANTRY_CM : MIN_DOOR_CM;
+    d.manualFrontSize ? 22 : d.hardwareKind === 'pantry-pullout' ? MIN_PANTRY_CM : MIN_DOOR_CM;
   box.doors = box.doors
     .filter((d) => d.startCm < box.width - minForDoor(d) + 1)
     .map((d) => {
@@ -3550,13 +3550,13 @@ export function resizeDoorSafely(
 
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
   const minDoor =
-    door.kind === 'lift' && isWall
+    door.manualFrontSize?22:door.kind === 'lift' && isWall
       ? MIN_LIFT_DOOR_CM
       : door.kind === 'drawer'
       ? DRAWER_MIN_CM
       : MIN_DOOR_CM;
   const maxAllowedW = Math.min(
-    door.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : door.kind === 'drawer' ? DRAWER_MAX_CM : MAX_DOOR_CM,
+    door.manualFrontSize?box.width:door.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : door.kind === 'drawer' ? DRAWER_MAX_CM : MAX_DOOR_CM,
     Math.max(minDoor, maxRight - door.startCm)
   );
   const clamped = Math.max(minDoor, Math.min(maxAllowedW, Math.round(newWidthCm)));
@@ -3694,10 +3694,10 @@ export function resizeDoorSeamCoupled(
   if (Math.abs(right.startCm - seamOld) > 1.5) return 0;
 
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
-  const leftMin = left.kind === 'drawer' ? DRAWER_MIN_CM : left.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
-  const rightMin = right.kind === 'drawer' ? DRAWER_MIN_CM : right.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
-  const leftMax = left.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : left.kind === 'drawer' ? 110 : MAX_DOOR_CM;
-  const rightMax = right.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : right.kind === 'drawer' ? 110 : MAX_DOOR_CM;
+  const leftMin = left.manualFrontSize?22:left.kind === 'drawer' ? DRAWER_MIN_CM : left.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
+  const rightMin = right.manualFrontSize?22:right.kind === 'drawer' ? DRAWER_MIN_CM : right.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : MIN_DOOR_CM;
+  const leftMax = left.manualFrontSize?box.width:left.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : left.kind === 'drawer' ? 110 : MAX_DOOR_CM;
+  const rightMax = right.manualFrontSize?box.width:right.kind === 'lift' && isWall ? MAX_LIFT_DOOR_CM : right.kind === 'drawer' ? 110 : MAX_DOOR_CM;
 
   const minDelta = Math.max(leftMin - left.widthCm, right.widthCm - rightMax);
   const maxDelta = Math.min(leftMax - left.widthCm, right.widthCm - rightMin);
@@ -3915,7 +3915,7 @@ function getDoorFrontPanelsRaw(box: CabinetBox, door: DoorUnit, wall: Wall, incl
  * Equipment apertures remain independent; older synthetic drawer-band splits are ignored. */
 function getPhysicalDoorSections(box:CabinetBox,door:DoorUnit,wall:Wall,includeInside=false):ReturnType<typeof getDoorFrontPanelsRaw>{
   const raw=getDoorFrontPanelsRaw(box,isTallRun(box)&&door.tallDoorSplit?{...door,tallDoorSplit:false,drawerBand:undefined}:door,wall,includeInside);
-  if(!isTallRun(box))return raw;
+  if(!isTallRun(box)||door.manualFrontSize)return raw;
   const inset=getBoxFrameInsets(box),h=box.height-box.plinth-box.countertopCm-inset.top-inset.bottom;
   return raw.flatMap(panel=>{
     if(panel.door.kind!=='door')return [panel];
@@ -6242,6 +6242,7 @@ function resizeCanonicalSeam(box:CabinetBox,old:number,target:number){
   const isWall = box.type === 'wall' || box.type === 'wall-deep';
 
   const getDoorBounds = (d: DoorUnit) => {
+    if(d.manualFrontSize)return {min:22,max:box.width};
     const min = d.hardwareKind==='pantry-pullout'?MIN_PANTRY_CM:d.kind === 'lift' && isWall ? MIN_LIFT_DOOR_CM : d.kind==='drawer'?DRAWER_MIN_CM:MIN_DOOR_CM;
     const max =
       d.kind === 'lift' && isWall

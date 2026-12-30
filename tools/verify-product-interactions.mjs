@@ -70,6 +70,9 @@ try {
   assert.ok(await rev.getByLabel('حفظ تجهیزات').isChecked());
   await rev.getByRole('button',{name:'لغو',exact:true}).tap();
 
+  await page.getByTestId('dock-tool-front-cut').tap();
+  await page.getByTestId('vertical-pencil').tap();
+  assert.equal(await page.getByTestId('vertical-pencil').getAttribute('aria-pressed'),'true');
   // The workshop header remains a project/preview surface, not a legacy constructor.
   await page.getByTestId('rail-select').tap();
   await page.getByTestId('open-unit-builder').tap();

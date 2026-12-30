@@ -29,7 +29,7 @@ import {measureDistance,rulerEditable,rulerMovingIndex,rulerCanReverse,applyRule
 import { getCabinetLighting, getKitchenCabinetLightMode } from './cad/cabinetLighting';
 import type { CabinetLighting } from './cad/types';
 import { SelectionPicker, type OfferSelection, type PickCandidate, type SurfaceSelection } from './components/SelectionPicker';
-import { applyFrontCut, findFrontCut, applyHorizontalPencil, HORIZONTAL_PENCIL_MODES, type HorizontalPencilMode, type FrontCut } from './cad/frontCut';
+import { applyFrontCut, findFrontCut, applyHorizontalPencil, applyVerticalPencil, HORIZONTAL_PENCIL_MODES, type HorizontalPencilMode, type FrontCut } from './cad/frontCut';
 import { hasWallSegment } from './cad/wallSnap';
 import { NumberPadDialog } from './components/NumberPadDialog';
 import { CustomerPhoneLink } from './components/CustomerPhoneLink';
@@ -582,8 +582,7 @@ export default function App() {
   const peninsulaStart=useRef<{wallId:string;boxId:string;side:'left'|'right'}|null>(null);
 
   const [doorOrient, setDoorOrient] = useState<Orientation>('vertical');
-  const frontCutOrient:Orientation='horizontal';
-  const setFrontCutOrient=(_orientation:Orientation)=>{};
+  const [frontCutOrient,setFrontCutOrient]=useState<Orientation>('horizontal');
   const [pencilMode,setPencilMode]=useState<HorizontalPencilMode>('free');
   const frontCutDraftRef = useRef<{wallId:string;boxId:string;cut:FrontCut}|null>(null);
   const [frontCutPending,setFrontCutPending] = useState(false);
@@ -868,7 +867,7 @@ export default function App() {
     let count=0;
     for(const box of wall.boxes){
       if(Math.max(x0,x1)<box.offsetX||Math.min(x0,x1)>box.offsetX+box.width)continue;
-      count+=applyHorizontalPencil(wall,box,x0,x1,y,pencilMode,zones);
+      count+=frontCutOrient==='vertical'?applyVerticalPencil(wall,box,x0,y,zones):applyHorizontalPencil(wall,box,x0,x1,y,pencilMode,zones);
     }
     if(!count){showToast('محل مناسب برای این تقسیم انتخاب نشده');return;}
     next.activeWallId=wallId;next.selectedDoorId=null;next.selectedUnit=null;next.doorsHidden=false;
@@ -3301,7 +3300,7 @@ export default function App() {
       dining: furnitureKind === 'tv' ? 'ست تلویزیون: محل قرارگیری روی کف را انتخاب کنید'
         : 'میز ناهارخوری: ظرفیت را انتخاب کنید و میز را روی کف قرار دهید',
       opening: `درج ${OPENING_LABELS[openingKind]}: اسکرول روی دیوار = تغییر نوع | کلیک = ثبت`,
-      'front-cut': 'مداد تقسیم افقی: کلیک یا درگ روی نما',
+      'front-cut': frontCutOrient==='vertical'?'تبدیل پیشانی افقی هوایی به دو در عمودی':'مداد تقسیم افقی: کلیک یا درگ روی نما',
       doors: `درب‌گذاری (${doorTargetWidth}cm): اسکرول روی باکس = الگو / تعداد | کلیک بیرون = چرخش`,
       hardware: `نوع یراق (${HARDWARE_KIND_META[hardwareBrush].label}): اسکرول = تغییر یراق | کلیک روی درب = اعمال`,
       'door-style': `مدل درب (${DOOR_STYLE_META[doorStyleBrush].label}): اسکرول = تغییر مدل | کلیک روی درب = اعمال`,
@@ -4990,7 +4989,7 @@ export default function App() {
         <button type="button" className="border border-red-300 text-red-700 rounded px-2 py-1" onClick={clearRulers}>پاک کردن همه</button>
         <button type="button" className="border rounded px-2 py-1" onClick={()=>{forceNewRuler.current=false;cancelRulerDrag();setTool('select');}}>لغو</button>
       </div>}
-      {tool==='front-cut' && !dialogOpen && <div dir="rtl" className="absolute bottom-28 left-1/2 -translate-x-1/2 z-[80] max-w-[88vw] flex gap-1 rounded-xl border bg-white/95 p-1.5 shadow-lg overflow-x-auto" aria-label="الگوی مداد تقسیم">{HORIZONTAL_PENCIL_MODES.map(mode=><button key={mode.id} type="button" onClick={()=>{setPencilMode(mode.id);cancelFrontCut();}} aria-pressed={pencilMode===mode.id} className={'shrink-0 flex flex-col items-center gap-1 rounded-md px-2 py-1 text-xs font-bold '+(mode.id===pencilMode?'bg-indigo-100 ring-1 ring-indigo-600':'hover:bg-slate-100')}><span className="relative w-7 h-9 rounded border border-slate-500 bg-amber-50">{mode.lines.map(p=><span key={p} className="absolute left-0 right-0 border-t border-slate-600" style={{top:p+'%'}}/>)}</span>{mode.label}</button>)}</div>}
+      {tool==='front-cut' && !dialogOpen && <div dir="rtl" className="absolute bottom-28 left-1/2 -translate-x-1/2 z-[80] max-w-[88vw] flex gap-1 rounded-xl border bg-white/95 p-1.5 shadow-lg overflow-x-auto" aria-label="الگوی مداد تقسیم"><button type='button' data-testid='vertical-pencil' aria-pressed={frontCutOrient==='vertical'} onClick={()=>{setFrontCutOrient('vertical');cancelFrontCut();}} className={'shrink-0 flex flex-col items-center gap-1 rounded-md px-2 py-1 text-xs font-bold '+(frontCutOrient==='vertical'?'bg-indigo-100 ring-1 ring-indigo-600':'hover:bg-slate-100')}><span className='relative w-7 h-9 rounded border border-slate-500 bg-amber-50'><span className='absolute top-0 bottom-0 left-1/2 border-l border-slate-600'/></span>عمودی</button>{HORIZONTAL_PENCIL_MODES.map(mode=><button key={mode.id} type="button" onClick={()=>{setPencilMode(mode.id);setFrontCutOrient('horizontal');cancelFrontCut();}} aria-pressed={frontCutOrient==='horizontal'&&pencilMode===mode.id} className={'shrink-0 flex flex-col items-center gap-1 rounded-md px-2 py-1 text-xs font-bold '+(frontCutOrient==='horizontal'&&mode.id===pencilMode?'bg-indigo-100 ring-1 ring-indigo-600':'hover:bg-slate-100')}><span className="relative w-7 h-9 rounded border border-slate-500 bg-amber-50">{mode.lines.map(p=><span key={p} className="absolute left-0 right-0 border-t border-slate-600" style={{top:p+'%'}}/>)}</span>{mode.label}</button>)}</div>}
       {measurement && (
         <NumberPadDialog label={measurement.label} initial={measurement.initial} min={measurement.min}
           max={measurement.max} allowRow={measurement.allowRow} other={measurement.other} error={measurementError}
