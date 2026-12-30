@@ -1368,6 +1368,14 @@ export default function App() {
       cooktopPhysicalWidth(placementCooktopModel, res.appliance.width) === res.appliance.width) {
       res.appliance.cooktopModel = placementCooktopModel;
     }
+    if(kind==='gas'&&res.appliance&&!w.cabinetAxis&&!w.boxes.some(b=>['wall','wall-deep'].includes(b.type)&&b.offsetX<res.appliance!.offsetX+res.appliance!.width-.1&&b.offsetX+b.width>res.appliance!.offsetX+.1)){
+      const app=res.appliance, st=next.settings??DEFAULT_PROJECT_SETTINGS;
+      const placement=resolveCabinetPlacement(next,[{wallId:w.id,startCm:app.offsetX,widthCm:app.width}],'wall');
+      if(placement.segments.some(seg=>seg.wallId===w.id&&Math.abs(seg.startCm-app.offsetX)<.1&&Math.abs(seg.widthCm-app.width)<.1)){
+        next.cornerOwners=placement.owners;const hood=createEmptyBox('wall',app.offsetX,app.width,{settings:st});hood.liveUnitLayout=true;
+        w.boxes.push(hood);const bays=planLiveUnitBays(hood,w,getCornerBlockedZonesForWall(w,next.walls,next.cornerOwners));installLiveSeams(hood,bays);hood.doors=bays.flatMap(b=>liveBayFronts(b,'flat',hood));attachUnitContents(hood,true);
+      }
+    }
     const wallChanged = next.activeWallId !== w.id;
     next.activeWallId = w.id;
     next.activeBoxId = box.id;

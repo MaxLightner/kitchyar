@@ -150,7 +150,7 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
                 onClick={() => selectCategory(tab.id)}
                 className={'min-w-0 whitespace-nowrap rounded-md px-0.5 py-2 text-[10px] sm:text-xs font-bold transition ' +
                   (activeFamily === tab.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 hover:bg-white')}>
-                {tab.label}
+                {({linear:"خطی",stepped:"پلکانی",integrated:"مینیمال",mixed:"ترکیبی",shaker:"شیکر","luxury-frame":"انزو",classic:"کلاسیک"} as Record<string,string>)[tab.id]??tab.label}
               </button>
             ))}
           </div>

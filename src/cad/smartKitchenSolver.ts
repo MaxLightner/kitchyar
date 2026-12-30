@@ -386,7 +386,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
           else{wall.appliances=wall.appliances.filter(a=>a.id!==machine.id);syncedAppliances++;}
         }
         for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&['sink','gas'].includes(a.kind))){
-          if(options.pins?.[app.kind as 'gas'|'sink'])continue;
+          if(options.equipment||options.pins?.[app.kind as 'gas'|'sink'])continue;
           const original=app.offsetX;
           const usable=getBoxEquipmentFrontSpan(box,zones);
           const cost=(w:Wall,b:CabinetBox,x:number)=>smartFrontBalanceCost(b,w,zones)+Math.abs(x-original)*.18;

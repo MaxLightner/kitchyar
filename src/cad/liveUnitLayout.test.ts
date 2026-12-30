@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyBox, createWall, placeApplianceWithCabinetRules, placeFridgeOnWall } from './doorRules';
-import { planLiveUnitBays, synchronizeLiveUnitLayouts } from './liveUnitLayout';
+import { liveBayFronts, planLiveUnitBays, synchronizeLiveUnitLayouts } from './liveUnitLayout';
 import { applySmartKitchenDesign } from './smartKitchenSolver';
 import type { ProjectState } from './types';
 
@@ -349,4 +349,8 @@ test('ordinary live brush covers the complete body rather than the requested par
   const preview=computeDoorBrushPreview(b,90,'vertical',1,0,0,[],35);
   assert.ok(preview.ok,preview.reason);assert.ok(applyDoorBrushPreview(b,90,preview).ok);
   assert.deepEqual(b.doors.map(d=>d.widthCm),[55,55]);assert.ok(frontsCoverSpan(b.doors,0,110));
+});
+
+test('146cm ordinary bay never generates two oversized 73cm hinged fronts',()=>{
+ const ds=liveBayFronts({start:0,end:146,kind:'cabinet'});assert.equal(ds.length,3);assert.ok(ds.every(d=>d.widthCm>=40&&d.widthCm<=60));assert.ok(Math.abs(ds.reduce((n,d)=>n+d.widthCm,0)-146)<.01);
 });

@@ -558,7 +558,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
       {props.onToggleApplyAll && <button type="button" data-testid="rail-apply-scope" onClick={props.onToggleApplyAll} aria-pressed={!!props.applyAll} aria-label="اعمال سراسری" title={props.applyAll ? 'اعمال سراسری: روشن' : 'اعمال تکی: روشن'} className={railBtnCls(!!props.applyAll)}><span className="font-black text-[11px]">{props.applyAll ? 'ALL' : 'تکی'}</span></button>}
 
       <button type="button" data-testid="rail-transform" onClick={props.onTransform} disabled={!props.onTransform} title="چرخش و آینه" aria-label="چرخش و آینه" className={railBtnCls(false)+' disabled:opacity-35'}><RotateCw className="w-4 h-4"/></button>
-      {props.onOpenSmartDecor&&<button type="button" data-testid="rail-smart-decor" onClick={props.onOpenSmartDecor} title="دکور هوشمند" aria-label="دکور هوشمند" className={railBtnCls(false)}><span className="text-lg">✿</span></button> 
+      {props.onOpenSmartDecor&&<button type="button" data-testid="rail-smart-decor" onClick={props.onOpenSmartDecor} title="دکور هوشمند" aria-label="دکور هوشمند" className={railBtnCls(false)}><span className="text-lg">✿</span></button>}
 
       {/* دکمه یکپارچه تنظیمات (زیر لامپ) */}
       <button

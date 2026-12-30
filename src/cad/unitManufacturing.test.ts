@@ -132,3 +132,12 @@ test('only a free adjacent seam can be dragged; machine boundaries cannot move',
   assert.equal(canResizeLiveUnitSeam(b,100),false);
   assert.equal(canResizeLiveUnitSeam(b,160),false);
 });
+
+test('exposed tall outer carcass ends extend to floor; interior unit sides do not',()=>{
+ const p=make(140),w=p.walls[0];const b=createEmptyBox('tall',0,140);w.boxes=[b];const cs=buildUnitCarcasses(b,w);
+ assert.ok(cs[0].parts.find(p=>p.kind==='side-left')!.stock[1]===-b.plinth);assert.ok(cs.at(-1)!.parts.find(p=>p.kind==='side-right')!.stock[1]===-b.plinth);
+});
+test('chimney hood unit retains an upper closing roof',()=>{
+ const p=make(250),w=p.walls[0],base=w.boxes[0],upper=createEmptyBox('wall',0,250);w.boxes.push(upper);w.appliances.push({id:'gas',kind:'gas',boxId:base.id,offsetX:80,width:90,hoodKind:'chimney'});
+ const hood=buildUnitCarcasses(upper,w).find(c=>c.unit.kind==='hood');assert.ok(hood?.parts.some(p=>p.kind==='roof'));
+});

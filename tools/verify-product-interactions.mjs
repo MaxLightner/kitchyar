@@ -48,6 +48,28 @@ try {
   assert.equal(await width.getAttribute('aria-pressed'),'true');
   await page.screenshot({path:screenshots+'/frame-options.png'});
 
+  // Equipment choices and compact styles remain directly accessible.
+  await page.getByTestId('dock-tool-gas').tap();
+  await page.getByTestId('appliance-model-hob-glass-5').tap();
+  assert.equal(await page.getByTestId('appliance-model-hob-glass-5').getAttribute('aria-pressed'),'true');
+  await page.getByTestId('dock-tool-fridge').tap();
+  await page.getByTestId('fridge-options').waitFor({state:'visible'});
+  await page.getByTestId('rail-select').tap();
+  await page.getByTestId('open-styles-btn').tap();
+  const tabs=page.getByRole('tablist').getByRole('tab');
+  assert.equal(await tabs.count(),7);
+  const y=await tabs.first().boundingBox();
+  for(let i=1;i<7;i++)assert.ok(Math.abs((await tabs.nth(i).boundingBox()).y-y.y)<2);
+  await page.getByTestId('style-category-classic').tap();
+  await page.screenshot({path:screenshots+'/style-classic.png'});
+  await page.getByRole('button',{name:'بستن گالری استایل'}).tap();
+  await page.getByTestId('revision-menu-button').tap();
+  await page.getByRole('button',{name:/ریویژن جدید/}).tap();
+  const rev=page.getByRole('dialog',{name:'ریویژن جدید'});
+  await rev.waitFor({state:'visible'});
+  assert.ok(await rev.getByLabel('حفظ تجهیزات').isChecked());
+  await rev.getByRole('button',{name:'لغو',exact:true}).tap();
+
   // The workshop header remains a project/preview surface, not a legacy constructor.
   await page.getByTestId('rail-select').tap();
   await page.getByTestId('open-unit-builder').tap();

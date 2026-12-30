@@ -245,3 +245,11 @@ test('new construction dimensions separate body, kick, countertop and upper clea
  assert.equal(w.height,300);assert.equal(base.height-base.plinth-base.countertopCm,75);
  assert.equal(base.plinth,10);assert.equal(base.countertopCm,5);assert.equal(upper.height,70);assert.equal(upper.elevY-base.height,60);
 });
+
+test('smart shell creates an upper hood bay and separates cooktop from fridge',()=>{
+ const p=makeProject([createWall('long',0,0,850,0)]);const next=applySmartKitchenDesign(p,{equipment:['fridge','gas','sink']}).next;const w=next.walls[0],gas=w.appliances.find(a=>a.kind==='gas'),fridge=w.boxes.find(b=>b.type==='fridge');assert.ok(gas&&fridge);assert.ok(gas.offsetX>=fridge.offsetX+fridge.width+39.9||gas.offsetX+gas.width<=fridge.offsetX-39.9);assert.ok(w.boxes.some(b=>b.units?.some(u=>['hood','hood-hidden'].includes(u.kind)&&u.applianceIds.includes(gas.id))));
+});
+
+test('shaker glass reference assigns grid glass to selected upper display fronts only',async()=>{
+ const {getResearchStylePreset}=await import('./researchStyleRecipes');const preset=getResearchStylePreset('ChikaNeo2')!;assert.equal(preset.displayGlassStyle,'glass-grid');const p=makeProject([createWall('long',0,0,850,0)]);const next=applySmartKitchenDesign(p,{equipment:['fridge','sink','gas'],stylePreset:preset}).next;const doors=next.walls.flatMap(w=>w.boxes.flatMap(b=>b.doors));assert.ok(doors.some(d=>d.doorStyle==='glass-grid'));assert.ok(doors.some(d=>d.doorStyle==='shaker'));
+});

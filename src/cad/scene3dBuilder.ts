@@ -3583,7 +3583,7 @@ function buildAppliance3D(
 
     if (effKind !== 'chimney') {
       const hiddenHood = new THREE.Mesh(new THREE.BoxGeometry(Math.max(aw, cookW), 0.04, 0.28), hoodMat);
-      hiddenHood.position.set(ax, hoodY + .02, normalSign * 0.16);
+      hiddenHood.position.set(ax, hoodY - .012, normalSign * 0.16);
       hoodParts.push(hiddenHood);
       hoodOutlineCenterY = hoodY + .02;
       hoodOutlineH = 0.08;
