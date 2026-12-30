@@ -213,7 +213,7 @@ export function createRevisionRecord(source: SavedProjectRecord, list: SavedProj
       synchronizeLiveUnitLayouts(source.state,record.state,source.state);
     }
     record.state.activeWallId=record.state.walls[0]?.id||null;
-    record.state.activeBoxId=null;record.state.selectedDoorId=null;record.state.selectedApplianceId=null;record.state.selectedUnit=null;record.state.selectedDiningId=null;
+    record.state.activeBoxId=null;record.state.selectedDoorId=null;record.state.selectedApplianceId=null;record.state.selectedUnit=null;record.state.selectedDiningId=null;record.state.selectedDecorId=null;
   }
   Object.assign(record,summarizeState(record.state));
   return record;

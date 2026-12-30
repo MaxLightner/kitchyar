@@ -477,7 +477,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
         for(const bay of bays) {
           const existing=box.doors.filter(d=>d.startCm<bay.end-.05&&d.startCm+d.widthCm>bay.start+.05);
           if(existing.length){
-            if(box.wardrobePlan||box.linkedToBoxId||bay.kind==='corner'||bay.kind==='oven'||isVoidUnit(bay)||frontsCoverSpan(existing,bay.start,bay.end)&&existing.every(d=>d.kind!=='door'||d.widthCm<=MAX_DOOR_CM+.05||d.hardwareKind==='pantry-pullout'))continue;
+            if(box.wardrobePlan||box.linkedToBoxId||bay.kind==='corner'||bay.kind==='oven'||isVoidUnit(bay)||frontsCoverSpan(existing,bay.start,bay.end)&&existing.every(d=>d.kind!=='door'||d.widthCm<=MAX_DOOR_CM+.05||box.type==='tall'&&d.widthCm<80&&existing.length===1||d.hardwareKind==='pantry-pullout'))continue;
             const ids=new Set(existing.map(d=>d.id));
             box.doors=box.doors.filter(d=>!ids.has(d.id));box.handles=box.handles.filter(h=>!ids.has(h.doorId));
           }

@@ -1230,14 +1230,12 @@ export default function App() {
   const placingDetail=tool==='cab-draw'&&detailPlacement!==null;
   const canvasTool=placingDetail?'measure':tool;
   const handlePlaceFreestandingRun=(kind:BoxKind,start:FreeRunPoint,end:FreeRunPoint):boolean=>{
-    if(drawIsland){const source=getProject(),r=createIsland(source,start,end);if(!r.ok){showToast(r.message);return false;}commitState(r.next,true,source);showToast(r.message);return true;}
+    if(drawIsland){const source=getProject(),r=createIsland(source,start,end);if(!r.ok){showToast(r.message);return false;}for(const w of r.next.walls.filter(w=>!source.walls.some(q=>q.id===w.id)))for(const b of w.boxes){const bays=planLiveUnitBays(b,w,[]);installLiveSeams(b,bays);b.doors=bays.flatMap(bay=>liveBayFronts(bay,'flat',b));attachUnitContents(b,true);}commitState(r.next,true,source);showToast(r.message);return true;}
     const next=cloneProject(getProject());
     const axis=createFreestandingRun(next,kind,start,end,drawCornerSide);
     if(!axis)return false;
     next.walls.push(axis);next.activeWallId=axis.id;next.activeBoxId=axis.boxes[0].id;
-    if(kind==='tall'&&placementCategory==='closet'&&closetPreset==='simple'){
-      axis.boxes[0].doors=initialSimpleClosetFronts(axis.boxes[0],axis,[]);
-    }
+    for(const b of axis.boxes){const bays=planLiveUnitBays(b,axis,[]);installLiveSeams(b,bays);b.doors=kind==='tall'&&placementCategory==='closet'&&closetPreset==='simple'?initialSimpleClosetFronts(b,axis,[]):bays.flatMap(bay=>liveBayFronts(bay,b.preferredDoorStyle??'flat',b));attachUnitContents(b,true);}
     next.selectedDoorId=null;next.selectedApplianceId=null;next.selectedShelfId=null;next.selectedUnit=null;next.selectedUnitDivider=null;
     commitState(next,true);return true;
   };
