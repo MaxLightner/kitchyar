@@ -1,13 +1,14 @@
 import {boxInKitchenRegion,regionWallSpan,type KitchenRegion} from './kitchenRegion';
 import {referenceDetails,type SmartPins,type SmartDetails} from './smartDetailPlanning';
 import { APPLIANCE_CONFIGS, DEFAULT_PROJECT_SETTINGS, FRIDGE_FRAME_CM, FRIDGE_TOP_GAP_CM, FRIDGE_MODELS, SINK_MODELS } from './constants';
+import { cooktopForWidth, COOKTOP_WIDTH_CM } from './cooktopDimensions';
 import { resolveCabinetPlacement } from './cabinetPlacement';
 import { detectCornerJunctions, getCornerBlockedZonesForWall } from './cornerLogic';
 import { createEmptyBox, createSteppedUpperBoxes, getBoxEquipmentFrontSpan, getWallTopAlignmentCm, placeApplianceWithCabinetRules, placeFridgeOnWall } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
 import { applianceSupport, isLaundryMachine, overlapsSinkDeck, sinkMachineConflict } from './sinkGeometry';
 import type { KitchenStylePreset } from './stylePresets';
-import type { ApplianceKind, BoxKind, CabinetBox, FridgeModel, ProjectSettings, ProjectState, SinkModel, Wall } from './types';
+import type { ApplianceKind, BoxKind, CabinetBox, CooktopModel, FridgeModel, ProjectSettings, ProjectState, SinkModel, Wall } from './types';
 
 export type SmartEquipment = 'fridge' | ApplianceKind;
 export interface SmartShellOptions {
@@ -17,6 +18,8 @@ export interface SmartShellOptions {
   fridgeModel?: FridgeModel;
   fridgeHasFrame?: boolean;
   gasWidth?: number;
+  cooktopModel?: CooktopModel;
+  requireSinkModel?: boolean;
   sinkModel?: SinkModel;
   stepped?: boolean;
   stylePreset?: KitchenStylePreset;
@@ -127,7 +130,7 @@ function tryFridge(project:ProjectState,walls:Wall[],options:SmartShellOptions,v
 
 function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKind,options:SmartShellOptions,variant:number,allowTray=false):boolean{
   if(project.walls.some(w=>w.appliances.some(a=>a.kind===kind)))return false;
-  const width=kind==='gas'?(options.gasWidth??APPLIANCE_CONFIGS.gas.width):
+  const width=kind==='gas'?(options.cooktopModel?COOKTOP_WIDTH_CM[options.cooktopModel]:options.gasWidth??APPLIANCE_CONFIGS.gas.width):
     kind==='sink'?(SINK_MODELS[options.sinkModel??'steel-2']?.width??APPLIANCE_CONFIGS.sink.width):APPLIANCE_CONFIGS[kind].width;
   const candidates:Array<{wall:Wall;box:CabinetBox;x:number;score:number;cornerPenalty:number}>=[];
   const junctions=detectCornerJunctions(project.walls,project.cornerOwners);
@@ -188,7 +191,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
     if(isLaundryMachine(r.appliance)&&trial.appliances.some(s=>s.kind==='sink'&&(sinkMachineConflict(r.appliance!,s,trial)||!allowTray&&overlapsSinkDeck(r.appliance!,s))))continue;
     const zones=getCornerBlockedZonesForWall(trial,project.walls.map(w=>w.id===trial.id?trial:w),project.cornerOwners);
     const u=getBoxEquipmentFrontSpan(target,zones),support=applianceSupport(r.appliance,trial);
-    if(support.start>=target.offsetX+u.startCm-.05&&support.end<=target.offsetX+u.endCm+.05&&cornerPenalty(c.wall,r.appliance.offsetX)<=c.cornerPenalty+.1){r.appliance.smartGenerated=true;if(kind==='gas'&&width<=60)r.appliance.cooktopModel=width<=35?'hob-domino-2':'hob-steel-3';Object.assign(c.wall,trial);return true;}
+    if(support.start>=target.offsetX+u.startCm-.05&&support.end<=target.offsetX+u.endCm+.05&&cornerPenalty(c.wall,r.appliance.offsetX)<=c.cornerPenalty+.1){r.appliance.smartGenerated=true;if(kind==='gas')r.appliance.cooktopModel=options.cooktopModel??cooktopForWidth(width);Object.assign(c.wall,trial);return true;}
   }
   return false;
 }
@@ -205,8 +208,8 @@ function addRequestedAppliances(project:ProjectState,walls:Wall[],options:SmartS
     // Only after exhausting normal positions on ALL available walls may
     // a laundry machine share the drain tray; the bowl stays protected.
     if((kind==='washing'||kind==='dishwasher')&&placeSmartAppliance(project,walls,kind,options,variant,true))continue;
-    if(kind==='sink'&&options.sinkModel!=='steel-1')placeSmartAppliance(project,walls,kind,{...options,sinkModel:'steel-1'},variant);
-    if(kind==='gas'&&(options.gasWidth??90)>60){
+    if(kind==='sink'&&!options.requireSinkModel&&options.sinkModel!=='steel-1')placeSmartAppliance(project,walls,kind,{...options,sinkModel:'steel-1'},variant);
+    if(kind==='gas'&&!options.cooktopModel&&(options.gasWidth??90)>60){
       if(!placeSmartAppliance(project,walls,kind,{...options,gasWidth:60},variant))placeSmartAppliance(project,walls,kind,{...options,gasWidth:30},variant);
     }
   }
@@ -315,7 +318,7 @@ export function generateKitchenShell(project:ProjectState,options:SmartShellOpti
   // Tall storage is optional; reserve worktop first. Built-ins get a single
   // tall column if the room has enough remaining linear length.
   const requested=options.equipment??['fridge','sink','gas','dishwasher','washing'];
-  const reserve=requested.reduce((sum,k)=>sum+(k==='sink'?(SINK_MODELS[options.sinkModel??'steel-2']?.width??90):k==='gas'?(options.gasWidth??90):k==='washing'||k==='dishwasher'?60:0),120);
+  const reserve=requested.reduce((sum,k)=>sum+(k==='sink'?(SINK_MODELS[options.sinkModel??'steel-2']?.width??90):k==='gas'?(options.cooktopModel?COOKTOP_WIDTH_CM[options.cooktopModel]:options.gasWidth??90):k==='washing'||k==='dishwasher'?60:0),120);
   const available=selected.reduce((sum,w)=>sum+usableFree(w,0,plannedTop(w)).reduce((n,s)=>n+s.end-s.start,0),0);
   const tallCap=language==='integrated'?240:language==='compact'?60:180;
   if(options.equipment&&available>=reserve+60&&(requested.includes('builtin-oven')||requested.includes('microwave')||available>=(language==='integrated'?300:language==='compact'?600:420))){

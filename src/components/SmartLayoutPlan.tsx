@@ -4,7 +4,7 @@ import {islandFootprint} from '../cad/islandLayout';
 import {useMemo,useRef,useState,useEffect} from 'react';
 import type {ProjectState,Wall,FridgeModel,SinkModel} from '../cad/types';
 import {APPLIANCE_CONFIGS,FRIDGE_MODELS,FRIDGE_FRAME_CM,SINK_MODELS,COUNTERTOP_FINISHES,COUNTERTOP_FINISH_ORDER} from '../cad/constants';
-import {generateKitchenShell,type SmartEquipment} from '../cad/smartKitchenShell';
+import {generateKitchenShell,type SmartEquipment,type SmartShellOptions} from '../cad/smartKitchenShell';
 import {defaultIslandPlan,referenceDetails,type SmartPins,type SmartDetails,type SmartEquipmentPin} from '../cad/smartDetailPlanning';
 import {getWallVectors} from '../cad/cornerLogic';
 import {diningLayout} from '../cad/diningLayout';
@@ -13,7 +13,7 @@ import {defaultDiningPlan,diningClearance} from '../cad/smartDining';
 import type {KitchenStylePreset} from '../cad/stylePresets';
 const colors:Record<SmartEquipment,string>={fridge:'#5691ba',sink:'#299eb2',gas:'#c2823c',washing:'#749bb7',dishwasher:'#889ca6','builtin-oven':'#a27598',microwave:'#9383ad'};
 const labels:Record<SmartEquipment,string>={fridge:'یخچال',sink:'سینک',gas:'گاز',washing:'لباسشویی',dishwasher:'ظرفشویی','builtin-oven':'فر',microwave:'مایکرو'};
-export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,pins,onPins,details,onDetails}:{upperToCeiling?:boolean;upperHeightCm?:number;project:ProjectState;equipment:SmartEquipment[];preset:KitchenStylePreset|null;fridgeModel:FridgeModel;fridgeHasFrame:boolean;sinkModel:SinkModel;gasWidth:number;pins:SmartPins;onPins:(p:SmartPins)=>void;details:SmartDetails;onDetails:(d:SmartDetails)=>void}){
+export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,cooktopModel,requireSinkModel,pins,onPins,details,onDetails}:{upperToCeiling?:boolean;upperHeightCm?:number;project:ProjectState;equipment:SmartEquipment[];preset:KitchenStylePreset|null;fridgeModel:FridgeModel;fridgeHasFrame:boolean;sinkModel:SinkModel;gasWidth:number;cooktopModel?:SmartShellOptions["cooktopModel"];requireSinkModel?:boolean;pins:SmartPins;onPins:(p:SmartPins)=>void;details:SmartDetails;onDetails:(d:SmartDetails)=>void}){
  const walls=project.walls.filter(w=>!w.cabinetAxis),[selected,setSelected]=useState<SmartEquipment|'island'|'peninsula'|'dining'|null>(null);
  const region=details.region??defaultKitchenRegion(project);
  const [size,setSize]=useState({w:600,h:340});
@@ -25,8 +25,8 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  const svg=useRef<SVGSVGElement>(null),drag=useRef<SmartEquipment|'island'|'peninsula'|'dining'|null>(null);
  useEffect(()=>{if(!svg.current)return;const obs=new ResizeObserver(([e])=>setSize({w:Math.max(240,e.contentRect.width),h:Math.max(280,e.contentRect.height)}));obs.observe(svg.current);return()=>obs.disconnect();},[walls.length>0]);
  const suggested=useMemo(()=>{
-   const next=structuredClone(project);generateKitchenShell(next,{upperToCeiling,upperHeightCm,equipment,stylePreset:preset??undefined,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,compactFallback:true,details:{...details,region},pins});return next;
- },[project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,region.x,region.y,region.width,region.height,pins,details,upperToCeiling,upperHeightCm]);
+   const next=structuredClone(project);generateKitchenShell(next,{upperToCeiling,upperHeightCm,equipment,stylePreset:preset??undefined,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,cooktopModel,requireSinkModel,compactFallback:true,details:{...details,region},pins});return next;
+ },[project,equipment,preset,fridgeModel,fridgeHasFrame,sinkModel,gasWidth,cooktopModel,requireSinkModel,region.x,region.y,region.width,region.height,pins,details,upperToCeiling,upperHeightCm]);
  const widths=(kind:SmartEquipment)=>kind==='fridge'?FRIDGE_MODELS[fridgeModel].width+(fridgeHasFrame?2*FRIDGE_FRAME_CM+2:0):kind==='sink'?SINK_MODELS[sinkModel].width:kind==='gas'?gasWidth:APPLIANCE_CONFIGS[kind].width;
  const anchor=(w:Wall,cm:number,depth:number)=>{const v=getWallVectors(w);return {x:w.x1Cm+v.tx*cm+v.nx*depth,y:w.y1Cm+v.ty*cm+v.ny*depth};};
  const missing:SmartEquipment[]=[];
@@ -76,6 +76,7 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  if(!walls.length)return <p className="text-sm text-amber-700">برای جانمایی اولیه حداقل یک دیوار واقعی لازم است.</p>;
  return <div className="space-y-2">
  <div className="flex items-center justify-between"><h3 className="font-bold text-sm">جانمایی کلی تجهیزات و فاصله‌ها</h3><span className="text-xs text-slate-500">پلان اولیه، بدون تقسیم یونیت</span></div>
+ <div className="flex flex-wrap gap-1">{(['reference','none','island','peninsula'] as const).map((v,i)=><button key={v} type="button" className={'px-2 py-2 rounded border text-xs font-bold '+(details.mode===v?'bg-indigo-600 text-white':'bg-white')} onClick={()=>onDetails({...details,mode:v,island:undefined,peninsula:undefined})}>{['از استایل','بدون اپن/جزیره','جزیره','اپن'][i]}</button>)}</div>
  <svg ref={svg} data-testid="smart-layout-plan" viewBox={`0 0 ${size.w} ${size.h}`} className="w-full h-[340px] rounded-lg bg-slate-100 border touch-none select-none" style={{touchAction:'none'}}
  onPointerDown={e=>{
    if(gestureId.current!==null)return;
@@ -167,7 +168,7 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  <div className="flex items-center gap-2 flex-wrap text-sm"><span className="font-bold text-emerald-700">محدوده طراحی</span>{(['width','height'] as const).map((k,i)=><label key={k}>{i?'عمق':'عرض'} <input aria-label={i?'عمق محدوده':'عرض محدوده'} type="number" min="100" step="10" className="w-20 border rounded p-1" value={Math.round(region[k])} onChange={e=>onDetails({...details,region:{...region,[k]:Math.max(100,Number(e.target.value))}})}/></label>)}<button className="border rounded px-2 py-1" onClick={()=>onDetails({...details,region:defaultKitchenRegion(project)})}>بازنشانی</button></div>
  <p className="text-sm text-slate-600">مستطیل سبز را جابه‌جا یا از گوشه تغییر اندازه دهید. محل تجهیزات تقریبی است؛ ابعاد یونیت‌ها جای نهایی را تعیین می‌کنند.</p>
  {marker&&!marker.fixed&&<div className="flex flex-wrap gap-2 items-end text-xs"><label>فاصله تقریبی تجهیز از ابتدای دیوار (cm)<input className="block border rounded p-1.5 w-24" type="number" min={0} max={Math.max(0,marker.w.length-marker.wcm)} value={Math.round(marker.pos.centerCm-marker.wcm/2)} onChange={e=>onPins({...pins,[marker.kind]:{wallId:marker.w.id,centerCm:Math.max(marker.wcm/2,Math.min(marker.w.length-marker.wcm/2,Number(e.target.value)+marker.wcm/2))}})}/></label><button className="border rounded p-2" onClick={()=>{const next={...pins};delete next[marker.kind];onPins(next);}}>موقعیت پیشنهادی</button></div>}
- <div className="flex flex-wrap gap-1">{(['reference','none','island','peninsula'] as const).map((v,i)=><button key={v} type="button" className={'px-2 py-2 rounded border text-xs font-bold '+(details.mode===v?'bg-indigo-600 text-white':'bg-white')} onClick={()=>onDetails({...details,mode:v,island:undefined,peninsula:undefined})}>{['پیشنهاد رفرنس','بدون اپن/جزیره','جزیره','اپن'][i]}</button>)}</div>
+
  {displayMode==='island'&&<div className="flex gap-2 items-end text-xs"><label>طول جزیره (cm)<input type="number" min="60" max="400" value={island.length} className="block border rounded p-1.5 w-24" onChange={e=>onDetails({...details,island:{...island,length:Math.max(60,Math.min(400,Number(e.target.value)))}})}/></label><button className="border rounded p-2" onClick={()=>onDetails({...details,island:{...island,vertical:!island.vertical}})}>چرخش ۹۰°</button><button className="border rounded p-2" onClick={()=>onDetails({...details,island:undefined})}>موقعیت پیشنهادی</button></div>}
  {((displayMode==='peninsula'&&!previewPen)||(displayMode==='island'&&!previewIsland))&&<p className="text-xs text-red-700">{preview.warnings.join('؛ ')}</p>}
  {displayMode==='peninsula'&&<label className="text-xs">طول ادامه اپن (cm)<input type="number" min="60" max="350" value={pen.length} className="block border rounded p-1.5 w-24" onChange={e=>onDetails({...details,peninsula:{...pen,length:Math.max(60,Math.min(350,Number(e.target.value)))}})}/></label>}
@@ -178,8 +179,12 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  </select><button type="button" className="border p-2 rounded" onClick={()=>onDetails({...details,dining:{...dining,rotation:(dining.rotation+90)%360}})}>چرخش ۹۰°</button>
  <button type="button" className="border p-2 rounded" onClick={()=>onDetails({...details,dining:undefined})}>موقعیت پیشنهادی</button>
  <span className={diningFit?.ok&&diningFit.clearance>=60?'text-emerald-700':'text-amber-700'}>{diningFit?.message}</span></div>}
+ <details className="rounded-lg border p-2">
+ <summary className="min-h-8 cursor-pointer font-semibold text-sm">کنج، دکور و صفحه</summary>
+ <div className="space-y-2">
  <label className="block text-sm">نوع کنج در طراحی خودکار<select data-testid="smart-corner-mode" className="block w-full p-2 border rounded" value={details.cornerMode??'auto'} onChange={e=>onDetails({...details,cornerMode:e.target.value as SmartDetails['cornerMode']})}><option value="auto">خودکار (در صورت امکان)</option><option value="L">L</option><option value="45">۴۵ درجه</option><option value="blind">کور</option><option value="none">بدون یونیت کنج جدید</option></select></label>
  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={details.decor} onChange={e=>onDetails({...details,decor:e.target.checked})}/> دکور ساختنی (قفسه/ویترین)</label>
  <label className="block text-sm">متریال صفحه و کانتر<select className="block w-full p-2 border rounded" value={details.countertop??''} onChange={e=>onDetails({...details,countertop:(e.target.value||undefined) as SmartDetails['countertop']})}><option value="">متناسب با استایل</option>{COUNTERTOP_FINISH_ORDER.map(id=><option key={id} value={id}>{COUNTERTOP_FINISHES[id].label}</option>)}</select></label>
+ </div></details>
  </div>;
 }

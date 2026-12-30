@@ -1,3 +1,7 @@
+import {FridgeModelChooser} from './components/FridgeModelChooser';
+import {SinkModelChooser} from './components/SinkModelChooser';
+import {CooktopModelChooser} from './components/CooktopModelChooser';
+import {APPLIANCE_CATALOG} from './hoods/catalog';
 import {FixturePicker} from "./components/FixturePicker";
 import {alignSelectedUnits,type AlignResult} from './cad/alignUnits';
 import {createKitchenCeiling,type KitchenCeiling} from './cad/ceiling';
@@ -11,7 +15,6 @@ import type {IslandEdge} from './cad/types';
 import {applyCornerDetail,applyDecorDetail} from './cad/detailUnits';
 import {pickUnitAt} from './cad/unitDepth';
 import {cooktopForWidth,cooktopPhysicalWidth,COOKTOP_WIDTH_CM} from './cad/cooktopDimensions';
-import {decorateKitchen} from './cad/decorObjects';
 import {requestDecorPersistence} from './cad/decorAssetCache';
 import type {DetailResult} from './cad/detailUnits';
 import { changeSelectedUnitDepth } from './cad/unitDepth';
@@ -394,6 +397,9 @@ export default function App() {
   const [revisionMenuOpen, setRevisionMenuOpen] = useState(false);
   const [managedSettingsId,setManagedSettingsId]=useState<string|null>(null);
   const [smartEquipment,setSmartEquipment]=useState<SmartEquipment[]|null>(null);
+  const [smartModels,setSmartModels]=useState<{fridge?:FridgeModel;sink?:SinkModel;gas?:CooktopModel}>({});
+  const [smartModelPicker,setSmartModelPicker]=useState<'fridge'|'sink'|'gas'|null>(null);
+  const [smartModelConflict,setSmartModelConflict]=useState('');
   const [smartStyle,setSmartStyle]=useState<KitchenStylePreset|null>(null);
   const [smartStylePicker,setSmartStylePicker]=useState(false);
   const [smartPins,setSmartPins]=useState<SmartPins>({});
@@ -1133,6 +1139,7 @@ export default function App() {
     if(category==='special'){setDetailPlacement(null);setDrawIsland(true);setDrawBoxKind('base');}
   };
   const toggleCabinet=(kind:'base'|'wall')=>{resetPlacement();setDetailPlacement(null);setDrawIsland(false);
+    if(drawBoxKind==='wall-deep'){setDrawBoth(false);setDrawBoxKind(kind);return;}
     if(drawBoth){setDrawBoth(false);setDrawBoxKind(kind==='base'?'wall':'base');}
     else if(drawBoxKind!==kind){setDrawBoth(true);setDrawBoxKind('base');}
   };
@@ -3422,17 +3429,38 @@ export default function App() {
   const openSmartDesign=()=>requestTransition(()=>{
     if(!project.walls.length){showToast('ابتدا حداقل یک دیوار یا کابینت رسم کنید');return;}
     const hasEquipment=Object.keys(smartEquipmentLabels).some(k=>existingEquipment(k as SmartEquipment));
-    const length=project.walls.filter(w=>!w.cabinetAxis).reduce((n,w)=>n+w.length,0);
+    setSmartModels({});setSmartModelPicker(null);setSmartModelConflict('');
     setSmartEquipment(hasEquipment?[]:recommendedSmartEquipment(project));
     setSmartStyle(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)??null);
     setSmartStylePicker(false);setSmartUpperMode('style');setSmartPins({});setSmartDetails({mode:'reference',region:project.kitchenRegion??defaultKitchenRegion(project),decor:referenceDetails(KITCHEN_STYLE_PRESETS.find(s=>s.id===project.kitchenStylePresetId)).decor});
   });
   const smartUpperOptions={upperToCeiling:smartUpperMode==='ceiling',upperHeightCm:smartUpperMode==='70'?70:smartUpperMode==='90'?90:undefined};
+  const smartApplianceOptions={
+    fridgeModel:smartModels.fridge??fridgeModel,fridgeHasFrame,
+    sinkModel:smartModels.sink??sinkModel,requireSinkModel:!!smartModels.sink,
+    cooktopModel:smartModels.gas,gasWidth:smartModels.gas?COOKTOP_WIDTH_CM[smartModels.gas]:gasWidth,
+  };
+  const pickSmartModel=<K extends 'fridge'|'sink'|'gas',>(kind:K,model:NonNullable<typeof smartModels[K]>)=>{
+    setSmartModels(prev=>({...prev,[kind]:model}));
+    setSmartEquipment(prev=>prev&&!prev.includes(kind)?[...prev,kind]:prev);
+    setSmartModelPicker(null);setSmartModelConflict('');
+  };
   const handleSmartDesign=(equipment:SmartEquipment[])=>{
-    setSmartEquipment(null);
     const source=getProject();
-    const res=applySmartKitchenDesign(source,{equipment,compactFallback:true,fridgeModel,fridgeHasFrame,gasWidth,sinkModel,
+    const res=applySmartKitchenDesign(source,{equipment,compactFallback:true,...smartApplianceOptions,
       stylePreset:smartStyle??undefined,pins:smartPins,details:smartDetails,...smartUpperOptions});
+    const appliances=res.next.walls.flatMap(w=>w.appliances);
+    const missingExplicit=(['fridge','sink','gas'] as const).filter(kind=>{
+      if(!smartModels[kind]||!equipment.includes(kind))return false;
+      if(kind==='fridge')return !res.next.walls.some(w=>w.boxes.some(b=>b.type==='fridge'&&b.fridgeModel===smartModels.fridge));
+      if(kind==='sink')return !appliances.some(a=>a.kind==='sink'&&a.sinkModel===smartModels.sink);
+      return !appliances.some(a=>a.kind==='gas'&&a.cooktopModel===smartModels.gas);
+    });
+    if(missingExplicit.length){
+      setSmartModelConflict('برای مدل انتخابی '+missingExplicit.map(kind=>smartEquipmentLabels[kind]).join('، ')+' فضای معتبر پیدا نشد. مدل یا موقعیت را تغییر دهید، یا پیشنهاد خودکار را انتخاب کنید.');
+      return;
+    }
+    setSmartEquipment(null);
     if(smartStyle)setHoodKind(smartStyle.defaultHoodKind);
     if(res.changed){
       if(res.firstWallId)res.next.activeWallId=res.firstWallId;
@@ -3449,8 +3477,8 @@ export default function App() {
       if(!placed)messages.push('فضای مناسب برای '+smartEquipmentLabels[k]+' پیدا نشد.');
     }
     const gas=apps.find(a=>a.kind==='gas'&&a.smartGenerated),sink=apps.find(a=>a.kind==='sink'&&a.smartGenerated);
-    if(equipment.includes('gas')&&gas&&gas.width<gasWidth-.1)messages.push('گاز کوچک‌تر '+gas.width+' سانتی‌متری در طرح قرار گرفت.');
-    if(equipment.includes('sink')&&sink&&sink.sinkModel==='steel-1'&&sinkModel!=='steel-1')messages.push('سینک تک‌لگن ۶۰ سانتی‌متری در طرح قرار گرفت.');
+    if(equipment.includes('gas')&&gas&&gas.width<smartApplianceOptions.gasWidth-.1)messages.push('گاز کوچک‌تر '+gas.width+' سانتی‌متری در طرح قرار گرفت.');
+    if(equipment.includes('sink')&&sink&&sink.sinkModel==='steel-1'&&smartApplianceOptions.sinkModel!=='steel-1')messages.push('سینک تک‌لگن ۶۰ سانتی‌متری در طرح قرار گرفت.');
     if(res.summary.includes(' — '))messages.push(res.summary.split(' — ').slice(1).join(' — '));
     if(messages.length)setSmartReport([...new Set(messages)]);
     showToast(res.summary);
@@ -3731,8 +3759,6 @@ export default function App() {
         onToggleFullscreen={handleToggleFullscreen}
         onOpenStyles={() => setStyleGalleryOpen(true)}
         onSmartDesign={openSmartDesign}
-        onFixtures={()=>requestTransition(()=>setFixturesOpen(true))}
-        onSmartDecor={()=>{requestDecorPersistence();requestTransition(()=>{const source=getProject(),r=decorateKitchen(source);if(r.ok){commitState(r.next,true,source);confirmDraft();}showToast(r.message);});}}
         onNewProject={() => requestTransition(()=>handleCreateAndOpenProject('2d'))}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -3768,6 +3794,8 @@ export default function App() {
           <div className={`flex-1 min-h-0 min-w-0 flex overflow-hidden relative z-20 ${floorScanActive ? 'bg-transparent' : 'bg-slate-50'}`}>
             <SideInspector
               activeTool={tool}
+              onOpenFixtures={project.walls.length?()=>requestTransition(()=>setFixturesOpen(true)):undefined}
+              onOpenDetails={project.walls.length?()=>setDetailTab(activeWall?.island&&!activeWall.island.sideDecor?'island':project.activeBoxId?'decor':'accessories'):undefined}
               ceilingSelected={ceilingSelected} ceiling={project.ceiling} onUpdateCeiling={updateCeiling} onDeleteCeiling={deleteCeiling}
               diningSelected={Boolean(project.selectedDiningId)}
               selectedDiningSeats={selectedDiningSeats}
@@ -3835,10 +3863,6 @@ export default function App() {
               projectBacksplashFinish={project.backsplashFinish || 'calacatta-marble'}
               projectCountertopFinish={project.countertopFinish || 'dark-quartz'}
               onApplyFinish={handleApplyFinish}
-              drawBoxKind={drawBoxKind}
-              onSelectDrawBoxKind={kind=>{setDrawBoxKind(kind);setDrawIsland(false);}}
-              drawCornerSide={drawCornerSide} onSelectDrawCornerSide={setDrawCornerSide}
-              onOpenCornerBuilder={()=>requestTransition(()=>{choosePlacementCategory('corner');setTool('cab-draw');})}
               doorOrient={doorOrient}
               onSetDoorOrient={handleSetDoorOrientWithClamp}
               doorTargetWidth={doorTargetWidth}
@@ -3863,7 +3887,6 @@ export default function App() {
               shelfCount={shelfCount}
               onSetShelfCount={setShelfCount}
               frameWidthCm={frameWidthCm}
-              onSetFrameWidthCm={setFrameWidthCm}
               onApplyFullBoxFrame={handleApplyFullBoxFrame}
               handleStyle={handleStyle}
               onSetHandleStyle={(s) => {
@@ -3884,7 +3907,6 @@ export default function App() {
               gasWidth={gasWidth}
               onSetGasWidth={setGasWidth}
               applianceKind={applianceKind}
-              onSetApplianceKind={setApplianceKind}
               hoodKind={hoodKind}
               onSetHoodKind={setHoodKind}
               openingKind={openingKind}
@@ -4734,7 +4756,7 @@ export default function App() {
           <button type="button" className="block w-full rounded bg-indigo-600 p-2 text-white font-bold" onClick={()=>requestTransition(()=>createProjectRevision(activeProjectId))}>⑂ ریویژن جدید</button>
         </div>}
           doorControl={viewMode==='3d'?<div ref={setDoorToolbarHost} className="shrink-0"/>:<button type="button" disabled title="باز و بسته کردن درها در نمای سه‌بعدی" className="h-11 w-11 rounded-lg border bg-white opacity-40 flex items-center justify-center shrink-0"><DoorClosed size={20}/></button>}
-          unitPicker={detailTab&&tool==='select'?<DetailControls project={project} tab={detailTab} onTab={setDetailTab} onClose={()=>setDetailTab(null)} onApply={applyDetailAction} onDrawIsland={startIsland} selectedEdge={islandEdge} onEdge={setIslandEdge}/>:tool==='finish'?<ColorBar cabinet={cabinetFinishBrush} used={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]} onCabinet={setCabinetFinishBrush} countertop={project.countertopFinish??countertopBrush} onCountertop={id=>{setCountertopBrush(id);handleApplyFinish('countertop',undefined,undefined,id);}} backsplash={project.backsplashFinish??backsplashBrush} onBacksplash={id=>{setBacksplashBrush(id);handleApplyFinish('backsplash',undefined,undefined,id);}} floor={project.settings?.floorFinish} onFloor={floorFinish=>commitState(prev=>({...prev,settings:{...(prev.settings??DEFAULT_PROJECT_SETTINGS),floorFinish}}),true)} equipment={project.settings?.equipmentFinish??'silver'} onEquipment={handleEquipmentFinish} />:tool==='appliance'?<ToolOptionBar label="نوع تجهیزات" testId="appliance-options" value={applianceKind} options={(['dishwasher','washing','builtin-oven','microwave'] as const).map(value=>({value,label:APPLIANCE_CONFIGS[value].shortLabel}))} onPick={setApplianceKind}/>:tool==='frame'?<ToolOptionBar label="عرض فریم (cm)" testId="frame-options" value={frameWidthCm} options={FRAME_WIDTH_OPTIONS.map(value=>({value,label:String(value)}))} onPick={setFrameWidthCm}/>:tool==='cab-draw'?<UnitPlacementPicker category={placementCategory} onCategory={choosePlacementCategory} base={drawBoth||drawBoxKind==='base'} upper={drawBoth||drawBoxKind==='wall'} onToggle={toggleCabinet} closet={closetPreset} onCloset={v=>{resetPlacement();setClosetPreset(v);setDrawBoxKind('tall');}} detail={detailPlacement} onDetail={chooseDetail} island={drawIsland} onIsland={startIsland} shape={decorShape} onShape={setDecorShape} hint={detailPlacement==='peninsula'?'لبه یونیت زمینی یا قدی را بزنید، سپس انتهای اپن روی کف':detailPlacement==='decor'?'روی یونیت موردنظر بزنید':detailPlacement?'روی کنج موردنظر بزنید':drawIsland?'ابتدا و انتهای محور جزیره را روی کف مشخص کنید':'ابتدا و انتهای ردیف را رسم کنید'}/>:((selectedAppliance?.kind==='gas'&&selectedAppliancePart!=='hood')||selectedAppliance?.kind==='sink')?<ApplianceModelBar kind={selectedAppliance.kind} currentId={selectedAppliance.kind==='gas'?selectedAppliance.cooktopModel:selectedAppliance.sinkModel} onPickGas={handleSetSelectedCooktopModel} onPickSink={handleChangeSelectedApplianceSinkModel}/>:tool==='select'?<div className="absolute bottom-full mb-16 inset-x-2 flex justify-center pointer-events-none z-40"><button type="button" className="pointer-events-auto rounded-lg border bg-white shadow px-3 py-2 text-sm font-bold" onClick={()=>setDetailTab(activeWall?.island&&!activeWall.island.sideDecor?'island':project.activeBoxId?'decor':'accessories')}>جزئیات یونیت / دکور هوشمند</button></div>:false}
+          unitPicker={detailTab&&tool==='select'?<DetailControls project={project} tab={detailTab} onTab={setDetailTab} onClose={()=>setDetailTab(null)} onApply={fn=>{if(detailTab==='accessories')requestDecorPersistence();applyDetailAction(fn);}} onDrawIsland={startIsland} selectedEdge={islandEdge} onEdge={setIslandEdge}/>:tool==='finish'?<ColorBar cabinet={cabinetFinishBrush} used={[...new Set([project.cabinetFinish??'warm-white',...project.walls.flatMap(w=>w.boxes.flatMap(b=>[b.finish,...b.doors.map(d=>d.finish)]))].filter(f=>!!f))] as CabinetFinishId[]} onCabinet={setCabinetFinishBrush} countertop={project.countertopFinish??countertopBrush} onCountertop={id=>{setCountertopBrush(id);handleApplyFinish('countertop',undefined,undefined,id);}} backsplash={project.backsplashFinish??backsplashBrush} onBacksplash={id=>{setBacksplashBrush(id);handleApplyFinish('backsplash',undefined,undefined,id);}} floor={project.settings?.floorFinish} onFloor={floorFinish=>commitState(prev=>({...prev,settings:{...(prev.settings??DEFAULT_PROJECT_SETTINGS),floorFinish}}),true)} equipment={project.settings?.equipmentFinish??'silver'} onEquipment={handleEquipmentFinish} />:tool==='appliance'?<ToolOptionBar label="نوع تجهیزات" testId="appliance-options" value={applianceKind} options={(['dishwasher','washing','builtin-oven','microwave'] as const).map(value=>({value,label:APPLIANCE_CONFIGS[value].shortLabel}))} onPick={setApplianceKind}/>:tool==='frame'?<ToolOptionBar label="عرض فریم (cm)" testId="frame-options" value={frameWidthCm} options={FRAME_WIDTH_OPTIONS.map(value=>({value,label:String(value)}))} onPick={setFrameWidthCm}/>:tool==='cab-draw'?<UnitPlacementPicker category={placementCategory} onCategory={choosePlacementCategory} base={drawBoth||drawBoxKind==='base'} upper={drawBoth||drawBoxKind==='wall'} stepped={drawBoxKind==='wall-deep'} onStepped={()=>{resetPlacement();setDetailPlacement(null);setDrawBoth(false);setDrawBoxKind('wall-deep');}} onToggle={toggleCabinet} closet={closetPreset} onCloset={v=>{resetPlacement();setClosetPreset(v);setDrawBoxKind('tall');}} detail={detailPlacement} onDetail={chooseDetail} island={drawIsland} onIsland={startIsland} shape={decorShape} onShape={setDecorShape} hint={detailPlacement==='peninsula'?'لبه یونیت زمینی یا قدی را بزنید، سپس انتهای اپن روی کف':detailPlacement==='decor'?'روی یونیت موردنظر بزنید':detailPlacement?'روی کنج موردنظر بزنید':drawIsland?'ابتدا و انتهای محور جزیره را روی کف مشخص کنید':'ابتدا و انتهای ردیف را رسم کنید'}/>:((selectedAppliance?.kind==='gas'&&selectedAppliancePart!=='hood')||selectedAppliance?.kind==='sink')?<ApplianceModelBar kind={selectedAppliance.kind} currentId={selectedAppliance.kind==='gas'?selectedAppliance.cooktopModel:selectedAppliance.sinkModel} onPickGas={handleSetSelectedCooktopModel} onPickSink={handleChangeSelectedApplianceSinkModel}/>:false}
           activeTool={tool}
           diningSeats={diningSeats} diningRotation={diningRotation} furnitureKind={furnitureKind}
           onDiningSeats={setDiningSeats} onRotateDining={rotateDining}
@@ -4761,27 +4783,63 @@ export default function App() {
         <section className="flex w-full max-w-3xl max-h-[90dvh] flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
           <h2 className="px-4 pt-3 pb-2 text-lg font-extrabold">طراحی هوشمند</h2>
           <div className="min-h-0 overflow-auto px-4 pb-3 space-y-3">
-          <button type="button" onClick={()=>setSmartStylePicker(true)} className="w-full rounded-lg border p-2 flex items-center gap-3 text-right">
+          <button type="button" data-testid="smart-style-picker" onClick={()=>setSmartStylePicker(true)} className="w-full rounded-lg border p-2 flex items-center gap-3 text-right">
             {smartStyle&&<img src={import.meta.env.BASE_URL+smartStyle.image.replace(/^\.\//,'')} alt="" className="w-20 h-14 rounded object-cover"/>}
             <span className="flex-1 text-sm font-bold">{smartStyle?smartStyle.title:'انتخاب استایل از گالری'}<span className="block text-xs text-slate-500">{smartStyle?'تغییر استایل':'بدون انتخاب: طراحی با تنظیمات فعلی'}</span></span><span>❯</span>
           </button>
-          <SmartLayoutPlan {...smartUpperOptions} project={project} equipment={smartEquipment} preset={smartStyle} fridgeModel={fridgeModel} fridgeHasFrame={fridgeHasFrame} sinkModel={sinkModel} gasWidth={gasWidth} pins={smartPins} onPins={setSmartPins} details={smartDetails} onDetails={setSmartDetails}/>
-          <label className="block text-sm font-bold">ارتفاع هوایی
-            <select className="w-full mt-1 border rounded-lg p-2" value={smartUpperMode} onChange={e=>setSmartUpperMode(e.target.value as typeof smartUpperMode)}>
-              <option value="style">پیشنهاد سبک (پیش‌فرض ساده ۷۰ سانت)</option><option value="70">۷۰ سانت</option><option value="90">۹۰ سانت</option><option value="ceiling">تا سقف واقعی</option>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {(Object.keys(smartEquipmentLabels) as SmartEquipment[]).map(kind=>{
+              const existing=existingEquipment(kind);
+              const modelKind=kind==='fridge'||kind==='sink'||kind==='gas'?kind:null;
+              const label=kind==='fridge'?FRIDGE_MODELS[smartApplianceOptions.fridgeModel].shortLabel:
+                kind==='sink'?SINK_MODELS[smartApplianceOptions.sinkModel].label:
+                APPLIANCE_CATALOG.find(item=>item.id===(smartModels.gas??cooktopForWidth(gasWidth)))?.titleFa;
+              return <div key={kind} className="min-w-0 rounded-lg border px-2 py-1">
+                <label className="flex min-h-8 items-center gap-1.5 text-xs font-bold">
+                  <input type="checkbox" checked={existing||smartEquipment.includes(kind)} disabled={existing}
+                    onChange={e=>{const checked=e.target.checked;setSmartModelConflict('');
+                      setSmartEquipment(prev=>prev?(checked?[...prev,kind]:prev.filter(k=>k!==kind)):null);}}/>
+                  {smartEquipmentLabels[kind]}{existing&&<span className="text-slate-500">موجود</span>}
+                </label>
+                {modelKind&&!existing&&<button type="button" data-testid={'smart-model-'+kind}
+                  className="min-h-9 w-full rounded border border-indigo-100 bg-indigo-50 px-2 text-right text-xs text-indigo-900"
+                  onClick={()=>setSmartModelPicker(modelKind)}>{label} <span className="text-indigo-700">▾</span></button>}
+              </div>;
+            })}
+          </div>
+          <SmartLayoutPlan {...smartUpperOptions} {...smartApplianceOptions} project={project} equipment={smartEquipment} preset={smartStyle}
+            pins={smartPins} onPins={pins=>{setSmartPins(pins);setSmartModelConflict('');}}
+            details={smartDetails} onDetails={details=>{setSmartDetails(details);setSmartModelConflict('');}}/>
+          <details className="rounded-lg border p-2">
+            <summary className="min-h-8 cursor-pointer text-sm font-semibold">ارتفاع هوایی</summary>
+            <select aria-label="ارتفاع هوایی" className="w-full mt-1 border rounded-lg p-2" value={smartUpperMode}
+              onChange={e=>{setSmartUpperMode(e.target.value as typeof smartUpperMode);setSmartModelConflict('');}}>
+              <option value="style">پیشنهاد استایل</option><option value="70">۷۰ سانت</option><option value="90">۹۰ سانت</option><option value="ceiling">تا سقف واقعی</option>
             </select>
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {(Object.keys(smartEquipmentLabels) as SmartEquipment[]).map(kind=><label key={kind} className="flex items-center gap-2 rounded-lg border p-3 text-sm font-bold">
-              <input type="checkbox" checked={existingEquipment(kind)||smartEquipment.includes(kind)} disabled={existingEquipment(kind)} onChange={e=>setSmartEquipment(prev=>prev?(e.target.checked?[...prev,kind]:prev.filter(k=>k!==kind)):null)}/>
-              {smartEquipmentLabels[kind]}{existingEquipment(kind)&&<span className="text-xs text-slate-500">(موجود)</span>}
-            </label>)}
+          </details>
           </div>
-          </div>
+          {smartModelConflict&&<p role="alert" className="border-t bg-amber-50 px-4 py-2 text-sm text-amber-900">{smartModelConflict}</p>}
           <div className="flex shrink-0 gap-2 border-t px-4 py-2"><button type="button" className="flex-1 h-11 rounded-lg border font-bold" onClick={()=>setSmartEquipment(null)}>انصراف</button><button type="button" data-testid="smart-design-confirm" className="flex-1 h-11 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>handleSmartDesign(smartEquipment)}>تکمیل طرح</button></div>
         </section>
       </div>}
-      {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartDetails(d=>({...d,decor:referenceDetails(preset).decor}));setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
+      {smartEquipment!==null&&smartModelPicker&&<div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/35 p-4" dir="rtl">
+        <section role="dialog" aria-modal="true" aria-label={'مدل '+smartEquipmentLabels[smartModelPicker]}
+          className="flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
+          <div className="flex min-h-12 items-center gap-2 border-b px-4">
+            <h3 className="flex-1 font-bold">مدل {smartEquipmentLabels[smartModelPicker]}</h3>
+            <button type="button" className="min-h-10 rounded border px-2 text-sm" onClick={()=>{
+              setSmartModels(prev=>({...prev,[smartModelPicker]:undefined}));setSmartModelPicker(null);setSmartModelConflict('');
+            }}>پیشنهاد خودکار</button>
+            <button type="button" className="min-h-10 rounded border px-2 text-sm" onClick={()=>setSmartModelPicker(null)}>بستن</button>
+          </div>
+          <div className="min-h-0 overflow-auto p-3">
+            {smartModelPicker==='fridge'&&<FridgeModelChooser value={smartApplianceOptions.fridgeModel} onChange={fridge=>pickSmartModel('fridge',fridge)}/>}
+            {smartModelPicker==='sink'&&<SinkModelChooser value={smartApplianceOptions.sinkModel} onChange={sink=>pickSmartModel('sink',sink)}/>}
+            {smartModelPicker==='gas'&&<CooktopModelChooser value={smartModels.gas??cooktopForWidth(gasWidth)} onChange={gas=>pickSmartModel('gas',gas)}/>}
+          </div>
+        </section>
+      </div>}
+      {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartModelConflict('');setSmartDetails(d=>({...d,decor:referenceDetails(preset).decor}));setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
       {fixturesOpen&&<FixturePicker project={project} close={()=>setFixturesOpen(false)} save={fixtures=>{
         const source=getProject();commitState({...cloneProject(source),fixtures},true,source);confirmDraft();setFixturesOpen(false);showToast("جزئیات ثبت شد");
       }}/> }

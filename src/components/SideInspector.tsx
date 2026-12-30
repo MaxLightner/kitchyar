@@ -59,9 +59,7 @@ import {
   DRAWER_MAX_CM,
   DRAWER_MIN_CM,
   DRAWER_PATTERNS,
-  FRAME_WIDTH_OPTIONS,
   FRIDGE_MODELS,
-  FRIDGE_MODEL_ORDER,
   GAS_WIDTH_OPTIONS,
   HARDWARE_KIND_META,
   HARDWARE_KIND_ORDER,
@@ -80,7 +78,6 @@ import {
   ApplianceKind,
   BacksplashFinishId,
   BoxFrameItem,
-  BoxKind,
   CabinetBox,
   CabinetFinishId,
   CountertopEdgeProfile,
@@ -186,6 +183,8 @@ function DoorSettings({door,box,onChange,multiCount,projectFinish,usedFinishes}:
 }
 
 interface SideInspectorProps {
+  onOpenFixtures?:()=>void;
+  onOpenDetails?:()=>void;
   ceilingSelected?:boolean;
   ceiling?:KitchenCeiling;
   onUpdateCeiling?:(patch:Partial<KitchenCeiling>)=>void;
@@ -249,11 +248,6 @@ interface SideInspectorProps {
     doorId?: string
   ) => void;
   // Tool states
-  drawBoxKind: BoxKind;
-  onOpenCornerBuilder?:(tier:'base'|'wall'|'tall')=>void;
-  drawCornerSide?: "left" | "right";
-  onSelectDrawCornerSide?: (side: "left" | "right" | undefined) => void;
-  onSelectDrawBoxKind: (k: BoxKind) => void;
   doorOrient: Orientation;
   onSetDoorOrient: (o: Orientation) => void;
   doorTargetWidth: number;
@@ -278,7 +272,6 @@ interface SideInspectorProps {
   shelfCount: number;
   onSetShelfCount: (c: number) => void;
   frameWidthCm: number;
-  onSetFrameWidthCm: (w: number) => void;
   onApplyFullBoxFrame: () => void;
   handleStyle: HandleStyle;
   onSetHandleStyle: (s: HandleStyle) => void;
@@ -298,7 +291,6 @@ interface SideInspectorProps {
   gasWidth: number;
   onSetGasWidth: (w: number) => void;
   applianceKind: ApplianceKind;
-  onSetApplianceKind: (k: ApplianceKind) => void;
   hoodKind: 'hidden' | 'chimney';
   onSetHoodKind: (h: 'hidden' | 'chimney') => void;
   openingKind: OpeningKind;
@@ -371,13 +363,6 @@ interface SideInspectorProps {
     countertopBottomEdge?: CountertopEdgeProfile;
   }) => void;
 }
-
-const BOX_KINDS: Array<{ id: BoxKind; label: string }> = [
-  { id: 'base', label: 'زمینی' },
-  { id: 'wall', label: 'هوایی ساده' },
-  { id: 'wall-deep', label: 'هوایی پله‌ای' },
-  { id: 'tall', label: 'قدی' },
-];
 
 const SWING_LABELS: Array<{ id: DoorSwing; label: string }> = [
   { id: 'left-in', label: 'چپ ← داخل' },
@@ -608,7 +593,9 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-b border-slate-200 shrink-0">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-slate-800">
               {renderToolIcon()}
-              <span>{props.ceilingSelected?'تنظیمات سقف':'تنظیمات'}</span>
+              <span>{props.ceilingSelected?'تنظیمات سقف':activeTool==='select'&&selectedDoor?'تنظیمات درب':
+                activeTool==='select'&&props.selectedAppliance?APPLIANCE_CONFIGS[props.selectedAppliance.kind].label:
+                activeTool==='select'&&activeBox?'تنظیمات '+activeBox.name:'تنظیمات'}</span>
             </span>
             <button
               type="button"
@@ -621,6 +608,12 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
           </div>
 
           <div className="p-3 overflow-y-auto no-scrollbar space-y-3 text-[13px]">
+            {activeTool==='select'&&(props.onOpenFixtures||props.onOpenDetails)&&<div className="flex flex-wrap gap-1.5">
+              {props.onOpenDetails&&<button type="button" data-testid="context-unit-details"
+                className="min-h-10 rounded border px-2 font-bold" onClick={props.onOpenDetails}>{activeBox?'جزئیات یونیت':'تزئینات محیط'}</button>}
+              {props.onOpenFixtures&&<button type="button" data-testid="context-fixtures"
+                className="min-h-10 rounded border border-amber-300 bg-amber-50 px-2 font-bold" onClick={props.onOpenFixtures}>نور و جزئیات دستی</button>}
+            </div>}
             {props.ceilingSelected&&<section data-testid="ceiling-inspector" className="space-y-4" dir="rtl">
               {!props.ceiling?<button type="button" data-testid="ceiling-add" className="w-full rounded-lg bg-indigo-600 text-white p-2 font-bold" onClick={()=>props.onUpdateCeiling?.({hidden:false})}>ایجاد سقف ساده</button>:<>
                 <label className="block font-bold">متریال سقف
@@ -635,27 +628,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
 
             {toolSettings && (
               <div className="space-y-3 pb-2 border-b border-slate-200">
-                {activeTool === 'cab-draw' && (
-                  <section className="space-y-1.5">
-                    <h3 className="text-[13px] font-extrabold text-slate-500">نوع یونیت</h3>
-                    {BOX_KINDS.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => { props.onSelectDrawBoxKind(item.id); props.onSelectDrawCornerSide?.(undefined); }}
-                        className={`w-full h-9 px-2.5 rounded-lg border text-right text-[13px] font-bold transition ${
-                          props.drawBoxKind === item.id
-                            ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                    <button type="button" className="w-full h-9 rounded-lg border text-right px-2.5 font-bold" onClick={()=>props.onOpenCornerBuilder?.('base')}>تغییر کنج موجود</button>
-                    {(props.drawBoxKind==='base'||props.drawBoxKind==='tall') && <p className="text-slate-500">ترسیم روی دیوار یا مستقل در فضای خالی</p>}
-                  </section>
-                )}
+                {activeTool==='cab-draw'&&<p className="text-slate-600">نوع یونیت و کنج را از نوار یونیت‌گذاری انتخاب کنید.</p>}
 
                 {activeTool === 'doors' && (
                   <section className="space-y-3">
@@ -1071,29 +1044,12 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                   </section>
                 )}
 
-                {activeTool === 'appliance' && (
-                  <section className="space-y-1.5">
-                    <h3 className="text-[13px] font-extrabold text-slate-500">تجهیزات توکار و زیر صفحه</h3>
-                    {(['dishwasher', 'washing', 'builtin-oven', 'microwave'] as ApplianceKind[]).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => props.onSetApplianceKind(k)}
-                        className={`w-full h-9 px-2.5 rounded-lg border text-right text-[13px] font-bold ${
-                          props.applianceKind === k
-                            ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
-                            : 'bg-white border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {APPLIANCE_CONFIGS[k].label}
-                      </button>
-                    ))}
-                  </section>
-                )}
+                {activeTool==='appliance'&&<p className="text-slate-600">نوع تجهیز از نوار پایین انتخاب می‌شود.</p>}
 
                 {activeTool === 'opening' && (
                   <section className="space-y-2">
                     <h3 className="text-[13px] font-extrabold text-slate-500">بازشو و ستون</h3>
+                    <div className="grid grid-cols-3 gap-1">
                     {(['window', 'door', 'column'] as OpeningKind[]).map((ok) => (
                       <button
                         key={ok}
@@ -1108,6 +1064,7 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         {OPENING_LABELS[ok]}
                       </button>
                     ))}
+                    </div>
                     {props.openingKind === 'door' && (
                       <div className="grid grid-cols-2 gap-1 pt-1">
                         {SWING_LABELS.map((sw) => (
@@ -1238,22 +1195,6 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                       <span className="text-amber-700 font-extrabold tabular-nums">
                         {props.frameWidthCm} cm
                       </span>
-                    </div>
-                    <div className="grid grid-cols-5 gap-1">
-                      {FRAME_WIDTH_OPTIONS.map((w) => (
-                        <button
-                          key={w}
-                          type="button"
-                          onClick={() => props.onSetFrameWidthCm(w)}
-                          className={`h-8 rounded-lg border text-[13px] font-bold tabular-nums ${
-                            props.frameWidthCm === w
-                              ? 'bg-amber-50 border-amber-600 text-amber-900'
-                              : 'bg-white border-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {w}
-                        </button>
-                      ))}
                     </div>
                     <button
                       type="button"
@@ -1714,14 +1655,6 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
                         {FRIDGE_MODELS[activeBox.fridgeModel || 'fridge-sbs-homebar'].shortLabel}
                       </span>
                     </div>
-                    {props.onChangeSelectedFridgeModel && (
-                      <select data-testid="selected-fridge-model" aria-label="مدل یخچال"
-                        value={FRIDGE_MODEL_ORDER.includes(activeBox.fridgeModel ?? 'fridge-sbs-homebar') ? activeBox.fridgeModel : 'fridge-sbs-homebar'}
-                        onChange={e=>props.onChangeSelectedFridgeModel?.(e.target.value as FridgeModel)}
-                        className="w-full h-9 rounded-lg border border-slate-300 px-2 text-xs">
-                        {FRIDGE_MODEL_ORDER.map(m=><option key={m} value={m}>{FRIDGE_MODELS[m].label}</option>)}
-                      </select>
-                    )}
                     {props.onChangeSelectedFridgeModel && (
                       <FridgeModelChooser
                         value={activeBox.fridgeModel ?? 'fridge-sbs-homebar'}

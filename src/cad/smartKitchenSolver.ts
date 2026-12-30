@@ -341,7 +341,18 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     next.settings={...DEFAULT_PROJECT_SETTINGS,...next.settings,defaultHoodKind:preset.defaultHoodKind};
   }
   const shell=generateKitchenShell(next,options);
-  if(options.details?.region){next.kitchenRegion={...options.details.region};next.ceiling=createKitchenCeiling(next,preset,options.details.region);}
+  if(options.details?.region){
+    next.kitchenRegion={...options.details.region};
+    next.ceiling=next.ceiling?{...next.ceiling,region:options.details.region}:createKitchenCeiling(next,preset,options.details.region);
+  }
+  if(preset?.designStyle==='modern'&&preset.smartLayout==='integrated'&&!project.settings?.underCabinetLightMode){
+    const existing=new Set(project.walls.flatMap(w=>w.boxes.map(b=>b.id)));
+    for(const wall of next.walls)for(const box of wall.boxes){
+      if(!existing.has(box.id)&&box.smartGenerated&&(box.type==='wall'||box.type==='wall-deep')&&!box.linkedToBoxId&&!box.lighting&&boxInKitchenRegion(wall,box,options.details?.region)){
+        box.lighting={mode:'linear',intensity:1};
+      }
+    }
+  }
   const detail=planSmartDetails(next,options.details,preset);next=detail.next;
   const totalBoxes=next.walls.reduce((sum,w)=>sum+w.boxes.filter(b=>b.type!=='fridge').length,0);
   if (!totalBoxes||options.details?.region&&!next.walls.some(w=>w.boxes.some(b=>boxInKitchenRegion(w,b,options.details?.region)&&b.type!=='fridge'))) return {next,changed:false,changedBoxes:0,placedDoors:0,placedHandles:0,syncedAppliances:0,
