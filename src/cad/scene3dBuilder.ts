@@ -1,4 +1,5 @@
 import {addFixtures} from "./fixtureScene";
+import { buildAssemblyPreviewGroup } from '../unitBuilder/adapters';
 import {buildCeiling3D} from './ceiling3d';
 import {cooktopForWidth,cooktopPhysicalWidth} from './cooktopDimensions';
 import {makeDecorObject} from './decorObjectMeshes';
@@ -1799,6 +1800,13 @@ function buildBox3D(ctx: {
     mesh.position.set(bx+(c.x0+(x+X)/2)*CM,bodyBottomY+(y+Y)/2*CM,normalSign*(z+Z)/2*CM);
     mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
   };
+  if(box.customAssembly){
+    const customGrp=buildAssemblyPreviewGroup(box.customAssembly,CM);
+    customGrp.position.set(bx+bw/2,bodyBottomY,0);
+    customGrp.traverse(o=>{if((o as THREE.Mesh).isMesh){o.userData={...o.userData,kind:'box',wallId:wall.id,boxId:box.id};interactables.push(o as THREE.Object3D);}});
+    grp.add(customGrp);
+    return grp;
+  }
   if(box.cornerAssemblyOwnerId){for(const c of buildUnitCarcasses(box,wall,blockedZones,project.walls))for(const p of c.parts)if(p.kind==='plinth')renderDetailPlinth(c,p);return grp;}
   for(const p of islandBoardParts(box,wall,project.walls)){
     const [x,y,z,X,Y,Z]=p.stock,[[sx,sz],[ex,ez]]=p.panelSegmentXZ!;
