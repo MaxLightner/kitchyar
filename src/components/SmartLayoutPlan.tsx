@@ -42,10 +42,8 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
    return w&&pos?[{kind,w,pos,wcm:ob.width,fixed:!!actual,pinned:!!pin}]:[];
  });
  const points=[...walls.flatMap(w=>[{x:w.x1Cm,y:w.y1Cm},{x:w.x2Cm,y:w.y2Cm}]),{x:region.x,y:region.y},{x:region.x+region.width,y:region.y+region.height}],minX=Math.min(...points.map(p=>p.x))-12,maxX=Math.max(...points.map(p=>p.x))+12,minY=Math.min(...points.map(p=>p.y))-12,maxY=Math.max(...points.map(p=>p.y))+12;
- const rail=Math.min(102,size.w*.28),scale=Math.max(.05,Math.min((size.w-2*rail)/(maxX-minX),(size.h-42)/(maxY-minY))),ox=(size.w-(maxX-minX)*scale)/2-minX*scale,oy=(size.h-(maxY-minY)*scale)/2-minY*scale;
- const px=(p:{x:number;y:number})=>({x:p.x*scale+ox,y:p.y*scale+oy});
- const sorted=markers.map(m=>({...m,p:anchor(m.w,m.pos.centerCm,32)})).sort((a,b)=>a.p.x-b.p.x);
- const callouts=[sorted.slice(0,Math.ceil(sorted.length/2)),sorted.slice(Math.ceil(sorted.length/2))].flatMap((group,side)=>group.sort((a,b)=>a.p.y-b.p.y).map((m,i)=>({...m,side,tx:side?size.w-rail/2:rail/2,ty:(i+1)*size.h/(group.length+1)})));
+ const rail=25,scale=Math.max(.05,Math.min((size.w-2*rail)/(maxX-minX),(size.h-42)/(maxY-minY))),ox=(size.w-(maxX-minX)*scale)/2-minX*scale,oy=(size.h-(maxY-minY)*scale)/2-minY*scale;
+
 
  const displayMode=details.mode==='reference'?referenceDetails(preset??undefined).mode:details.mode;
  const island=details.island??defaultIslandPlan(project,region),pen=details.peninsula??{wallId:walls[0]?.id??'',side:'right' as const,length:120};
@@ -128,14 +126,13 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  {(w.openings??[]).map(o=>{const a=anchor(w,o.offsetX,0),b=anchor(w,o.offsetX+o.width,0);return <line key={o.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={o.kind==='window'?'#7dd3fc':'#f8fafc'} strokeWidth="9"/>;})}
  </g>)}
  {regionPreview&&<rect data-testid="smart-region-preview" x={regionPreview.x} y={regionPreview.y} width={regionPreview.width} height={regionPreview.height} fill="#059669" fillOpacity=".12" stroke="#047857" strokeWidth={2/scale} pointerEvents="none"/>}
- {dragPoint&&<g data-testid="smart-item-preview" transform={`translate(${dragPoint.x} ${dragPoint.y}) scale(${1/scale})`} pointerEvents="none">
+ {dragPoint&&(drag.current==='island'||drag.current==='peninsula'||drag.current==='dining'||!markers.some(m=>m.kind===drag.current))&&<g data-testid="smart-item-preview" transform={`translate(${dragPoint.x} ${dragPoint.y}) scale(${1/scale})`} pointerEvents="none">
    <circle r="10" fill="#4f46e5"/><text y="-15" textAnchor="middle" fontSize="13" fill="#312e81">{dragPoint.label}</text>
  </g>}
  {(project.columns??[]).map(c=><rect key={c.id} x={c.xCm-c.widthCm/2} y={c.yCm-c.depthCm/2} width={c.widthCm} height={c.depthCm} fill="#94a3b8"/>)}
- {markers.map(m=>{const p=anchor(m.w,m.pos.centerCm,32),a=anchor(m.w,m.pos.centerCm-m.wcm/2,0),b=anchor(m.w,0,0);
- return <g key={m.kind} data-plan-item={m.kind} style={{cursor:m.fixed?'default':'grab'}}><rect transform={`translate(${p.x} ${p.y}) rotate(${m.w.angle})`} x={-m.wcm/2} y={-27} width={m.wcm} height={54} rx={4} fill={colors[m.kind]} opacity={m.fixed?.8:.78} stroke={selected===m.kind?'#312e81':'white'} strokeWidth={selected===m.kind?3:1}/>
- 
-
+ {markers.map(m=>{const p=drag.current===m.kind&&dragPoint?dragPoint:anchor(m.w,m.pos.centerCm,32);
+ return <g key={m.kind} data-plan-item={m.kind} data-testid={drag.current===m.kind&&dragPoint?'smart-item-preview':undefined} style={{cursor:m.fixed?'default':'grab'}}><rect transform={`translate(${p.x} ${p.y}) rotate(${m.w.angle})`} x={-m.wcm/2} y={-27} width={m.wcm} height={54} rx={4} fill={colors[m.kind]} opacity={m.fixed?.8:.78} stroke={selected===m.kind?'#312e81':'white'} strokeWidth={selected===m.kind?3:1}/>
+ <text x={p.x} y={p.y} dy='.35em' textAnchor='middle' fontSize={Math.min(15/scale,m.wcm/4)} fontWeight='bold' fill='#fff' stroke='#334155' strokeWidth={.6/scale} paintOrder='stroke' pointerEvents='none'>{labels[m.kind]}</text>
  </g>;})}
  {((displayMode==='island'&&previewIsland)||(displayMode==='peninsula'&&previewPen))&&(()=>{
    const poly=islandFootprint((displayMode==='island'?previewIsland:previewPen)!);
@@ -157,7 +154,7 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  </g>}
  <rect data-region="resize" x={region.x+region.width-7/scale} y={region.y+region.height-7/scale} width={14/scale} height={14/scale} rx={2/scale} fill="#059669" stroke="white" strokeWidth={2/scale} style={{cursor:'nwse-resize'}}/>
  </g>
- {callouts.map(m=>{const p=px(m.p);return <g key={'label-'+m.kind} data-plan-item={m.kind} style={{cursor:m.fixed?'default':'grab'}}><path d={`M ${m.side?m.tx-rail/2+5:m.tx+rail/2-5} ${m.ty} L ${p.x} ${p.y}`} stroke={colors[m.kind]} strokeWidth="1.6" fill="none" pointerEvents="none"/><rect x={m.tx-rail/2+3} y={m.ty-13} width={rail-6} height="26" rx="5" fill="white" stroke={selected===m.kind?'#312e81':colors[m.kind]}/><text x={m.tx} y={m.ty+5} fontSize="15" textAnchor="middle" fontWeight="bold" fill="#1e293b">{labels[m.kind]}</text></g>;})}
+
  </svg>
  {missing.length>0&&<div className="flex items-center gap-1.5 flex-wrap text-xs text-amber-900">
    <span>محل معتبر پیدا نشد</span>

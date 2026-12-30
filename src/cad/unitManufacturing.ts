@@ -126,6 +126,18 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
       // aperture at the bottom, with independent sides and roof.
       .filter(p=>!(unit.kind==='sink'&&p.kind==='fiber')&&!(unit.kind==='hood-hidden'&&p.kind==='floor')&&!(unit.kind==='oven'&&(p.kind==='fiber'||box.type==='base'&&p.id==='top-front')));
     const w=x1-x0;
+    // An exposed outer tall end is a continuous board down to the floor, not a floating carcass.
+    if((box.type==='tall'||box.type==='closet')&&box.plinth>0&&box.elevY<.05){
+      for(const side of ['left','right'] as const){
+        const edge=box.offsetX+(side==='left'?unit.startCm:unit.endCm);
+        if(side==='left'?unit.startCm>.05:unit.endCm<box.width-.05)continue;
+        const adjacent=wall.boxes.some(q=>q.id!==box.id&&q.elevY<box.plinth+.1&&q.elevY+q.height>box.plinth&&Math.abs((side==='left'?q.offsetX+q.width:q.offsetX)-edge)<1.5);
+        const part=parts.find(p=>p.kind==='side-'+side);
+        if(adjacent||!part)continue;
+        const stock=part.stock;const extension:StockCuboid=[stock[0],-box.plinth,stock[2],stock[3],0,stock[5]];
+        part.stock=[stock[0],-box.plinth,stock[2],stock[3],stock[4],stock[5]];part.solids.push(extension);
+      }
+    }
     if(sharedLeft){const i=parts.findIndex(p=>p.kind==='side-left');if(i>=0)parts.splice(i,1);}
     if(sharedRight){
       const side=parts.find(p=>p.kind==='side-right');
@@ -202,6 +214,13 @@ export function buildUnitCarcasses(box:CabinetBox,wall:Wall,zones:BlockedZone[]=
     }
     return {unit,x0,x1,parts};
   });
+  // A chimney hood is an open service bay, but owns a real overhead closing panel.
+  for(const unit of units.filter(u=>u.kind==='hood')){
+    const h=box.height-box.plinth-box.countertopCm,t=CABINET_BOARD_CM;
+    if(h<2*t)continue;
+    const stock:StockCuboid=[0,h-t,0,unit.widthCm,h,Math.max(12,box.depth-2)];
+    result.push({unit,x0:unit.startCm,x1:unit.endCm,parts:[{id:'hood-roof',kind:'roof',stock,solids:[stock],grooves:[]}]});
+  }
   appendContinuousPlinth(box,wall,zones,result,allWalls);
   if(result.length)result[0].parts.push(...buildFrameParts(box,result[0].x0,units.filter(u=>u.kind==='hood'||u.kind==='machine').map(u=>({start:u.startCm,end:u.endCm}))));
   return result;

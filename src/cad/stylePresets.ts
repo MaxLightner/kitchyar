@@ -30,6 +30,7 @@ export interface KitchenStylePreset {
   approximation?: string;
   floorFinish?: BacksplashFinishId | CountertopFinishId;
   upperDoorStyle?: DoorStyle;
+  displayGlassStyle?: 'glass'|'glass-grid';
   tallDoorStyle?: DoorStyle;
   upperHandleStyle?: HandleStyle;
   handleFinish?: LibraryHandleFinishId;

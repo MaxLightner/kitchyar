@@ -102,3 +102,21 @@ export function decorateKitchen(project:ProjectState,clear=false){
  }
  return okDetail(next,next.decorObjects.length+' شیء تزئینی در محل مناسب اضافه شد');
 }
+
+/** Move a real placed accessory on its own supporting surface; reject unsafe footprints. */
+export function transformDecor(project:ProjectState,id:string,action:'left'|'right'|'front'|'back'|'rotate'|'mirror'){
+ const next=structuredClone(project),o=next.decorObjects?.find(q=>q.id===id);
+ const wall=next.walls.find(w=>w.boxes.some(b=>b.id===o?.boxId)),b=wall?.boxes.find(b=>b.id===o?.boxId),m=o&&resolveDecorModel(o.kind,o.assetId);
+ if(!o||!wall||!b||!m)return {ok:false,next:project,message:'دکور پیدا نشد'};
+ if(action==='mirror'){o.mirrored=!o.mirrored;return okDetail(next,'دکور آینه شد');}
+ if(action==='rotate')o.rotation=(o.rotation??0)+Math.PI/2;
+ else if(action==='left')o.xCm-=5;else if(action==='right')o.xCm+=5;else if(action==='front')o.zCm+=5;else o.zCm-=5;
+ if(o.surface==='countertop'){
+   const rotated=Math.abs(Math.sin(o.rotation??0))>.5,hw=(rotated?m.d:m.w)/2,hd=(rotated?m.w:m.d)/2,x=b.offsetX+o.xCm;
+   const host=wall.boxes.find(q=>q.type==='base'&&q.countertopCm>0&&q.elevY+q.height===b.elevY+b.height&&x-hw>=q.offsetX&&x+hw<=q.offsetX+q.width&&o.zCm-hd>=0&&o.zCm+hd<=q.depth);
+   if(!host||wall.appliances.some(a=>(a.kind==='sink'||a.kind==='gas')&&x-hw<a.offsetX+a.width+5&&x+hw>a.offsetX-5))return {ok:false,next:project,message:'این محل روی صفحه آزاد نیست'};
+   for(const q of next.decorObjects??[]){if(q.id===id||q.surface!=='countertop')continue;const qb=wall.boxes.find(k=>k.id===q.boxId),qm=resolveDecorModel(q.kind,q.assetId);if(!qb||!qm)continue;if(Math.abs(x-qb.offsetX-q.xCm)<hw+qm.w/2&&Math.abs(o.zCm-q.zCm)<hd+qm.d/2)return {ok:false,next:project,message:'با دکور دیگر تداخل دارد'};}
+   o.boxId=host.id;o.xCm=x-host.offsetX;
+ }else if(action!=='rotate')return {ok:false,next:project,message:'جابجایی مستقیم فعلاً برای دکور روی صفحه است'};
+ return okDetail(next,'دکور جابه‌جا شد');
+}

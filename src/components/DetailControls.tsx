@@ -2,7 +2,7 @@ import {applyCornerDetail,applyDecorDetail,selectedBox,selectedCorner,type Detai
 import {createPeninsula,createTallSideDecor,editIsland,editIslandEdge,islandPrimary,edgeOf} from '../cad/islandLayout';
 import type {IslandEdge,IslandEdgeKind} from '../cad/types';
 import {useEffect,useState} from 'react';
-import {decorateKitchen} from '../cad/decorObjects';
+import {decorateKitchen,transformDecor} from '../cad/decorObjects';
 import type {ProjectState} from '../cad/types';
 export type DetailTab='corner'|'decor'|'island'|'accessories';
 export function DetailControls({project,tab,onTab,onClose,onApply,onDrawIsland,selectedEdge,onEdge}:{project:ProjectState;tab:DetailTab;onTab:(t:DetailTab)=>void;onClose:()=>void;onApply:(fn:(p:ProjectState)=>DetailResult)=>void;onDrawIsland:()=>void;selectedEdge?:IslandEdge;onEdge?:(edge:IslandEdge)=>void}){
@@ -62,7 +62,7 @@ export function DetailControls({project,tab,onTab,onClose,onApply,onDrawIsland,s
         {!o.attached&&([['left','←'],['right','→'],['up','↑'],['down','↓']] as const).map(([a,l])=><span key={a}>{btn(l,apply(p=>editIsland(p,a)))}</span>)}
       </>}
     </>}
-    {tab==='accessories'&&<>{btn('چیدمان خودکار',apply(p=>decorateKitchen(p)))}{btn('پاک‌کردن تزئینات',apply(p=>decorateKitchen(p,true)),!project.decorObjects?.length)}</>}
+    {tab==='accessories'&&<>{btn('چیدمان خودکار',apply(p=>decorateKitchen(p)))}{btn('پاک‌کردن تزئینات',apply(p=>decorateKitchen(p,true)),!project.decorObjects?.length)}{project.decorObjects?.filter(o=>o.surface==='countertop').map((o,i)=><div key={o.id} className='flex flex-wrap items-center gap-1 rounded border p-1 text-xs'><span className='font-bold'>دکور {i+1}</span>{(['left','right','front','back','rotate','mirror'] as const).map((a,j)=><button key={a} type='button' aria-label={['چپ','راست','جلو','عقب','چرخش','آینه'][j]} className='border rounded px-2 py-1' onClick={apply(p=>transformDecor(p,o.id,a))}>{['←','→','↓','↑','↻','⇋'][j]}</button>)}</div>)}</>}
     </div>
   </div>
  </div>;

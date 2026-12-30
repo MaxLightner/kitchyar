@@ -234,3 +234,17 @@ export function islandSlab(w:Wall,all:Wall[]){
  const host=w.island.attached&&all.find(q=>q.id===w.island!.attached!.wallId)?.boxes.find(x=>x.id===w.island!.attached!.boxId);
  return {attachInset:host&&w.island.attached?.mode!=='return'?host.depth:0,width:w.length,depth:Math.max(...w.boxes.map(x=>x.depth))+2,back:other?Math.max(...other.boxes.map(x=>x.depth))+2:w.island.overhangCm,top:b.elevY+b.height,thickness:b.countertopCm};
 }
+
+/** Transform the whole free island, not independent cabinet meshes. */
+export function transformIsland(project:ProjectState,action:'rotate'|'mirror'):DetailResult{
+ const next=structuredClone(project),{wall}=selectedBox(next);
+ if(!wall?.island||wall.island.attached||wall.island.sideDecor)return failDetail(project,'ابتدا جزیره آزاد را انتخاب کنید');
+ const w=islandPrimary(next,wall),o=w.island!;
+ if(o.attached)return failDetail(project,'اپن متصل قابل چرخش آزاد نیست');
+ if(action==='rotate'){
+   const footprint=islandFootprint(w),cx=footprint.reduce((n,p)=>n+p.x,0)/footprint.length,cy=footprint.reduce((n,p)=>n+p.y,0)/footprint.length;
+   const rotate=(x:number,y:number)=>({x:cx-y+cy,y:cy+x-cx});
+   const a=rotate(w.x1Cm,w.y1Cm),b=rotate(w.x2Cm,w.y2Cm);w.x1Cm=a.x;w.y1Cm=a.y;w.x2Cm=b.x;w.y2Cm=b.y;w.angle=(w.angle+90)%360;
+ }else{w.flipSide=w.flipSide===-1?1:-1;}
+ synchronizeIslandGroups(next);select(next,w);return outcome(project,next,w,'تبدیل جزیره اعمال شد');
+}

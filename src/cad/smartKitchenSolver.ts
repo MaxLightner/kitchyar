@@ -386,6 +386,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
           else{wall.appliances=wall.appliances.filter(a=>a.id!==machine.id);syncedAppliances++;}
         }
         for(const app of wall.appliances.filter(a=>a.boxId===box.id&&a.smartGenerated&&['sink','gas'].includes(a.kind))){
+          if(options.pins?.[app.kind as 'gas'|'sink'])continue;
           const original=app.offsetX;
           const usable=getBoxEquipmentFrontSpan(box,zones);
           const cost=(w:Wall,b:CabinetBox,x:number)=>smartFrontBalanceCost(b,w,zones)+Math.abs(x-original)*.18;
@@ -397,6 +398,8 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
             const trial=structuredClone(wall),b=trial.boxes.find(q=>q.id===box.id)!;
             const move=moveApplianceHierarchically(trial,next.walls.map(w=>w.id===wall.id?trial:w),app.id,x,next.cornerOwners,{exact:true});
             if(!move||Math.abs(move.offsetX-x)>.05)continue;
+            if(app.kind==='gas'&&trial.boxes.some(q=>q.type==='fridge'&&x<q.offsetX+q.width+40&&x+app.width>q.offsetX-40))continue;
+            if(trial.appliances.some(a=>a.kind===(app.kind==='gas'?'sink':'gas')&&x<a.offsetX+a.width+30&&x+app.width>a.offsetX-30))continue;
             if(app.kind==='sink'){
               const shifted=trial.appliances.find(a=>a.id===app.id)!;
               // Never introduce tray overlap merely to equalize fronts.
@@ -474,7 +477,7 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
         for(const bay of bays) {
           const existing=box.doors.filter(d=>d.startCm<bay.end-.05&&d.startCm+d.widthCm>bay.start+.05);
           if(existing.length){
-            if(box.wardrobePlan||box.linkedToBoxId||bay.kind==='corner'||bay.kind==='oven'||isVoidUnit(bay)||frontsCoverSpan(existing,bay.start,bay.end))continue;
+            if(box.wardrobePlan||box.linkedToBoxId||bay.kind==='corner'||bay.kind==='oven'||isVoidUnit(bay)||frontsCoverSpan(existing,bay.start,bay.end)&&existing.every(d=>d.kind!=='door'||d.widthCm<=MAX_DOOR_CM+.05||d.hardwareKind==='pantry-pullout'))continue;
             const ids=new Set(existing.map(d=>d.id));
             box.doors=box.doors.filter(d=>!ids.has(d.id));box.handles=box.handles.filter(h=>!ids.has(h.doorId));
           }
@@ -584,6 +587,11 @@ export function applySmartKitchenDesign(project: ProjectState, options: SmartShe
     synchronizeLiveUnitLayouts(project,next,project);
     const styled=applyKitchenStylePreset(next,preset,true,undefined,true);
     if(styled){next=styled.next;changedBoxes++;}
+  }
+  // Reference glass is a distinct display accent, not a finish applied to every front.
+  if(preset?.displayGlassStyle){
+    const candidates=next.walls.flatMap(w=>w.boxes.filter(b=>b.smartGenerated&&['wall','wall-deep','tall'].includes(b.type)&&boxInKitchenRegion(w,b,options.details?.region)&&!b.linkedToBoxId&&!b.decor).flatMap(b=>(b.units??[]).filter(u=>u.kind==='cabinet'&&!u.applianceIds.length).map(u=>({b,u,doors:b.doors.filter(d=>d.unitId===u.id&&d.kind==='door'&&d.widthCm>=40&&d.widthCm<=60)})))).filter(c=>c.doors.length).sort((a,b)=>Number(a.b.type==='tall')-Number(b.b.type==='tall')||b.doors.length-a.doors.length);
+    const choice=candidates[0];if(choice){for(const d of choice.doors)d.doorStyle=preset.displayGlassStyle;changedBoxes++;}
   }
   changedBoxes+=applySmartFrames(next,preset,options.details?.region);
   if(options.details?.countertop)next.countertopFinish=options.details.countertop;

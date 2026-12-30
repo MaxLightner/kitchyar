@@ -1,3 +1,5 @@
+import {deleteApplianceHierarchically,deleteBoxHierarchically} from './doorRules';
+import {synchronizeLiveUnitLayouts} from './liveUnitLayout';
 import { logDiagnostic } from '../utils/diagnostics';
 import { uid } from './doorRules';
 import { buildPresetProject, PresetMode } from './presets';
@@ -192,7 +194,7 @@ export function upsertProjectRecord(
   return upsertProjectRecordResult(list, id, name, state, preferredMode).list;
 }
 
-export function createRevisionRecord(source: SavedProjectRecord, list: SavedProjectRecord[], mode: '2d' | '3d' | 'ar'): SavedProjectRecord {
+export function createRevisionRecord(source: SavedProjectRecord, list: SavedProjectRecord[], mode: '2d' | '3d' | 'ar', options:{walls:boolean;equipment:boolean}={walls:true,equipment:true}): SavedProjectRecord {
   const group = source.projectGroupId || source.id;
   const revision = Math.max(1, ...list.filter(p => (p.projectGroupId || p.id) === group).map(p => p.revision || 1)) + 1;
   const record = createProjectRecord(source.name, mode);
@@ -201,11 +203,19 @@ export function createRevisionRecord(source: SavedProjectRecord, list: SavedProj
   record.address = source.address;
   record.projectGroupId = group;
   record.revision = revision;
-  record.state.walls = source.state.walls.map(w => ({ ...JSON.parse(JSON.stringify(w)), boxes: [], appliances: [], openings: JSON.parse(JSON.stringify(w.openings ?? [])) }));
-  record.state.columns = JSON.parse(JSON.stringify(source.state.columns ?? []));
-  record.state.arCalibration = source.state.arCalibration ? JSON.parse(JSON.stringify(source.state.arCalibration)) : undefined;
-  record.state.activeWallId = record.state.walls[0]?.id || null;
-  record.wallCount = record.state.walls.length;
+  if(options.walls){
+    record.state=structuredClone(source.state);
+    if(!options.equipment){
+      for(const w of record.state.walls){
+        for(const a of [...w.appliances])deleteApplianceHierarchically(w,a.id);
+        for(const b of [...w.boxes])if(b.type==='fridge')deleteBoxHierarchically(w,b.id);
+      }
+      synchronizeLiveUnitLayouts(source.state,record.state,source.state);
+    }
+    record.state.activeWallId=record.state.walls[0]?.id||null;
+    record.state.activeBoxId=null;record.state.selectedDoorId=null;record.state.selectedApplianceId=null;record.state.selectedUnit=null;record.state.selectedDiningId=null;
+  }
+  Object.assign(record,summarizeState(record.state));
   return record;
 }
 

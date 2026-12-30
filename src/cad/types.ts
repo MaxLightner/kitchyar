@@ -242,7 +242,7 @@ export type IslandEdge='front'|'back'|'left'|'right';
 export type IslandEdgeKind='doors'|'panel'|'waterfall'|'decor'|'breakfast'|'open';
 export interface IslandEdgeSpec {kind:IslandEdgeKind;extensionCm?:number}
 export interface IslandSettings {groupId:string;overhangCm:number;waterfallLeft:boolean;waterfallRight:boolean;finished:boolean;attached?:{wallId:string;boxId:string;side:'left'|'right';mode?:'side'|'return'};secondary?:boolean;sideDecor?:boolean;edges?:Partial<Record<IslandEdge,IslandEdgeSpec>>;edgeModule?:{parentWallId:string;edge:IslandEdge};frontBackup?:{boxId:string;doors:DoorUnit[];handles:CabinetBox['handles'];shelves:CabinetBox['shelves'];unitDividers:number[];units?:CabinetUnit[];liveUnitLayout?:boolean;decor?:CabinetDecor}[]}
-export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:DecorKind;assetId?:string;rotation?:number;surface:'countertop'|'shelf'|'floor';color:string}
+export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:DecorKind;assetId?:string;rotation?:number;mirrored?:boolean;surface:'countertop'|'shelf'|'floor';color:string}
 export interface CabinetBox {
   decor?:CabinetDecor;
   id: string;
@@ -353,6 +353,7 @@ export interface WallOpening {
 export type DiningSeats = 2 | 4 | 6 | 8;
 
 interface FloorFurniturePosition {
+  mirrored?:boolean;
   id: string;
   xCm: number;
   yCm: number;

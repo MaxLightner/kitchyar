@@ -1,7 +1,7 @@
 name: Product consolidation checks
 on:
   push:
-    branches: [fix/product-consolidation-20261230]
+    branches: [fix/product-consolidation-20261230, fix/kitchyar-smart-layout-20261230]
   pull_request:
   workflow_dispatch:
 permissions:

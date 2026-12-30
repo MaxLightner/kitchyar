@@ -66,7 +66,7 @@ function ResearchCard({ reference, selected, browseOnly, onSelect }: {reference:
           درب زمینی: {DOOR_STYLE_META[preset.doorStyle].shortLabel} · هوایی: {DOOR_STYLE_META[preset.upperDoorStyle??preset.doorStyle].shortLabel}<br/>
           دستگیره: {HANDLE_STYLES.find(s=>s.id===preset.handleStyle)?.label} {libraryHandleFinishes.find(f=>f.id===preset.handleFinish)?.name} · هود {preset.defaultHoodKind==='hidden'?'مخفی':'اکسپوز'}
         </div>
-        <p className="text-xs leading-5 text-amber-800">{preset.approximation}</p>
+        
         <a href={reference.sourceUrl} target="_blank" rel="noopener noreferrer"
           className="text-[13px] font-bold text-indigo-700 hover:underline break-words inline-flex items-center gap-1">
           <ExternalLink className="w-3.5 h-3.5 shrink-0" /> {reference.sourceTitle}
@@ -142,13 +142,13 @@ export const StyleGalleryModal: React.FC<StyleGalleryModalProps> = ({
         </header>
 
         <div role="tablist" aria-label="سبک آشپزخانه" className="shrink-0 border-b border-slate-200 px-3 py-2 sm:px-4">
-          <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">
-            {STYLE_FAMILIES.filter(tab=>!smartDesign||tab.id!=='classic').map(tab => (
+          <div className="grid grid-flow-col auto-cols-fr gap-0.5 rounded-lg bg-slate-100 p-0.5">
+            {STYLE_FAMILIES.map(tab => (
               <button key={tab.id} id={'style-tab-' + tab.id} data-testid={'style-category-' + tab.id}
                 type="button" role="tab" aria-label={tab.title} aria-selected={activeFamily === tab.id}
                 aria-controls="style-category-panel" disabled={applying}
                 onClick={() => selectCategory(tab.id)}
-                className={'flex-1 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-bold transition ' +
+                className={'min-w-0 whitespace-nowrap rounded-md px-0.5 py-2 text-[10px] sm:text-xs font-bold transition ' +
                   (activeFamily === tab.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 hover:bg-white')}>
                 {tab.label}
               </button>

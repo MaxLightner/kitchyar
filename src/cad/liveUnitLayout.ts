@@ -228,7 +228,7 @@ export function liveBayFronts(bay: LiveBay, style: DoorStyle = 'flat', box?: Cab
   if (bay.kind==='pantry') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'door',hardwareKind:'pantry-pullout'}];
   if (bay.kind==='lift' || bay.kind==='dish-rack'||bay.kind==='hood-hidden') return [{...common,id:uid('door'),startCm:bay.start,widthCm:w,kind:'lift',drawerRatios:box?getWallHorizontalDrawerRatios(box):[]}];
   const needed=Math.max(1,Math.ceil((w-EPS)/MAX_DOOR_CM));
-  const count=bay.kind==='sink'&&w/needed>=MIN_DOOR_CM-EPS?needed:w>=80-EPS?2:1;
+  const count=Math.max(needed,w>=80-EPS?2:1);
   // Sink fronts must remain hinged even where a drawer would be attractive.
   // A 60–80cm sink uses an unequal/dual opening rather than drawers over plumbing.
   return Array.from({length:count},(_,i)=>{
@@ -365,7 +365,7 @@ function reflowBox(box: CabinetBox, wall: Wall, zones: BlockedZone[], before?: C
     const frontArea=b.corner?{s:b.corner.blindSide==='left'?b.start+b.corner.blindCm+(b.corner.key?CORNER_FILLER_CM:0):b.start,e:b.corner.blindSide==='right'?b.end-b.corner.blindCm-(b.corner.key?CORNER_FILLER_CM:0):b.end}:{s:b.start,e:b.end};
     const valid=(d:DoorUnit)=>d.startCm>=frontArea.s-EPS&&d.startCm+d.widthCm<=frontArea.e+EPS;
     const requiresCoverage=isLiveRun(box)&&!box.wardrobePlan&&!b.corner&&b.kind!=='oven';
-    const complete=(ds:DoorUnit[])=>!requiresCoverage||frontsCoverSpan(ds,frontArea.s,frontArea.e)&& (b.kind!=='sink'||ds.every(d=>d.kind==='door'&&!d.drawerBand&&d.hardwareKind!=='pantry-pullout'));
+    const complete=(ds:DoorUnit[])=>!requiresCoverage||frontsCoverSpan(ds,frontArea.s,frontArea.e)&&ds.every(d=>d.kind!=='door'||d.widthCm<=MAX_DOOR_CM+EPS||d.hardwareKind==='pantry-pullout')&& (b.kind!=='sink'||ds.every(d=>d.kind==='door'&&!d.drawerBand&&d.hardwareKind!=='pantry-pullout'));
     const exactOld=!!old&&Math.abs(old.startCm-b.start)<EPS&&Math.abs(old.endCm-b.end)<EPS&&JSON.stringify(old.corner)===JSON.stringify(b.corner);
     // A front belongs to its unit, not a coordinate range. A moving gas
     // drawer (or temporary pantry) must not seed new ordinary fronts in a
