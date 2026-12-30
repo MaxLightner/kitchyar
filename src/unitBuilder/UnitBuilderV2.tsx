@@ -132,7 +132,7 @@ export function UnitBuilderV2({
     }));
 
   return (
-    <div dir="rtl" className="fixed inset-0 z-[120] flex flex-col bg-slate-50 text-slate-900">
+    <div data-testid="unit-builder" dir="rtl" className="fixed inset-0 z-[120] flex flex-col bg-slate-50 text-slate-900">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-3 shadow-sm">
         <div>
           <strong className="text-base">کارگاه یونیت سفارشی V2</strong>
