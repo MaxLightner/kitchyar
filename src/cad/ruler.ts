@@ -8,7 +8,7 @@ export interface MeasurePoint {
   x: number; y: number; z: number;
   wallId?: string; boxId?: string; doorId?: string; appId?: string; localX?: number;
   edge?: 'left' | 'right' | 'top' | 'bottom';
-  plan?: boolean; wallSurface?: boolean;
+  plan?: boolean; wallSurface?: boolean; cornerKey?: string;
   heightSeam?: {doorId:string;y:number};
 }
 export const measureDistance = (a: MeasurePoint, b: MeasurePoint) => Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);

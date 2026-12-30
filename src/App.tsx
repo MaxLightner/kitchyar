@@ -9,6 +9,7 @@ import {defaultKitchenRegion} from './cad/kitchenRegion';
 import {SmartLayoutPlan} from './components/SmartLayoutPlan';
 import {referenceDetails,type SmartPins,type SmartDetails} from './cad/smartDetailPlanning';
 import {UnitPlacementPicker,type PlacementCategory,type ClosetPreset,type DetailPlacement} from './components/UnitPlacementPicker';
+import { CornerLengthsDialog, type CornerLeg } from './components/CornerLengthsDialog';
 import {DetailControls,type DetailTab} from './components/DetailControls';
 import {createIsland,createPeninsula,islandPrimary} from './cad/islandLayout';
 import type {IslandEdge} from './cad/types';
@@ -36,7 +37,7 @@ import { ToolOptionBar } from './components/ToolOptionBar';
 import type { CabinetTextureId, DiningSeats, FloorFurniture, FloorFurnitureKind } from './cad/types';
 import { snapDiningPosition } from './cad/diningLayout';
 import { useProjectHistory } from './hooks/useProjectHistory';
-import { isLiveRun } from './cad/liveUnitLayout';
+import { initialSimpleClosetFronts, isLiveRun } from './cad/liveUnitLayout';
 import { applianceSupport } from './cad/sinkGeometry';
 import { getStorageFailure, STORAGE_STATUS_EVENT } from './cad/projectStorage';
 import { logDiagnostic, setDiagnosticContext } from './utils/diagnostics';
@@ -196,10 +197,15 @@ import { StyleGalleryModal } from './components/StyleGalleryModal';
 import { ToolGuideHost } from './components/CursorToolPreview';
 import { TopBar, ViewMode } from './components/TopBar';
 import { UnitBuilder } from './components/UnitBuilder';
-import { applyUnitDesign } from './cad/wardrobeDesign';
+import { applyUnitDesign, type UnitDesignAction } from './cad/wardrobeDesign';
 import { CutMaster } from './components/CutMaster';
 import { resizeUnitDividerWithDoorsSync } from './cad/doorRules';
 import { WelcomeScreen } from './components/WelcomeScreen';
+
+type CornerLengthsDraft = {
+  action: Extract<UnitDesignAction,{kind:'corner-wardrobe'}>;
+  legs: [CornerLeg, CornerLeg];
+};
 
 const STORAGE_KEY = 'cabinet_cad_project_v2';
 
@@ -378,6 +384,7 @@ export default function App() {
   const [applyAll, setApplyAll] = useState(false);
   const [cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'>('base');
   const [workshop, setWorkshop] = useState<'units' | 'corner' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
+  const [cornerLengths, setCornerLengths] = useState<CornerLengthsDraft | null>(null);
   useEffect(()=>{sessionStorage.removeItem('kitchyar-resume-cut');},[]);
   const { project, committedProject, hasDraft, hasPendingDraft, canUndo, canRedo, confirmDraft, cancelDraft, commitCalibration, getCommittedProject, setProject, commitState, resetHistory, travelHistory, getProject, completeWallDraft } = useProjectHistory(initialProject);
   const rulers=project.measureRulers??[];
@@ -1147,6 +1154,44 @@ export default function App() {
     if(drawBoth){setDrawBoth(false);setDrawBoxKind(kind==='base'?'wall':'base');}
     else if(drawBoxKind!==kind){setDrawBoth(true);setDrawBoxKind('base');}
   };
+  const openCornerLengths = (cornerKey: string, owner?: CabinetBox) => {
+    const source=getProject();
+    const junction=detectCornerJunctions(source.walls,source.cornerOwners).find(j=>j.key===cornerKey);
+    const a=source.walls.find(w=>w.id===junction?.wallAId);
+    const b=source.walls.find(w=>w.id===junction?.wallBId);
+    if(!a||!b)return showToast('دو دیوار متصل برای کنج انتخاب کنید');
+    const depthA=owner?.depth??BOX_PRESETS.base.depth;
+    const depthB=owner?.cornerAssembly?.returnDepthCm??BOX_PRESETS.base.depth;
+    const lengthA=owner?.width??Math.min(a.length,depthB+40);
+    const lengthB=owner?.cornerAssembly?.returnLengthCm??Math.min(b.length,depthA+40);
+    const leg=(wall:Wall,depth:number,length:number):CornerLeg=>({
+      name:wall.name,length,min:depth+35,max:Math.min(wall.length,depth+60)
+    });
+    const legs:[CornerLeg,CornerLeg]=[leg(a,depthB,lengthA),leg(b,depthA,lengthB)];
+    if(legs.some(side=>side.min>side.max))return showToast('طول یکی از دیوارها برای قرارگیری کنج L کافی نیست');
+    const tier=owner?.type;
+    setCornerLengths({legs,action:{
+      kind:'corner-wardrobe',cornerKey,lengthA,lengthB,depthA,depthB,shape:'L',
+      tier:tier==='wall'||tier==='tall'||tier==='closet'?tier:'base',
+      height:owner?.height??source.settings?.baseHeightCm??BOX_PRESETS.base.height,
+      shelfCount:owner?.cornerAssembly?.shelfCount??1,
+      ownerBoxId:owner?.id
+    }});
+  };
+
+  const editCornerLengths = (boxId:string) => {
+    const source=getProject();
+    const wall=source.walls.find(w=>w.boxes.some(b=>b.id===boxId));
+    const owner=wall?.boxes.find(b=>b.id===boxId);
+    const corner=owner?.cornerAssembly;
+    if(corner?.shape!=='L'||!owner||!wall)return;
+    const other=source.walls.find(w=>w.boxes.some(b=>b.id===corner.returnBoxId&&b.cornerAssemblyOwnerId===boxId));
+    const junction=detectCornerJunctions(source.walls,source.cornerOwners)
+      .find(j=>j.wallAId===wall.id&&j.wallBId===other?.id);
+    if(junction)openCornerLengths(junction.key,owner);
+    else showToast('اتصال دو ضلع کنج پیدا نشد');
+  };
+
   const captureDetail:RulerGesture=(hit,phase)=>{
     if(phase!=='end'||!hit||tool!=='cab-draw'||!detailPlacement)return;
     const source=getProject();
@@ -1159,12 +1204,16 @@ export default function App() {
       if(r.ok){peninsulaStart.current=null;commitState(r.next,true,source);}showToast(r.message);return;
     }
     const wall=source.walls.find(w=>w.id===hit.wallId),v=wall&&getWallVectors(wall);
-    if(!wall||!v){showToast('روی یونیت موردنظر بزنید');return;}
+    const pickEmptyCorner=()=>{
+      if(detailPlacement==='L'&&hit.cornerKey)openCornerLengths(hit.cornerKey);
+      else showToast(detailPlacement==='L'?'نشانگر کنج داخلی را در پلان لمس کنید':'روی یونیت موردنظر بزنید');
+    };
+    if(!wall||!v){pickEmptyCorner();return;}
     const x=(hit.x-wall.x1Cm)*v.tx+(hit.z-wall.y1Cm)*v.ty;
     // In plan view an upper cabinet can cover the floor run under the pointer.
     const floorHost=hit.plan&&detailPlacement==='peninsula';
     const box=wall.boxes.find(b=>b.id===hit.boxId&&(!floorHost||b.type==='base'||b.type==='tall'))??wall.boxes.find(b=>x>=b.offsetX-.1&&x<=b.offsetX+b.width+.1&&(hit.plan?(b.type==='base'||b.type==='tall'):hit.y>=b.elevY&&hit.y<=b.elevY+b.height));
-    if(!box){showToast('روی یونیت موردنظر بزنید');return;}
+    if(!box){pickEmptyCorner();return;}
     const unit=pickUnitAt(box,wall,x-box.offsetX);
     const selected={...source,activeWallId:wall.id,activeBoxId:box.id,selectedUnit:unit,selectedDoorId:hit.doorId??null,selectedApplianceId:null};
     if(detailPlacement==='peninsula'){
@@ -1183,6 +1232,9 @@ export default function App() {
     const axis=createFreestandingRun(next,kind,start,end,drawCornerSide);
     if(!axis)return false;
     next.walls.push(axis);next.activeWallId=axis.id;next.activeBoxId=axis.boxes[0].id;
+    if(kind==='tall'&&placementCategory==='closet'&&closetPreset==='simple'){
+      axis.boxes[0].doors=initialSimpleClosetFronts(axis.boxes[0],axis,[]);
+    }
     next.selectedDoorId=null;next.selectedApplianceId=null;next.selectedShelfId=null;next.selectedUnit=null;next.selectedUnitDivider=null;
     commitState(next,true);return true;
   };
@@ -1196,6 +1248,7 @@ export default function App() {
     const next = cloneProject(current);
     const kinds:BoxKind[]=drawBoth&&placementCategory==='cabinet'?['base','wall']:[kind];
     let firstWallId:string|null=null,firstBoxId:string|null=null,total=0;
+    const simpleClosets: {box:CabinetBox;wall:Wall}[]=[];
     for(const kind of kinds){
     const placement = resolveCabinetPlacement(next, segments, kind, suggestedOwners, flipOverrides);
     if (!placement.segments.length) {
@@ -1230,7 +1283,10 @@ export default function App() {
         if(ref&&ref.elevY+ref.height<=wall.height){box.elevY=ref.elevY;box.height=ref.height;}
       }
       wall.boxes.push(box);
-      if (kind === 'tall') carveBoxesForPlacedBox(wall, box);
+      if (kind === 'tall') {
+        carveBoxesForPlacedBox(wall, box);
+        if(placementCategory==='closet'&&closetPreset==='simple')simpleClosets.push({box,wall});
+      }
       firstBoxId ??= box.id;
     }
     for (const wallId of new Set(placement.segments.map(segment => segment.wallId))) {
@@ -1239,6 +1295,9 @@ export default function App() {
     }
     }
     if(!total||!firstWallId)return false;
+    for(const {box,wall} of simpleClosets){
+      box.doors=initialSimpleClosetFronts(box,wall,getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners));
+    }
     next.activeWallId = firstWallId;
     next.activeBoxId = firstBoxId;
     next.selectedDoorId = null;
@@ -1248,7 +1307,9 @@ export default function App() {
     next.selectedHandleId = null;
     commitState(next, true);
     if (viewMode === '2d') fitWallToView(next.walls.find(w => w.id === next.activeWallId) || null);
-    showToast(total > 1 ? 'کابینت‌ها اضافه شدند' : 'باکس جدید اضافه شد');
+    showToast(simpleClosets.some(({box})=>!box.doors.length)
+      ? 'کمد اضافه شد؛ برای در لولایی حداقل ۴۰ سانتی‌متر عرض آزاد لازم است'
+      : total > 1 ? 'کابینت‌ها اضافه شدند' : 'باکس جدید اضافه شد');
     return true;
   };
 
@@ -3667,7 +3728,7 @@ export default function App() {
     );
   }
 
-  const dialogOpen = Boolean(fixturesOpen || newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null || pendingTransition!==null);
+  const dialogOpen = Boolean(cornerLengths || fixturesOpen || newProjectDraft || measurement || confirmModal || hiddenHandleWarnModal || stylePromptModal?.open || settingsOpen || styleGalleryOpen || smartEquipment!==null || smartReport!==null || pendingTransition!==null);
   const setBoxAppearance = (patch: { color?: string; texture?: CabinetTextureId } & SurfaceFinishPatch) => {
     if (!activeBox || activeBox.type === 'fridge') return;
     commitState(prev => ({...prev, walls: prev.walls.map(w => ({...w, boxes: w.boxes.map(b => b.type !== 'fridge' && (applyAll || b.id === activeBox.id) ? {...b,...patch} : b)}))}), true);
@@ -4860,6 +4921,15 @@ export default function App() {
         </section>
       </div>}
       {smartEquipment!==null&&smartStylePicker&&<StyleGalleryModal smartDesign onApplyStyle={preset=>{setSmartStyle(preset);setSmartModelConflict('');setSmartDetails(d=>({...d,decor:referenceDetails(preset).decor}));setSmartStylePicker(false);}} onClose={()=>setSmartStylePicker(false)}/>}
+      {cornerLengths&&<CornerLengthsDialog legs={cornerLengths.legs} editing={!!cornerLengths.action.ownerBoxId}
+        onClose={()=>setCornerLengths(null)} onApply={(lengthA,lengthB)=>{
+          const source=getProject();
+          const result=applyUnitDesign(source,{...cornerLengths.action,lengthA,lengthB});
+          if(!result.ok)return result.message;
+          commitState(result.next,true,source);
+          setCornerLengths(null);
+          showToast(result.message);
+        }}/>}
       {fixturesOpen&&<FixturePicker project={project} close={()=>setFixturesOpen(false)} save={fixtures=>{
         const source=getProject();commitState({...cloneProject(source),fixtures},true,source);confirmDraft();setFixturesOpen(false);showToast("جزئیات ثبت شد");
       }}/> }
@@ -5108,7 +5178,7 @@ export default function App() {
         </div>
       )}
       {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} canUndo={canUndo} canRedo={canRedo}
-        historyStep={dir=>travelHistory(dir,normalizeProject)}
+        onEditCorner={editCornerLengths} historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
           const source=base??getProject();
           const r=applyUnitDesign(source,action);

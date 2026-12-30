@@ -532,9 +532,13 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   const rulerRaw = (e: React.PointerEvent<SVGSVGElement>): MeasurePoint => {
     const pt=clientToCm(e.clientX,e.clientY);
     const selector='[data-plan-box-id],[data-plan-app-id],[data-plan-wall-id],[data-wall-click]';
-    const el=document.elementsFromPoint(e.clientX,e.clientY).map(target=>target.closest(selector)).find(target=>target&&e.currentTarget.contains(target));
+    const targets=document.elementsFromPoint(e.clientX,e.clientY);
+    const el=targets.map(target=>target.closest(selector)).find(target=>target&&e.currentTarget.contains(target));
+    const marker=targets.map(target=>target.closest('[data-corner-key]')).find(target=>target&&e.currentTarget.contains(target));
     const wallId=el?.getAttribute('data-plan-wall-id')||el?.getAttribute('data-wall-click')||undefined;
-    return {x:pt.x,y:0,z:pt.y,wallId,boxId:el?.getAttribute('data-plan-box-id')||undefined,appId:el?.getAttribute('data-plan-app-id')||undefined,plan:true,wallSurface:!!el};
+    return {x:pt.x,y:0,z:pt.y,wallId,boxId:el?.getAttribute('data-plan-box-id')||undefined,
+      appId:el?.getAttribute('data-plan-app-id')||undefined,cornerKey:marker?.getAttribute('data-corner-key')||undefined,
+      plan:true,wallSurface:!!el};
   };
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if(tool==='measure' && e.button===0){

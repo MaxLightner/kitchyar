@@ -7,7 +7,7 @@ import { validCornerAssembly } from './cornerAssembly';
 import type { CabinetBox, FacadeMount, ProjectState } from './types';
 
 type Target={wallId:string;boxId:string;startCm:number;endCm:number};
-export type UnitDesignAction={kind:'corner-wardrobe';cornerKey:string;lengthA:number;lengthB:number;depthA:number;depthB:number;height:number;shelfCount:number;shape?:'blind'|'L'|'45';tier?:'base'|'wall'|'tall'|'closet'} | (Target & (
+export type UnitDesignAction={kind:'corner-wardrobe';cornerKey:string;lengthA:number;lengthB:number;depthA:number;depthB:number;height:number;shelfCount:number;shape?:'blind'|'L'|'45';tier?:'base'|'wall'|'tall'|'closet';ownerBoxId?:string} | (Target & (
   {kind:'corner-shape';shape:'L'|'45'} |
   {kind:'facade';mount:FacadeMount;frameWidthCm?:number} |
   {kind:'depth';value:number} |
@@ -32,20 +32,29 @@ export function applyUnitDesign(project:ProjectState,action:UnitDesignAction):{n
     if(![lengthA,lengthB,depthA,depthB,height].every(Number.isFinite)||lengthA>a.length||lengthB>b.length||depthA<30||depthB<30||depthA>120||depthB>120||height<(action.tier==='wall'?30:80)||height>Math.min(a.height,b.height)||lengthA<depthB+30||lengthB<depthA+30)return fail('ابعاد برای این کنج کافی نیست یا از دیوار بیشتر است');
     if(action.shape==='L'||action.shape==='45'){
       const tier=action.tier??'closet';
-      const owner=createEmptyBox(tier,j.wallAEnd==='start'?0:a.length-lengthA,lengthA,{settings:next.settings});
-      const proxy=createEmptyBox(tier,j.wallBEnd==='start'?0:b.length-lengthB,lengthB,{settings:next.settings});
-      owner.height=proxy.height=height;owner.depth=depthA;proxy.depth=depthB;
+      const existing=action.ownerBoxId ? a.boxes.find(q=>q.id===action.ownerBoxId&&q.cornerAssembly?.shape===action.shape) : undefined;
+      const returned=existing&&b.boxes.find(q=>q.id===existing.cornerAssembly?.returnBoxId&&q.cornerAssemblyOwnerId===existing.id);
+      if(action.ownerBoxId&&(!existing||!returned))return fail('اتصال دو ضلع کنج پیدا نشد');
+      const offsetA=j.wallAEnd==='start'?0:a.length-lengthA;
+      const offsetB=j.wallBEnd==='start'?0:b.length-lengthB;
+      const owner=existing??createEmptyBox(tier,offsetA,lengthA,{settings:next.settings});
+      const proxy=returned??createEmptyBox(tier,offsetB,lengthB,{settings:next.settings});
+      Object.assign(owner,{offsetX:offsetA,width:lengthA,height,depth:depthA});
+      Object.assign(proxy,{offsetX:offsetB,width:lengthB,height,depth:depthB});
       owner.cornerAssembly={shape:action.shape,side:j.wallAEnd==='start'?'left':'right',returnLengthCm:lengthB,returnDepthCm:depthB,shelfCount:Math.round(clamp(action.shelfCount,0,15)),returnBoxId:proxy.id};
       proxy.cornerAssemblyOwnerId=owner.id;
       if(!validCornerAssembly(owner))return fail('برای کنج L طول دسترسی هر ضلع ۳۵ تا ۶۰ و برای ۴۵° دو ضلع مساوی با عرض در حداکثر ۶۰ لازم است.');
       for(const [w,part] of [[a,owner],[b,proxy]] as const){
         const overlap=(x:number,width:number,y:number,h:number)=>x<part.offsetX+part.width-.05&&x+width>part.offsetX+.05&&y<part.elevY+part.height-.05&&y+h>part.elevY+.05;
-        if(w.boxes.some(q=>overlap(q.offsetX,q.width,q.elevY,q.height))||w.openings?.some(q=>overlap(q.offsetX,q.width,q.elevY,q.height))||getWallColumnSpans(w,next.columns??[]).some(q=>overlap(q.startCm,q.endCm-q.startCm,q.elevY,q.height)))return fail('فضای یونیت کنج باید خالی باشد.');
-        part.name=action.shape==='L'?'یونیت کنج L':'یونیت کنج ۴۵°';
-        w.boxes.push(part);
+        if(w.boxes.some(q=>q.id!==part.id&&overlap(q.offsetX,q.width,q.elevY,q.height))||w.openings?.some(q=>overlap(q.offsetX,q.width,q.elevY,q.height))||getWallColumnSpans(w,next.columns??[]).some(q=>overlap(q.startCm,q.endCm-q.startCm,q.elevY,q.height)))return fail('فضای یونیت کنج باید خالی باشد.');
+        if(!existing){
+          part.name=action.shape==='L'?'یونیت کنج L':'یونیت کنج ۴۵°';
+          w.boxes.push(part);
+        }
       }
       next.cornerOwners[j.key]=a.id;next.activeWallId=a.id;next.activeBoxId=owner.id;
-      return {next,ok:true,message:'یونیت کنج با بدنه مشترک ساخته شد'};
+      next.selectedDoorId=null;next.selectedUnit=null;
+      return {next,ok:true,message:existing?'اندازه‌های کنج به‌روز شد':'یونیت کنج با بدنه مشترک ساخته شد'};
     }
     // The owner fills the full corner; the return is shortened by the actual
     // owner depth. No overlapping volume or hard-coded 60cm setback.

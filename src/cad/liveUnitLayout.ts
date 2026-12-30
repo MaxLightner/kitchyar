@@ -237,6 +237,14 @@ export function liveBayFronts(bay: LiveBay, style: DoorStyle = 'flat', box?: Cab
   });
 }
 
+/** The simple wardrobe preset starts with hinged fronts. Physical height
+ * bands are shared by the elevation, 3D view and cut list. */
+export function initialSimpleClosetFronts(box: CabinetBox, wall: Wall, zones: BlockedZone[]): DoorUnit[] {
+  return planLiveUnitBays(box,wall,zones).flatMap(bay=>
+    isVoidUnit(bay)||bay.kind==='corner'||bay.kind==='oven'||bay.end-bay.start<40-EPS
+      ? [] : liveBayFronts({...bay,kind:'cabinet'},box.preferredDoorStyle??'flat',box));
+}
+
 /** Logical door extents cover the body; actual reveal gaps are rendered separately. */
 export function frontsCoverSpan(doors:DoorUnit[],start:number,end:number):boolean{
   const sorted=doors.slice().sort((a,b)=>a.startCm-b.startCm);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyBox, createWall, resizeUnitDividerWithDoorsSync } from './doorRules';
 import { applyUnitDesign } from './wardrobeDesign';
-import { initializeProjectUnits, synchronizeLiveUnitLayouts } from './liveUnitLayout';
+import { initialSimpleClosetFronts, initializeProjectUnits, synchronizeLiveUnitLayouts } from './liveUnitLayout';
 import { collectCutMasterParts } from './cutMasterIds';
 import { buildUnitCarcasses } from './unitManufacturing';
 import { detectCornerJunctions } from './cornerLogic';
@@ -75,4 +75,44 @@ test('a custom 300cm tall kitchen body never manufactures a door above 190cm',()
  const p=initializeProjectUnits({walls:[w],cornerOwners:{}} as ProjectState);
  const doors=collectCutMasterParts(p).filter(c=>c.category==='DOOR'&&c.boxId===b.id);
  assert(doors.length>=4);assert(doors.every(c=>c.heightMm<=1900));
+});
+
+
+test('simple tall insertion keeps a 55 or 70 cm logical front and uses height-limited cut parts',()=>{
+ for(const width of [55,70]){
+  const wall=createWall('A',0,0,500,0),box=createEmptyBox('tall',100,width);
+  box.height=220;
+  wall.boxes.push(box);
+  box.doors=initialSimpleClosetFronts(box,wall,[]);
+  const project=initializeProjectUnits({walls:[wall],cornerOwners:{}} as ProjectState);
+  assert.deepEqual(box.doors.map(d=>[d.kind,d.startCm,d.widthCm]),[['door',0,width]]);
+  assert.deepEqual(box.units?.[0].frontIds,[box.doors[0].id]);
+  const cuts=collectCutMasterParts(project).filter(c=>c.boxId===box.id&&c.category==='DOOR');
+  assert.equal(cuts.length,2);
+  assert.ok(cuts.every(c=>c.heightMm<=1900));
+ }
+});
+
+test('an empty L and its resized legs own one set of stock and protect adjacent boxes',()=>{
+ const a=createWall('A',0,0,500,0),b=createWall('B',500,0,500,325);
+ const p={walls:[a,b],cornerOwners:{}} as ProjectState;
+ const corner=detectCornerJunctions(p.walls,p.cornerOwners)[0];
+ const action={kind:'corner-wardrobe',cornerKey:corner.key,lengthA:105,lengthB:110,depthA:60,depthB:60,
+   height:90,shelfCount:1,tier:'base',shape:'L'} as const;
+ const placed=applyUnitDesign(p,action);assert.ok(placed.ok,placed.message);
+ const [owner,proxy]=placed.next.walls.flatMap(w=>w.boxes);
+ assert.equal(proxy.cornerAssemblyOwnerId,owner.id);
+ const resized=applyUnitDesign(placed.next,{...action,ownerBoxId:owner.id,lengthA:110,lengthB:115});
+ assert.ok(resized.ok,resized.message);
+ const [left,right]=resized.next.walls.flatMap(w=>w.boxes);
+ assert.deepEqual([left.id,left.width,left.offsetX,right.id,right.width,right.offsetX],[owner.id,110,390,proxy.id,115,0]);
+ assert.equal(left.cornerAssembly?.returnLengthCm,right.width);
+ const cuts=collectCutMasterParts(resized.next);
+ assert.equal(cuts.filter(c=>c.sourceItemId?.startsWith('corner-door')).length,2);
+ assert.ok(cuts.filter(c=>c.sourceItemId?.startsWith('corner-')).every(c=>c.boxId===owner.id));
+ const blocked=structuredClone(placed.next);
+ blocked.walls[0].boxes.push(createEmptyBox('base',360,35));
+ const old=JSON.stringify(blocked);
+ assert.equal(applyUnitDesign(blocked,{...action,ownerBoxId:owner.id,lengthA:110}).ok,false);
+ assert.equal(JSON.stringify(blocked),old);
 });

@@ -4892,6 +4892,9 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
 
             {/* نواحی کنج */}
             {blockedZones.map((z, idx) => {
+              const cornerBox=wall.boxes.find(box=>box.id===z.boxId);
+              const physicalCorner=cornerBox?.cornerAssembly??(cornerBox?.cornerAssemblyOwnerId
+                ? allWalls.flatMap(w=>w.boxes).find(b=>b.id===cornerBox.cornerAssemblyOwnerId)?.cornerAssembly : undefined);
               const zx = originX + z.startCm * s;
               const zw = (z.endCm - z.startCm) * s;
               const zElev =
@@ -4929,7 +4932,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                     fill="#b91c1c"
                     textAnchor="middle"
                   >
-                    {z.role === 'blind-behind'
+                    {physicalCorner?.shape === 'L' ? 'کنج L' : z.role === 'blind-behind'
                       ? `کنج کور ${z.depthCm}`
                       : `عمق کنج ${z.depthCm}`}
                   </text>

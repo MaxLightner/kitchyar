@@ -14,7 +14,7 @@ import type {UnitDesignAction} from '../cad/wardrobeDesign';
 import {buildUnitCarcasses} from '../cad/unitManufacturing';
 import type {ProjectState,CabinetBox,Wall,FacadeMount} from '../cad/types';
 export type Entry={key:string;wall:Wall;box:CabinetBox;start:number;end:number;label:string;gap:boolean;index:number};
-type Props={initialCorner?:boolean;initialCornerTier?:'base'|'wall'|'tall';project:ProjectState;onClose:()=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
+type Props={initialCorner?:boolean;initialCornerTier?:'base'|'wall'|'tall';project:ProjectState;onClose:()=>void;onEditCorner:(boxId:string)=>void;onCustomize:(action:UnitDesignAction,base?:ProjectState)=>{ok:boolean;message:string};historyStep:(dir:-1|1)=>void;canUndo:boolean;canRedo:boolean;onEdit:(wallId:string,boxId:string,field:'width'|'height'|'depth'|'elevY'|'plinth'|'seam',cm:number,oldSeam?:number)=>void};
 const workshopThree={Box3, BoxGeometry, BufferGeometry, DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Shape, Sphere, Vector2, Vector3, WebGLRenderer:createUnitRenderer};
 const btn="ub-button";
 const mm=(v:number)=>Math.round(v*10);
@@ -197,7 +197,7 @@ function Split({value,set}:{value:number;set:(pct:number)=>void}){
     }}><GripHorizontal size={21}/></div>;
 }
 
-export function UnitBuilder({initialCorner=false,initialCornerTier='base',project,onClose,onEdit,onCustomize,canUndo,canRedo,historyStep}:Props){
+export function UnitBuilder({initialCorner=false,initialCornerTier='base',project,onClose,onEdit,onEditCorner,onCustomize,canUndo,canRedo,historyStep}:Props){
  const [cornerForm,setCornerForm]=useState(initialCorner),[cornerKey,setCornerKey]=useState(''),[la,setLa]=useState(100),[lb,setLb]=useState(100),[da,setDa]=useState(initialCornerTier==='wall'?45:60),[db,setDb]=useState(initialCornerTier==='wall'?45:60),[ch,setCh]=useState(initialCornerTier==='base'?86:initialCornerTier==='wall'?75:240);
  const [cornerShape,setCornerShape]=useState<'blind'|'L'|'45'>('L'),[cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'|'closet'>(initialCornerTier);
  const corners=detectCornerJunctions(project.walls,project.cornerOwners).filter(j=>{const a=project.walls.find(w=>w.id===j.wallAId),b=project.walls.find(w=>w.id===j.wallBId);return a&&b&&analyzeCornerJunction(a,j.wallAEnd,b,j.wallBEnd).kind==='inside-90';});
@@ -264,7 +264,7 @@ export function UnitBuilder({initialCorner=false,initialCornerTier='base',projec
  const detail=(e:Entry)=>{
    const b=e.box,tall=isTall(b),fixed=b.type==='fridge';
    const target=full(e.wall,b);
-   if(b.cornerAssembly)return <div className="ub-settings"><div className="ub-group"><h3>تنظیم یونیت کنج</h3><label className="ub-field">نوع کنج<select value={b.cornerAssembly.shape} onChange={ev=>apply({...target,kind:'corner-shape',shape:ev.target.value as 'L'|'45'})}><option value="L">L دو در</option><option value="45">۴۵ درجه</option></select></label><p>قطعات مشترک · {mm(b.width)} × {mm(b.cornerAssembly.returnLengthCm)} mm</p><details><summary>قطعات واقعی کنج</summary>{buildUnitCarcasses(b,e.wall).flatMap(c=>c.parts).map(p=><div key={p.id} dir="ltr">{p.id} · {p.stock.slice(3).map((v,i)=>mm(v-p.stock[i])).join(' × ')} mm</div>)}</details></div></div>;
+   if(b.cornerAssembly)return <div className="ub-settings"><div className="ub-group"><h3>تنظیم یونیت کنج</h3><label className="ub-field">نوع کنج<select value={b.cornerAssembly.shape} onChange={ev=>apply({...target,kind:'corner-shape',shape:ev.target.value as 'L'|'45'})}><option value="L">L دو در</option><option value="45">۴۵ درجه</option></select></label><p>قطعات مشترک · {mm(b.width)} × {mm(b.cornerAssembly.returnLengthCm)} mm</p>{b.cornerAssembly.shape==='L'&&<button className={btn} type="button" onClick={()=>onEditCorner(b.id)}>اندازه‌های کنج</button>}<details><summary>قطعات واقعی کنج</summary>{buildUnitCarcasses(b,e.wall).flatMap(c=>c.parts).map(p=><div key={p.id} dir="ltr">{p.id} · {p.stock.slice(3).map((v,i)=>mm(v-p.stock[i])).join(' × ')} mm</div>)}</details></div></div>;
    const edit=(field:Parameters<Props['onEdit']>[2],v:number,seam?:number)=>{
      setNotice(null);
      if(tall&&b.wardrobePlan&&field!=='seam'&&field!=='plinth')change({kind:'size',field,value:v});
