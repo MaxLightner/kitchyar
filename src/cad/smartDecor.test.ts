@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DECOR_MODELS,resolveDecorModel} from './decorCatalog';
 import {fetchDecorBytes} from './decorAssetCache';
-import {decorateKitchen} from './decorObjects';
+import {decorateKitchen,moveDecorToWorld} from './decorObjects';
 import {createEmptyBox,createWall} from './doorRules';
 import {initializeProjectUnits} from './liveUnitLayout';
 import {cooktopPhysicalWidth,cooktopForWidth} from './cooktopDimensions';
@@ -76,4 +76,11 @@ test('round four-person dining set uses exact wizard location and checks island 
  assert.equal(diningLayout(4,'round').chairs.length,4);assert.equal(diningLayout(4,'round').width,112);
  assert.ok(!diningClearance(p,{...plan,x:10}).ok);assert.ok(!placeSmartDining(p,{...plan,y:40}).ok);
  assert.equal(createIsland(r.next,{x:240,y:345},{x:390,y:345}).ok,false);
+});
+
+test('countertop drag preserves model and identity and rejects sink/hob footprints',()=>{
+ const p=fixture(),b=p.walls[0].boxes[0],m=DECOR_MODELS.find(q=>q.kind==='mug')!;
+ p.decorObjects=[{id:'mug',boxId:b.id,assetId:m.id,kind:m.kind,xCm:50,zCm:25,yCm:0,surface:'countertop',color:'#ffffff'}];
+ const moved=moveDecorToWorld(p,'mug',70,30);assert.ok(moved.ok);assert.equal(moved.next.decorObjects![0].id,'mug');assert.equal(moved.next.decorObjects![0].xCm,70);
+ assert.equal(moveDecorToWorld(p,'mug',190,30).ok,false);assert.equal(moveDecorToWorld(p,'mug',400,30).ok,false);assert.equal(p.decorObjects[0].xCm,50);
 });

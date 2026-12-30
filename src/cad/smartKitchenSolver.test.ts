@@ -253,3 +253,12 @@ test('smart shell creates an upper hood bay and separates cooktop from fridge',(
 test('shaker glass reference assigns grid glass to selected upper display fronts only',async()=>{
  const {getResearchStylePreset}=await import('./researchStyleRecipes');const preset=getResearchStylePreset('ChikaNeo2')!;assert.equal(preset.displayGlassStyle,'glass-grid');const p=makeProject([createWall('long',0,0,850,0)]);const next=applySmartKitchenDesign(p,{equipment:['fridge','sink','gas'],stylePreset:preset}).next;const doors=next.walls.flatMap(w=>w.boxes.flatMap(b=>b.doors));assert.ok(doors.some(d=>d.doorStyle==='glass-grid'));assert.ok(doors.some(d=>d.doorStyle==='shaker'));
 });
+
+test('revision duplicates the full kitchen by default and optionally removes equipment without changing source',async()=>{
+ const {createProjectRecord,createRevisionRecord}=await import('./projectStorage');const source=createProjectRecord('test','3d');
+ source.state=applySmartKitchenDesign(makeProject([createWall('long',0,0,800,0)]),{equipment:['fridge','gas','sink']}).next;
+ const rev=createRevisionRecord(source,[source],'3d',{walls:true,equipment:true});
+ assert.deepEqual(rev.state.walls,source.state.walls);assert.notEqual(rev.state.walls,source.state.walls);assert.equal(rev.revision,2);
+ const noEquip=createRevisionRecord(source,[source],'3d',{walls:true,equipment:false});
+ assert.ok(noEquip.state.walls[0].boxes.some(b=>b.type==='base'));assert.equal(noEquip.state.walls[0].appliances.length,0);assert.ok(!noEquip.state.walls[0].boxes.some(b=>b.type==='fridge'));assert.ok(source.state.walls[0].appliances.length>0);
+});

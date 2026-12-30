@@ -13,3 +13,12 @@ This contract records the product owner's recent decisions. It does not authoriz
 - Apply design changes consistently across plan, elevation and 3D. Add new UI only when needed for the task.
 - Evidence levels: confirmed defect, obsolete decision, UX redesign, or unverified hypothesis. If uncertain, preserve working behaviour and document the specific test.
 - Release gate: compare the candidate against the baseline through actual pointer/touch interactions at tablet dimensions, plus typecheck, regression tests, build, and manufacturing outputs. Passing compilation alone does not establish usability. No merge or deployment until the affected scenarios are verified.
+
+## 2026-12-30 — Smart layout and intentional front overrides
+- Insertion creates the carcass, associated fronts and handles in a single edit. A tall cabinet is aligned to the existing upper-top line; exposed external tall sides reach the floor. A hob owns a hood service bay; exposed hood service openings have a closing roof.
+- Automatic ordinary hinged doors target 40–60 cm. A designer's explicit pencil/eraser edit may intentionally exceed normal width or height; preserve that override through regeneration, rendering and the cut list. Warn about unusual fabrication dimensions rather than silently replacing the choice. Door seams are not carcass dividers; never alter equipment openings when removing facade seams.
+- Upper lift-front pencil mode converts to hinged vertical leaves within the same unit; the horizontal pencil can create two stacked leaves in a narrow upper.
+- Smart layout labels belong to the equipment on the plan, not wired callouts. Pinning and dragging preserve unaffected valid positions; solve once after release. Prefer viable clearances, a useful sink–hob–fridge work triangle, laundry/dishwasher next to the sink, oven near hob and worktop space around cooking. Do not overlap or silently force a model if no valid fit exists.
+- Smart lighting can follow the style. Decorative objects are placed on explicit request, are individually editable, and remain on actual safe supporting surfaces. Rotation/mirror works on supported whole objects, not individual derived meshes.
+- New revision copies the previous design by default, with optional equipment removal; the source revision is unchanged.
+- Style reference photos may specify display-glass accents in selected appropriate upper/tall units, not merely a uniform door finish. All style categories fit on a single compact row.

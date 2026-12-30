@@ -3,7 +3,7 @@ import {referenceDetails,type SmartPins,type SmartDetails} from './smartDetailPl
 import { APPLIANCE_CONFIGS, DEFAULT_PROJECT_SETTINGS, FRIDGE_FRAME_CM, FRIDGE_TOP_GAP_CM, FRIDGE_MODELS, SINK_MODELS } from './constants';
 import { cooktopForWidth, COOKTOP_WIDTH_CM } from './cooktopDimensions';
 import { resolveCabinetPlacement } from './cabinetPlacement';
-import { detectCornerJunctions, getCornerBlockedZonesForWall } from './cornerLogic';
+import { detectCornerJunctions, getCornerBlockedZonesForWall, getWallVectors } from './cornerLogic';
 import { createEmptyBox, createSteppedUpperBoxes, getBoxEquipmentFrontSpan, getWallTopAlignmentCm, placeApplianceWithCabinetRules, placeFridgeOnWall } from './doorRules';
 import { getWallColumnSpans } from './openingRules';
 import { applianceSupport, isLaundryMachine, overlapsSinkDeck, sinkMachineConflict } from './sinkGeometry';
@@ -30,6 +30,12 @@ export interface SmartShellOptions {
 }
 type Span = { start:number; end:number };
 const round=(x:number)=>+x.toFixed(2);
+const workPoint=(wall:Wall,center:number,depth=32)=>{const v=getWallVectors(wall);return {x:wall.x1Cm+v.tx*center+v.nx*depth,y:wall.y1Cm+v.ty*center+v.ny*depth};};
+function workDistance(project:ProjectState,wall:Wall,center:number,target:'sink'|'gas'|'fridge'){
+ const point=workPoint(wall,center),pts=project.walls.flatMap(w=>target==='fridge'?w.boxes.filter(b=>b.type==='fridge').map(b=>workPoint(w,b.offsetX+b.width/2,b.depth/2)):w.appliances.filter(a=>a.kind===target).map(a=>workPoint(w,a.offsetX+a.width/2)));
+ return Math.min(Infinity,...pts.map(p=>Math.hypot(p.x-point.x,p.y-point.y)));
+}
+const triangleCost=(d:number)=>Number.isFinite(d)?Math.max(0,120-d)*.8+Math.max(0,d-280)*.22:0;
 function subtract(spans:Span[], blocked:Span[]):Span[] {
   for(const b of blocked){
     spans=spans.flatMap(s=>b.end<=s.start+.01||b.start>=s.end-.01?[s]:
@@ -171,10 +177,11 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
           const sinkSpan=sink?applianceSupport(sink,wall):undefined;
           const adjoining=sinkSpan?Math.min(Math.abs(x-sinkSpan.end),Math.abs(x+width-sinkSpan.start)):0;
           const machine=kind==='dishwasher'||kind==='washing';
-          const otherSink=machine&&!sink&&project.walls.some(w=>w.appliances.some(a=>a.kind==='sink'))?180:0;
+          const sinkDistance=workDistance(project,wall,x+width/2,'sink');
+          const otherSink=machine&&!sink&&Number.isFinite(sinkDistance)?70+Math.max(0,sinkDistance-80)*1.1:0;
           const fridge=wall.boxes.find(q=>q.type==='fridge');
           const fridgeGap=fridge?Math.max(0,x-fridge.offsetX-fridge.width,fridge.offsetX-x-width):180;
-          const trianglePenalty=cooking?Math.max(0,90-fridgeGap)*.6+Math.max(0,fridgeGap-300)*.08:0;
+          const trianglePenalty=cooking?Math.max(0,90-fridgeGap)*.6+Math.max(0,fridgeGap-300)*.08+(walls.length>1?triangleCost(workDistance(project,wall,x+width/2,'fridge'))+triangleCost(workDistance(project,wall,x+width/2,kind==='gas'?'sink':'gas')):0):0;
           const edgeBias=variant%2===0?x-sp.start:sp.end-width-x;
           const otherWork=kind==='gas'&&wall.appliances.some(a=>a.kind==='sink')?20:0;
           const penalty=cornerPenalty(wall,x);
@@ -192,7 +199,7 @@ function placeSmartAppliance(project:ProjectState,walls:Wall[],kind:ApplianceKin
     const r=placeApplianceWithCabinetRules(trial,project.walls.map(w=>w.id===trial.id?trial:w),kind,target,c.x,project.cornerOwners,project.settings?.defaultHoodKind??'chimney',
       {customWidth:width,sinkModel:kind==='sink'?options.sinkModel??'steel-2':undefined,avoidSinkTray:!allowTray});
     if(!r.ok||!r.appliance||r.replaced)continue;
-    if(kind==='gas'&&trial.boxes.some(q=>q.type==='fridge'&&r.appliance!.offsetX<q.offsetX+q.width+40&&r.appliance!.offsetX+r.appliance!.width>q.offsetX-40))continue;
+    if(kind==='gas'&&(trial.boxes.some(q=>q.type==='fridge'&&r.appliance!.offsetX<q.offsetX+q.width+40&&r.appliance!.offsetX+r.appliance!.width>q.offsetX-40)||workDistance(project,trial,r.appliance.offsetX+r.appliance.width/2,'fridge')<85))continue;
     if(cooking&&trial.appliances.some(a=>a.kind===(kind==='gas'?'sink':'gas')&&r.appliance!.offsetX<a.offsetX+a.width+30&&r.appliance!.offsetX+r.appliance!.width>a.offsetX-30))continue;
     
     if(isLaundryMachine(r.appliance)&&trial.appliances.some(s=>s.kind==='sink'&&(sinkMachineConflict(r.appliance!,s,trial)||!allowTray&&overlapsSinkDeck(r.appliance!,s))))continue;
@@ -230,7 +237,7 @@ function addBuiltIns(project:ProjectState,walls:Wall[],options:SmartShellOptions
       const gas=w.appliances.find(a=>a.kind==='gas'&&a.offsetX>=b.offsetX&&a.offsetX+a.width<=b.offsetX+b.width);
       const width=APPLIANCE_CONFIGS[kind].width;
       return [{w,b,x:kind==='builtin-oven'&&b.type==='base'&&gas?gas.offsetX+(gas.width-width)/2:pin?Math.max(b.offsetX,Math.min(b.offsetX+b.width-width,pin.centerCm-width/2)):b.offsetX,
-        score:(gas&&kind==='builtin-oven'?0:b.type==='tall'?20:80)+(kind==='builtin-oven'?Math.min(250,...w.appliances.filter(a=>a.kind==='gas').map(a=>Math.abs(a.offsetX+a.width/2-b.offsetX-b.width/2)))*.4:0)+(kind==='builtin-oven'&&w.appliances.some(a=>a.kind==='sink'&&Math.abs(a.offsetX+a.width/2-b.offsetX-b.width/2)<100)?120:0)+(pin?Math.abs(b.offsetX+b.width/2-pin.centerCm)*.9:0)}];
+        score:(gas&&kind==='builtin-oven'?0:b.type==='tall'?20:80)+(kind==='builtin-oven'?Math.min(250,workDistance(project,w,b.offsetX+b.width/2,'gas'))*.4:0)+(kind==='builtin-oven'&&w.appliances.some(a=>a.kind==='sink'&&Math.abs(a.offsetX+a.width/2-b.offsetX-b.width/2)<100)?120:0)+(pin?Math.abs(b.offsetX+b.width/2-pin.centerCm)*.9:0)}];
     })).sort((a,b)=>a.score-b.score);
     for(const c of candidates){
       if(c.b.type==='base'&&!c.w.appliances.some(a=>a.kind==='gas'&&a.offsetX<=c.x+.1&&a.offsetX+a.width>=c.x+APPLIANCE_CONFIGS[kind].width-.1))continue;

@@ -107,7 +107,7 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  }}
  onPointerUp={e=>{
    if(gestureId.current!==e.pointerId)return;
-   if(areaDrag.current&&regionPreview)onDetails({...details,region:regionPreview});
+   if(areaDrag.current&&regionPreview){onDetails({...details,region:regionPreview});const stable=Object.fromEntries(markers.filter(m=>!m.fixed&&(()=>{const span=regionWallSpan(m.w,regionPreview,62);return !!span&&m.pos.centerCm-m.wcm/2>=span.start&&m.pos.centerCm+m.wcm/2<=span.end;})()).map(m=>[m.kind,m.pos]));onPins(stable);}
    else if(drag.current&&dragPoint)place(drag.current,dragPoint.x,dragPoint.y);
    else if(drag.current&&placeOnTap.current){
      const pt=world(e);
@@ -131,8 +131,8 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
  </g>}
  {(project.columns??[]).map(c=><rect key={c.id} x={c.xCm-c.widthCm/2} y={c.yCm-c.depthCm/2} width={c.widthCm} height={c.depthCm} fill="#94a3b8"/>)}
  {markers.map(m=>{const p=drag.current===m.kind&&dragPoint?dragPoint:anchor(m.w,m.pos.centerCm,32);
- return <g key={m.kind} data-plan-item={m.kind} data-testid={drag.current===m.kind&&dragPoint?'smart-item-preview':undefined} style={{cursor:m.fixed?'default':'grab'}}><rect transform={`translate(${p.x} ${p.y}) rotate(${m.w.angle})`} x={-m.wcm/2} y={-27} width={m.wcm} height={54} rx={4} fill={colors[m.kind]} opacity={m.fixed?.8:.78} stroke={selected===m.kind?'#312e81':'white'} strokeWidth={selected===m.kind?3:1}/>
- <text x={p.x} y={p.y} dy='.35em' textAnchor='middle' fontSize={Math.min(15/scale,m.wcm/4)} fontWeight='bold' fill='#fff' stroke='#334155' strokeWidth={.6/scale} paintOrder='stroke' pointerEvents='none'>{labels[m.kind]}</text>
+ return <g key={m.kind} data-plan-item={m.kind} data-testid={drag.current===m.kind&&dragPoint?'smart-item-preview':undefined} transform={`translate(${p.x} ${p.y})`} style={{cursor:m.fixed?'default':'grab',transition:drag.current===m.kind?'none':'transform 130ms ease-out'}}><rect transform={`rotate(${m.w.angle})`} x={-m.wcm/2} y={-27} width={m.wcm} height={54} rx={4} fill={colors[m.kind]} opacity={m.fixed?.8:.78} stroke={selected===m.kind?'#312e81':'white'} strokeWidth={selected===m.kind?3:1}/>
+ <text x={0} y={0} dy='.35em' textAnchor='middle' fontSize={Math.min(15/scale,m.wcm/4)} fontWeight='bold' fill='#fff' stroke='#334155' strokeWidth={.6/scale} paintOrder='stroke' pointerEvents='none'>{labels[m.kind]}</text>
  </g>;})}
  {((displayMode==='island'&&previewIsland)||(displayMode==='peninsula'&&previewPen))&&(()=>{
    const poly=islandFootprint((displayMode==='island'?previewIsland:previewPen)!);
