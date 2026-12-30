@@ -68,7 +68,7 @@ export function SmartLayoutPlan({upperToCeiling,upperHeightCm,project,equipment,
    if(!choices.length)return;const {w,cm}=choices[0];
    if(kind==='peninsula'){onDetails({...details,peninsula:{...pen,wallId:w.id,side:cm<w.length/2?'left':'right'}});return;}
    const width=widths(kind);if(w.length<width)return;
-   const span=regionWallSpan(w,region,62)!;if(span.end-span.start<width)return;onPins({...pins,[kind]:{wallId:w.id,centerCm:Math.round(Math.max(span.start+width/2,Math.min(span.end-width/2,cm)))}});
+   const span=regionWallSpan(w,region,62)!;if(span.end-span.start<width)return;const stable=Object.fromEntries(markers.filter(m=>!m.fixed&&m.kind!==kind).map(m=>[m.kind,m.pos]));onPins({...stable,...pins,[kind]:{wallId:w.id,centerCm:Math.round(Math.max(span.start+width/2,Math.min(span.end-width/2,cm)))}});
  }
  const marker=markers.find(m=>m.kind===selected);
  if(!walls.length)return <p className="text-sm text-amber-700">برای جانمایی اولیه حداقل یک دیوار واقعی لازم است.</p>;

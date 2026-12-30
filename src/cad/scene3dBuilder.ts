@@ -102,6 +102,7 @@ export interface Scene3DHitData {
     | 'opening'
     | 'column'
     | 'dining'
+    | 'decor-object'
     | 'under-cabinet-light'
     | 'box-handle'
     | 'drawer-resize-handle'
@@ -116,6 +117,7 @@ export interface Scene3DHitData {
   openingId?: string;
   columnId?: string;
   diningId?: string;
+  decorId?:string;
   lightBoxIds?: string[];
   frameId?: string;
   shelfId?: string;
@@ -1302,7 +1304,7 @@ export function buildKitchen3DScene(
     for(const o of project.decorObjects??[]){
       const b=wall.boxes.find(q=>q.id===o.boxId);if(!b)continue;
       const g=makeDecorObject(o,opts.onTextureReady),y=o.surface==='countertop'?b.elevY+b.height:o.surface==='floor'?0:b.elevY+b.plinth+o.yCm;
-      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);g.rotation.y=(normalSign<0?Math.PI:0)+(o.rotation??0);if(o.mirrored)g.scale.x*=-1;wallGrp.add(g);
+      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);g.rotation.y=(normalSign<0?Math.PI:0)+(o.rotation??0);if(o.mirrored)g.scale.x*=-1;g.traverse(node=>{if(node instanceof THREE.Mesh){node.userData={kind:'decor-object',wallId:wall.id,boxId:b.id,decorId:o.id} as Scene3DHitData;interactables.push(node);}});wallGrp.add(g);if(project.selectedDecorId===o.id){const sel=new THREE.Box3Helper(new THREE.Box3().setFromObject(g),0x6366f1);root.add(sel);}
     }
     root.add(wallGrp);
     bounds.expandByObject(wallGrp);

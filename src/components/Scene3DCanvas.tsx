@@ -1,3 +1,4 @@
+import {getWallVectors} from '../cad/cornerLogic';
 import { pickUnitAt } from '../cad/unitDepth';
 import {freestandingRunGeometry,isFreestandingKind,type FreeRunPoint} from '../cad/cabinetPlacement';
 import {nearestLiveUnitSeam,canResizeLiveUnitSeam} from '../cad/doorRules';
@@ -239,6 +240,9 @@ interface Scene3DCanvasProps {
   onPlaceDining: (x: number, y: number) => void;
   onMoveDining: (id: string, x: number, y: number, commit: boolean, angle?: number) => void;
   onSelectDining: (id: string | null) => void;
+  onSelectDecor?:(id:string|null)=>void;
+  onMoveDecor?:(id:string,x:number,y:number,commit:boolean)=>void;
+  onDeleteDecor?:(id:string)=>void;
   onDeleteDining: (id: string) => void;
   onAddRoomColumn?: (xCm: number, yCm: number, commit?: boolean) => RoomColumn | void;
   onUpdateRoomColumn?: (
@@ -292,6 +296,7 @@ interface Scene3DCanvasProps {
 }
 
 type Drag3D =
+  | {kind:'move-decor';decorId:string;height:number;offsetX:number;offsetY:number;lastX:number;lastY:number;moved:boolean}
   | { kind: 'resize-unit-divider'; wallId: string; boxId: string; seamCm: number;
       startSeamCm: number; startDot: number; moved?: boolean }
   | { kind: 'move-dining'; diningId: string; offsetXCm: number; offsetYCm: number;
@@ -889,6 +894,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       return { xCm: snapped.x, yCm: snapped.y };
     };
 
+    const raycastDecorPlane=(clientX:number,clientY:number,height:number)=>{raycaster.setFromCamera(setNdc(clientX,clientY),camera);scratchPlane.set(upAxis,-height*CM);if(!raycaster.ray.intersectPlane(scratchPlane,scratchHit))return null;return {x:scratchHit.x/CM,y:scratchHit.z/CM};};
     const updateWallFloorPreview = (clientX: number, clientY: number) => {
       const cur = propsRef.current;
       if (cur.tool !== 'wall') {
@@ -1654,6 +1660,8 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
       if (!data) return;
       const moveActive = cur.tool === 'move';
       if(data.kind==='ceiling'&&cur.tool==='select'){cur.onSelectCeiling?.();return;}
+      if((cur.tool==='select'||moveActive)&&data.kind==='decor-object'&&data.decorId){cur.onSelectDecor?.(data.decorId);if(!moveActive)return;const o=cur.project.decorObjects?.find(q=>q.id===data.decorId),w=cur.project.walls.find(q=>q.id===data.wallId),b=w?.boxes.find(q=>q.id===o?.boxId);if(!o||!w||!b||o.surface!=='countertop')return;const h=b.elevY+b.height,v=getWallVectors(w),x=w.x1Cm+v.tx*(b.offsetX+o.xCm)+v.nx*o.zCm,y=w.y1Cm+v.ty*(b.offsetX+o.xCm)+v.ny*o.zCm,pt=raycastDecorPlane(e.clientX,e.clientY,h);if(pt){controls.enabled=false;e.stopImmediatePropagation();try{dom.setPointerCapture(e.pointerId);}catch{}beginModelDrag(e.pointerId);drag3DRef.current={kind:'move-decor',decorId:o.id,height:h,offsetX:x-pt.x,offsetY:y-pt.y,lastX:x,lastY:y,moved:false};}return;}
+      if(cur.tool==='select'||moveActive)cur.onSelectDecor?.(null);
       if (cur.tool === 'select' || moveActive) {
         const item = data.kind === 'dining' ? cur.project.diningSets?.find(d => d.id === data.diningId) : null;
         if (item) {
@@ -1965,6 +1973,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         return;
       }
 
+      if(dr.kind==='move-decor'){const pt=raycastDecorPlane(e.clientX,e.clientY,dr.height);if(pt){const x=pt.x+dr.offsetX,y=pt.y+dr.offsetY;if(Math.hypot(x-dr.lastX,y-dr.lastY)>.5){dr.lastX=x;dr.lastY=y;dr.moved=true;propsRef.current.onMoveDecor?.(dr.decorId,x,y,false);}}return;}
       if (dr.kind === 'move-dining') {
         const floor = raycastFloorPointCm(e.clientX, e.clientY, false);
         if (floor) {
@@ -2278,6 +2287,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
         downClientRef.current = null;
         if (dr.kind === 'move-box' && !dr.moved && isTap && cur.tool === 'select') onDoorTap(e);
         else doorTap.reset();
+        if(dr.kind==='move-decor'){if(dr.moved)cur.onMoveDecor?.(dr.decorId,dr.lastX,dr.lastY,true);cur.onFinishDrag();return;}
         if (dr.kind === 'move-dining') {
           if (dr.moved || dr.rotated) cur.onMoveDining(dr.diningId, dr.lastX, dr.lastY, true, dr.rotated ? dr.rotation : undefined);
           cur.onFinishDrag();
@@ -2428,6 +2438,7 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = (props) => {
 
       if(data.kind==='ceiling'&&cur.tool==='eraser'){cur.offerSelection(actionX,actionY,[{id:'ceiling',icon:'surface',label:'حذف سقف',select:()=>cur.onDeleteCeiling?.()}],true);return;}
 
+      if(data.kind==='decor-object'&&data.decorId){if(cur.tool==='eraser')cur.offerSelection(actionX,actionY,[{id:'decor:'+data.decorId,icon:'box',label:'حذف دکور',select:()=>cur.onDeleteDecor?.(data.decorId!)}],true);else if(cur.tool==='select')cur.onSelectDecor?.(data.decorId);return;}
       if (data.kind === 'dining' && data.diningId) {
         if(cur.tool==='eraser')cur.offerSelection(actionX,actionY,[{id:'dining:'+data.diningId,icon:'dining',label:'حذف وسیله',select:()=>cur.onDeleteDining(data.diningId!)}],true);
         return;

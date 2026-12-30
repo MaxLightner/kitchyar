@@ -495,6 +495,7 @@ export interface ProjectState {
   fixtures?: import("./fixtureDetails").Fixture[];
   decorObjects?:DecorObject[];
   selectedDiningId?: string | null;
+  selectedDecorId?: string | null;
   cornerOwners: Record<string, string>;
   activeWallId: string | null;
   activeBoxId: string | null;

@@ -1,3 +1,4 @@
+import {moveDecorToWorld,transformDecor} from './cad/decorObjects';
 import {FridgeModelChooser} from './components/FridgeModelChooser';
 import {SinkModelChooser} from './components/SinkModelChooser';
 import {CooktopModelChooser} from './components/CooktopModelChooser';
@@ -1512,12 +1513,15 @@ export default function App() {
     }));
   };
 
+  const selectDecor=(id:string|null)=>setProject(p=>p.selectedDecorId===id?p:{...p,selectedDecorId:id,...(id?{activeBoxId:null,selectedDiningId:null,selectedDoorId:null,selectedApplianceId:null,selectedUnit:null,selectedColumnId:null,selectedOpeningId:null}: {})});
+  const moveDecor=(id:string,x:number,y:number,commit:boolean)=>{const base=dragCheckpointRef.current??getProject(),r=moveDecorToWorld(base,id,x,y);if(r.ok)commitState(r.next,commit,base);else if(commit)commitState(getProject(),true,base);};
+  const deleteDecor=(id:string)=>commitState(p=>({...p,selectedDecorId:null,decorObjects:p.decorObjects?.filter(o=>o.id!==id)}),true);
   const selectDining = useCallback((id: string | null) => {
     if(id)setCeilingSelected(false);
     setProject(prev => {
       if (id === prev.selectedDiningId || (!id && !prev.selectedDiningId)) return prev;
       if (!id) return { ...prev, selectedDiningId: null };
-      return { ...prev, selectedDiningId: id, activeBoxId: null, selectedDoorId: null,
+      return { ...prev, selectedDiningId: id, selectedDecorId:null, activeBoxId: null, selectedDoorId: null,
         selectedOpeningId: null, selectedColumnId: null, selectedApplianceId: null,
         selectedShelfId: null, selectedHandleId: null, selectedFrameId: null,
         selectedUnitDivider: null, selectedUnit: null, multiSelection: undefined };
@@ -3891,7 +3895,7 @@ export default function App() {
             <SideInspector
               activeTool={tool}
               onOpenFixtures={project.walls.length?()=>requestTransition(()=>setFixturesOpen(true)):undefined}
-              onTransform={selectedDiningItem||activeWall?.island&&!activeWall.island.attached&&!activeWall.island.sideDecor?()=>setTransformOpen(true):undefined}
+              onTransform={project.selectedDecorId||selectedDiningItem||activeWall?.island&&!activeWall.island.attached&&!activeWall.island.sideDecor?()=>setTransformOpen(true):undefined}
               onOpenSmartDecor={project.walls.length?()=>requestTransition(()=>{setTool('select');setDetailTab('accessories');}):undefined}
               onOpenDetails={project.walls.length ? (accessories) => requestTransition(() => {
                 const saved = getProject();
@@ -4210,6 +4214,7 @@ export default function App() {
                   ...p,
                   activeWallId: wallId,
                   activeBoxId: boxId,
+                  selectedDecorId:null,
                   selectedDoorId: doorId,
                   selectedOpeningId: null,
                   selectedColumnId: null,
@@ -4885,7 +4890,7 @@ export default function App() {
         />
       )}
 
-      {transformOpen&&<div role='dialog' aria-modal='true' aria-label='چرخش و آینه' dir='rtl' className='fixed inset-0 z-[150] bg-black/40 grid place-items-center p-4'><section className='bg-white rounded-xl p-4 w-full max-w-xs space-y-3'><h2 className='font-bold'>چرخش و آینه</h2><div className='grid grid-cols-2 gap-2'>{(['rotate','mirror'] as const).map(action=><button key={action} className='border rounded p-3 font-bold' onClick={()=>{if(project.selectedDiningId){if(action==='rotate')rotateDining();else commitState(prev=>({...prev,diningSets:prev.diningSets?.map(d=>d.id===prev.selectedDiningId?{...d,mirrored:!d.mirrored}:d)}),true);}else applyDetailAction(p=>transformIsland(p,action));setTransformOpen(false);}}>{action==='rotate'?'چرخش ۹۰°':'آینه'}</button>)}</div><button className='w-full border rounded p-2' onClick={()=>setTransformOpen(false)}>بستن</button></section></div>}
+      {transformOpen&&<div role='dialog' aria-modal='true' aria-label='چرخش و آینه' dir='rtl' className='fixed inset-0 z-[150] bg-black/40 grid place-items-center p-4'><section className='bg-white rounded-xl p-4 w-full max-w-xs space-y-3'><h2 className='font-bold'>چرخش و آینه</h2><div className='grid grid-cols-2 gap-2'>{(['rotate','mirror'] as const).map(action=><button key={action} className='border rounded p-3 font-bold' onClick={()=>{if(project.selectedDecorId)applyDetailAction(p=>transformDecor(p,project.selectedDecorId!,action));else if(project.selectedDiningId){if(action==='rotate')rotateDining();else commitState(prev=>({...prev,diningSets:prev.diningSets?.map(d=>d.id===prev.selectedDiningId?{...d,mirrored:!d.mirrored}:d)}),true);}else applyDetailAction(p=>transformIsland(p,action));setTransformOpen(false);}}>{action==='rotate'?'چرخش ۹۰°':'آینه'}</button>)}</div><button className='w-full border rounded p-2' onClick={()=>setTransformOpen(false)}>بستن</button></section></div>}
       {pendingTransition&&<div data-testid="edit-tool-transition" role="dialog" aria-modal="true" dir="rtl" className="fixed inset-0 z-[250] flex items-center justify-center bg-black/50 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-4"><h2 className="font-bold text-lg">تغییرات این مرحله ثبت نشده‌اند</h2><div className="flex gap-2"><button data-testid="edit-transition-confirm" type="button" className="flex-1 rounded-lg bg-emerald-700 text-white font-bold p-3" onClick={()=>{finishEdit(true);setPendingTransition(null);pendingTransition();}}>تأیید و ادامه</button><button data-testid="edit-transition-cancel" type="button" className="flex-1 rounded-lg border font-bold p-3" onClick={()=>{finishEdit(false);setPendingTransition(null);pendingTransition();}}>لغو تغییرات</button></div></section></div>}
       {alignDialog&&<div role="dialog" aria-modal="true" aria-label="هم‌عرض‌سازی یونیت‌ها" dir="rtl" className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4"><section className="w-full max-w-sm bg-white rounded-xl p-4 space-y-3"><h2 className="font-bold text-lg">هم‌عرض‌سازی یونیت‌ها</h2><p className="text-sm">{alignDialog.result.message}</p>{alignDialog.result.ok&&<div className="flex gap-1">{Array.from({length:Math.min(12,alignDialog.result.doors??0)},(_,i)=><div key={i} className="flex-1 h-14 bg-amber-100 border border-amber-400 text-xs grid place-items-center">{alignDialog.result.width}</div>)}</div>}<label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={alignDialog.move} onChange={e=>{const move=e.target.checked;setAlignDialog({...alignDialog,move,result:alignSelectedUnits(alignDialog.source,alignDialog.ids,move)});}}/>اجازه جابه‌جایی محدود تجهیزات</label><div className="flex gap-2"><button className="flex-1 border rounded p-2" onClick={()=>setAlignDialog(null)}>لغو</button><button disabled={!alignDialog.result.ok} className="flex-1 rounded bg-indigo-600 text-white p-2 disabled:opacity-40" onClick={()=>{commitState(alignDialog.result.next,true,alignDialog.result.next);confirmDraft();setAlignDialog(null);}}>تأیید</button></div></section></div>}
       {smartReport&&<div role="dialog" aria-modal="true" aria-label="گزارش تکمیل طرح" dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"><section className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl space-y-3"><h2 className="font-extrabold">نتیجه تکمیل طرح</h2>{smartReport.map(m=><p key={m} className="text-sm">{m}</p>)}<button type="button" className="w-full h-10 rounded-lg bg-indigo-600 text-white font-bold" onClick={()=>setSmartReport(null)}>بستن</button></section></div>}

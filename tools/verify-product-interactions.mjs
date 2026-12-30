@@ -58,8 +58,8 @@ try {
   await page.getByTestId('open-styles-btn').tap();
   const tabs=page.getByRole('tablist').getByRole('tab');
   assert.equal(await tabs.count(),7);
-  const y=await tabs.first().boundingBox();
-  for(let i=1;i<7;i++)assert.ok(Math.abs((await tabs.nth(i).boundingBox()).y-y.y)<2);
+  const firstTab=await tabs.first().boundingBox();
+  for(let i=1;i<7;i++)assert.ok(Math.abs((await tabs.nth(i).boundingBox()).y-firstTab.y)<2);
   await page.getByTestId('style-category-classic').tap();
   await page.screenshot({path:screenshots+'/style-classic.png'});
   await page.getByRole('button',{name:'بستن گالری استایل'}).tap();

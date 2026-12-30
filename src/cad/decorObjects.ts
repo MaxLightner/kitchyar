@@ -120,3 +120,22 @@ export function transformDecor(project:ProjectState,id:string,action:'left'|'rig
  }else if(action!=='rotate')return {ok:false,next:project,message:'جابجایی مستقیم فعلاً برای دکور روی صفحه است'};
  return okDetail(next,'دکور جابه‌جا شد');
 }
+
+/** Translate a countertop pointer to a supported, collision-free cabinet-local position. */
+export function moveDecorToWorld(project:ProjectState,id:string,x:number,y:number){
+ const o=project.decorObjects?.find(q=>q.id===id),oldBox=project.walls.flatMap(w=>w.boxes).find(b=>b.id===o?.boxId);
+ if(!o||!oldBox||o.surface!=='countertop')return {ok:false,next:project,message:'دکور روی صفحه انتخاب کنید'};
+ const m=resolveDecorModel(o.kind,o.assetId);if(!m)return {ok:false,next:project,message:'مدل دکور پیدا نشد'};
+ const rotated=Math.abs(Math.sin(o.rotation??0))>.5,hw=(rotated?m.d:m.w)/2,hd=(rotated?m.w:m.d)/2;
+ for(const w of project.walls){
+   const v=getWallVectors(w),dx=x-w.x1Cm,dy=y-w.y1Cm,along=dx*v.tx+dy*v.ty,z=dx*v.nx+dy*v.ny;
+   for(const b of w.boxes.filter(q=>q.type==='base'&&q.countertopCm>0&&Math.abs(q.elevY+q.height-oldBox.elevY-oldBox.height)<.1&&!q.decor)){
+     if(along-hw<b.offsetX||along+hw>b.offsetX+b.width||z-hd<0||z+hd>b.depth)continue;
+     if(w.appliances.some(a=>(a.kind==='sink'||a.kind==='gas')&&along-hw<a.offsetX+a.width+10&&along+hw>a.offsetX-10))continue;
+     if((project.decorObjects??[]).some(q=>{if(q.id===id||q.surface!=='countertop')return false;const qb=w.boxes.find(b=>b.id===q.boxId),qm=resolveDecorModel(q.kind,q.assetId);if(!qb||!qm)return false;const swap=Math.abs(Math.sin(q.rotation??0))>.5;return Math.abs(along-qb.offsetX-q.xCm)<hw+(swap?qm.d:qm.w)/2&&Math.abs(z-q.zCm)<hd+(swap?qm.w:qm.d)/2;}))continue;
+     if(w.boxes.some(q=>q.elevY>=b.elevY+b.height&&q.elevY-(b.elevY+b.height)<m.h+3&&along-hw<q.offsetX+q.width&&along+hw>q.offsetX))continue;
+     const next=structuredClone(project),target=next.decorObjects!.find(q=>q.id===id)!;target.boxId=b.id;target.xCm=along-b.offsetX;target.zCm=z;next.selectedDecorId=id;return okDetail(next,'دکور جابه‌جا شد');
+   }
+ }
+ return {ok:false,next:project,message:'روی یک قسمت آزاد صفحه قرار دهید'};
+}
