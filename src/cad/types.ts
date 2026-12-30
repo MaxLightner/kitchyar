@@ -313,6 +313,8 @@ export interface CabinetBox {
   braceBreadthCm?:number;
   plinthStockLimitCm?:number;
   wardrobePlan?: { settings: WardrobeSettings; bays: WardrobeBay[] };
+  /** Optional parametric Unit Builder V2 assembly (mm, backward-compatible). */
+  customAssembly?: import('../unitBuilder/types').UnitAssembly;
 }
 
 export interface ApplianceItem {
