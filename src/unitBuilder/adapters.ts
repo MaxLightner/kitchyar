@@ -1,3 +1,5 @@
+import type { KitchenMaterialPack } from '../cad/materials3d';
+import type { GeometryBox3D } from './types';
 import { frameMiterGeometry } from './geometryFactory';
 import * as THREE from 'three';
 import type { CabinetBox, Wall } from '../cad/types';
@@ -5,7 +7,10 @@ import { getBoxFrameInsets, getDoorFrontPanels } from '../cad/doorRules';
 import { wardrobeHeightSeams } from '../cad/wardrobeGeometry';
 import type { CutMasterPart, CutPartCategory } from '../cad/cutMasterIds';
 import { resolveUnit, roundMm, updateUnitStructure } from './engine';
-import { MATERIALS } from './materials';
+import { getMaterial, toKitchenFinish } from './materials';
+import { CABINET_FINISHES } from '../cad/constants';
+import { frontPanelHandles } from '../cad/frontLeafModel';
+import type { CabinetFinishId } from '../cad/types';
 import type { MaterialId, PartRole, PieceInstance, PieceType, RegionNode, UnitAssembly } from './types';
 
 const ROLE_TO_CATEGORY: Record<PartRole, CutPartCategory> = {
@@ -87,6 +92,7 @@ export function legacyImportProblem(box:CabinetBox,wall?:Wall):string|undefined{
 }
 
 function legacyMaterial(value:string|undefined):MaterialId{
+  if(value&&CABINET_FINISHES[value as CabinetFinishId])return value as CabinetFinishId;
   const text=(value??'').toLowerCase();
   if(/walnut|گردو/.test(text))return 'smoked_walnut';
   if(/oak|wood|بلوط/.test(text))return 'natural_oak';
@@ -116,12 +122,12 @@ function splitTree(id:string,bounds:Bounds,cuts:Cut[],axis:'vertical'|'horizonta
 /** Import the solver's actual bays, shelves, rods, door heights and drawer
  * stacks into the same model used for manual editing. No second wardrobe mesh. */
 export function legacyTallBoxToAssembly(box: CabinetBox,wall?:Wall): UnitAssembly {
-  if (box.customAssembly) return updateUnitStructure(structuredClone(box.customAssembly),{
+  if (box.customAssembly) return updateUnitStructure({...structuredClone(box.customAssembly),category:wall?.island?'island':box.customAssembly.category},{
     widthMm:mm(box.width),heightMm:mm(box.height),depthMm:mm(box.depth)
   });
   const widthMm=mm(Math.max(30,box.width)),heightMm=mm(Math.max(30,box.height)),depthMm=mm(Math.max(18,box.depth));
   const plinthHeightMm=mm(Math.max(0,box.plinth??0));
-  const category=box.type==='closet'?'wardrobe':box.type==='tall'?'tall':wall?.island?'island':box.type==='base'?'base':'wall';
+  const category=wall?.island?'island':box.type==='closet'?'wardrobe':box.type==='tall'?'tall':box.type==='base'?'base':'wall';
   const topT=box.countertopCm>0?mm(box.countertopCm):16;
   const inset=getBoxFrameInsets(box);
   const fullHeight=Math.max(1,box.height-box.plinth-box.countertopCm-inset.top-inset.bottom);
@@ -169,7 +175,7 @@ export function legacyTallBoxToAssembly(box: CabinetBox,wall?:Wall): UnitAssembl
       if(doors.length){
         const glass=doors.every(p=>p.door.doorStyle?.startsWith('glass'));
         const type=glass?'door_glass':doors.length>1?'door_double':'door_single';
-        pieces.push({...commonPiece(id+'_door',type,'درب',0,b.y1-b.y0),materialId:glass?'clear_glass':legacyMaterial(doors[0].door.finish??box.finish),hingeSide:doors[0].door.hingeSide,opening:doors[0].door.kind==='lift'?'lift':'hinge'});
+        pieces.push({...commonPiece(id+'_door',type,'درب',0,b.y1-b.y0),materialId:glass?'clear_glass':legacyMaterial(doors[0].door.finish??box.finish),fronts:doors.map(p=>({door:structuredClone(p.door),handles:structuredClone(frontPanelHandles(box,p.door))})),hingeSide:doors[0].door.hingeSide,opening:doors[0].door.kind==='lift'?'lift':'hinge'});
       }
       for(const p of sections.filter(p=>p.door.kind==='drawer'&&p.low<b.y1-20&&p.high>b.y0+20)){
         // Inside drawers remain under their full-height door. External drawers
@@ -178,7 +184,7 @@ export function legacyTallBoxToAssembly(box: CabinetBox,wall?:Wall): UnitAssembl
         if(p.compartmentKey==='wardrobe-inside'&&p.low<b.y0-20)continue;
         const count=p.door.drawerRatios.length+1;
         const high=Math.min(b.y1,p.high),low=Math.max(b.y0,p.low);
-        pieces.push({...commonPiece(id+'_drawer','drawer_bank','کشو',low-b.y0,high-low-6),drawerCount:count,drawerRatios:p.door.drawerRatios,insideDrawer:p.compartmentKey==='wardrobe-inside',materialId:legacyMaterial(p.door.finish??box.finish)});
+        pieces.push({...commonPiece(id+'_drawer','drawer_bank','کشو',low-b.y0,high-low-6),drawerCount:count,drawerRatios:p.door.drawerRatios,insideDrawer:p.compartmentKey==='wardrobe-inside',fronts:Array.from({length:count},(_,i)=>({door:{...structuredClone(p.door),drawerRatios:[]},handles:frontPanelHandles(box,p.door).filter(h=>h.rowIndex===count-1-i).map(h=>({...h,rowIndex:0}))})),materialId:legacyMaterial(p.door.finish??box.finish)});
       }
       for(const sh of box.shelves??[]){
         if(sh.orient==='vertical'||!covers(sh.startCm,sh.endCm))continue;
@@ -223,16 +229,21 @@ export function assemblyToBoxPatch(assembly: UnitAssembly): Pick<CabinetBox, 'wi
 }
 
 /** Builds a Three.js Group (in meters) from resolveUnit(assembly).geometries inside the kitchen 3D scene. */
-export function buildAssemblyPreviewGroup(assembly: UnitAssembly, cmToM = 0.01, doorsHidden=false): THREE.Group {
+export function buildAssemblyPreviewGroup(assembly: UnitAssembly, cmToM = 0.01, doorsHidden=false,matPack?:KitchenMaterialPack,frontRenderer?:(g:GeometryBox3D,index:number)=>THREE.Group): THREE.Group {
   const grp = new THREE.Group();
   grp.name = `unitBuilder_${assembly.id}`;
   const resolved = resolveUnit(assembly);
   const mmToM = cmToM * 0.1;
   const wM = assembly.structure.widthMm * mmToM;
+  const indexes=new Map<string,number>();
   for (const g of resolved.geometries) {
     if (g.isPreview||doorsHidden&&(g.role==='door'||g.role==='drawer_front')) continue;
-    const def = MATERIALS[g.materialId] ?? MATERIALS.white_matte;
-    const mat = new THREE.MeshStandardMaterial({
+    if(frontRenderer&&(g.role==='door'||g.role==='drawer_front')){
+      const i=indexes.get(g.logicalId)??0;indexes.set(g.logicalId,i+1);
+      const front=frontRenderer(g,i);front.position.set(g.cx*mmToM-wM/2,g.cy*mmToM,g.cz*mmToM);grp.add(front);continue;
+    }
+    const def = getMaterial(g.materialId);
+    const mat = matPack && !g.isGlass && !g.isMetal && !g.isLight ? matPack.getCabinetBodyMaterial(toKitchenFinish(g.materialId)) : new THREE.MeshStandardMaterial({
       color: def.colorHex,
       roughness: def.roughness,
       metalness: def.metalness,
@@ -241,6 +252,7 @@ export function buildAssemblyPreviewGroup(assembly: UnitAssembly, cmToM = 0.01, 
     });
     const mesh = new THREE.Mesh(frameMiterGeometry(g,mmToM)??new THREE.BoxGeometry(g.sx * mmToM, g.sy * mmToM, g.sz * mmToM), mat);
     mesh.position.set(g.cx * mmToM - wM / 2, g.cy * mmToM, g.cz * mmToM);
+    mesh.rotation.z=(g.angleDeg??0)*Math.PI/180;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { unitBuilderId: assembly.id, logicalId: g.logicalId, role: g.role };

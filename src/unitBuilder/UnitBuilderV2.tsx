@@ -1,3 +1,10 @@
+import {measureDistance} from '../cad/ruler';
+import type {IslandEdge,IslandEdgeKind} from '../cad/types';
+import {addSurfacePanel,dragExtraPanelEnd} from './engine';
+import {DoorSettings,FinishChoices} from '../components/SideInspector';
+import {nativeFront,frontGeometry,patchNativeFront,splitNativeFront} from './nativeFront';
+import {toKitchenFinish} from './materials';
+import type {ProjectState,CabinetFinishId} from '../cad/types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -108,11 +115,12 @@ function loadInitialUnits(): UnitAssembly[] {
 
 export interface UnitBuilderV2Props {
   initialUnit?: UnitAssembly;
+  project?:ProjectState;
   boxTitle?: string;
   notice?: string;
   library?: UnitAssembly[];
   onSaveUnit?: (unit: UnitAssembly) => void;
-  onSaveToBox?: (unit: UnitAssembly) => void;
+  onSaveToBox?: (unit: UnitAssembly,edges?:{edge:IslandEdge;kind:IslandEdgeKind;extensionCm?:number}[]) => void;
   onPlaceInKitchen?: (unit: UnitAssembly) => void;
   onClose?: () => void;
   onGenerateWardrobe?: (unit:UnitAssembly,settings:{mode:'mixed'|'shelves'|'long'|'short';shelfCount:number;drawerCount:number;drawerHeightCm:number;alternative:boolean})=>{unit?:UnitAssembly;message:string};
@@ -120,6 +128,7 @@ export interface UnitBuilderV2Props {
 
 export function UnitBuilderV2({
   initialUnit,
+  project,
   boxTitle,
   notice,
   library: externalLibrary,
@@ -129,6 +138,13 @@ export function UnitBuilderV2({
   onClose,
   onGenerateWardrobe,
 }: UnitBuilderV2Props = {}) {
+  const [materialPicker,setMaterialPicker]=useState<null|"piece"|"front"|"body"|"extra">(null);
+  const [frontSettingsOpen,setFrontSettingsOpen]=useState(false);
+  const [frontIndex,setFrontIndex]=useState(0);
+  const [surfacePicker,setSurfacePicker]=useState(false);
+  const [islandEdits,setIslandEdits]=useState<{edge:IslandEdge;kind:IslandEdgeKind;extensionCm?:number}[]>([]);
+  const [islandEdge,setIslandEdge]=useState<IslandEdge>('back');
+  const [breakfastCm,setBreakfastCm]=useState(30);
   const [library, setLibrary] = useState<UnitAssembly[]>(() => {
     const base = externalLibrary && externalLibrary.length > 0 ? externalLibrary : loadInitialUnits();
     if (initialUnit && !base.some((u) => u.id === initialUnit.id)) {
@@ -391,7 +407,8 @@ export function UnitBuilderV2({
       setRulerFirst(pt);
       setRuler({ a: pt, b: pt });
     } else {
-      setRuler({ a: rulerFirst, b: pt });
+      const dx=Math.abs(pt.x-rulerFirst.x),dy=Math.abs(pt.y-rulerFirst.y);
+      setRuler({ a: rulerFirst, b:dx>=dy?{x:pt.x,y:rulerFirst.y}:{x:rulerFirst.x,y:pt.y} });
       setRulerFirst(null);
     }
   };
@@ -519,7 +536,7 @@ export function UnitBuilderV2({
             <button
               type="button"
               disabled={hasOperation}
-              onClick={() => onSaveToBox(unit)}
+              onClick={() => onSaveToBox(unit,islandEdits)}
               className="h-8 px-2.5 rounded-lg bg-[#0F6B6E] text-white text-xs font-bold hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
             >
               ذخیره روی یونیت
@@ -713,6 +730,7 @@ export function UnitBuilderV2({
             onMoveExtraPanel={(panelId, cxMm, cyMm) =>
               updateLive((u) => moveExtraPanel(unlinkArray(u,panelId), panelId, cxMm, cyMm))
             }
+            onRotateExtraPanel={(id,end,x,y)=>updateLive(u=>dragExtraPanelEnd(unlinkArray(u,id),id,end,x,y))}
             onResizeExtraPanel={(panelId, edge, coordMm) =>
               updateLive((u) => resizeExtraPanelEdge(unlinkArray(u,panelId), panelId, edge, coordMm))
             }
@@ -754,6 +772,7 @@ export function UnitBuilderV2({
         >
           <Viewport3D
             resolved={displayResolved}
+            project={project}
             previewGeometries={proposedUnit?[]:previewGeometries}
             selection={selection}
             onSelect={handleSelectWithTool}
@@ -876,7 +895,7 @@ export function UnitBuilderV2({
               )}
               {activeTool === 'ruler' && ruler && (
                 <span className="text-xs font-mono tabular-nums text-sky-700 font-semibold whitespace-nowrap" dir="ltr">
-                  · {(Math.hypot(ruler.b.x - ruler.a.x, ruler.b.y - ruler.a.y) / 10).toFixed(1)} cm
+                  · {(measureDistance({...ruler.a,z:0},{...ruler.b,z:0}) / 10).toFixed(1)} cm
                 </span>
               )}
               {activeTool === 'move' && (
@@ -1086,28 +1105,8 @@ export function UnitBuilderV2({
                 </div>}
                 {selectedPieceEntry.piece.type.startsWith('door_')&&['door_single','door_double','door_glass'].map((kind,i)=><button key={kind} className={`ub-option ${selectedPieceEntry.piece.type===kind?'ub-option-active':''}`} onClick={()=>changePiece(selectedPieceEntry.piece.id,{type:kind as PieceType})}>{['تک‌لنگه','دولنگه','شیشه‌ای'][i]}</button>)}
 
-                {/* Material Swatches */}
-                <div className="flex items-center gap-1">
-                  {SWATCH_MATERIAL_IDS.map((mid: MaterialId) => {
-                    const m = getMaterial(mid);
-                    const active = (selectedPieceEntry.piece.materialId ?? unit.structure.carcassMaterialId) === mid;
-                    return (
-                      <button
-                        key={mid}
-                        type="button"
-                        title={m.nameFa}
-                        aria-label={`متریال ${m.nameFa}`}
-                        onClick={() =>
-                          commitUnit(updatePiece(unlinkArray(unit,selectedPieceEntry.piece.id), selectedPieceEntry.piece.id, { materialId: mid }))
-                        }
-                        className={`w-6 h-6 rounded-full border cursor-pointer transition-transform ${
-                          active ? 'border-[#0F6B6E] ring-2 ring-[#0F6B6E]/40 scale-110' : 'border-slate-300'
-                        }`}
-                        style={{ backgroundColor: m.colorHex }}
-                      />
-                    );
-                  })}
-                </div>
+                <button className="ub-option" onClick={()=>setMaterialPicker("piece")}>متریال</button>
+                {(selectedPieceEntry.piece.type.startsWith('door_')||selectedPieceEntry.piece.type==='drawer_bank')&&<button className="ub-option" onClick={()=>{setFrontIndex(0);setFrontSettingsOpen(true);}}>تنظیمات درب و دستگیره</button>}
 
                 {selectedPieceEntry.piece.type==='frame'&&FRAME_WIDTH_OPTIONS.map(cm=><button key={cm} className={`ub-option ${selectedPieceEntry.piece.frameWidthMm===cm*10?'ub-option-active':''}`} onClick={()=>{const rb=resolved.regions.find(r=>r.id===selectedPieceEntry.region.id);if(!rb)return;const res=setRegionFrame(unit,rb.id,[selectedPieceEntry.piece.frameSide??'left'],cm*10);if(res.pieceId)stage({unit:res.nextUnit,selection:{kind:'piece',id:res.pieceId,regionId:rb.id},preview:resolveUnit(res.nextUnit).geometries.filter(g=>g.logicalId===res.pieceId)});else setMessage('عرض فریم در این دهانه جا نمی‌شود');}}>{cm} cm</button>)}
                 {arraySource(unit,selection?.id)&&<button className="ub-option" onClick={()=>activateTool('array')}>{activeGroup?'ویرایش Array':'Array'}</button>}
@@ -1175,6 +1174,7 @@ export function UnitBuilderV2({
                 </span>
                 <span className="text-xs text-slate-500">· {selectedPanelCut.joineryNote}</span>
                 {selection?.kind==='extra'&&arraySource(unit,selection.id)&&<button className="ub-option" onClick={()=>activateTool('array')}>{activeGroup?'ویرایش Array':'Array'}</button>}
+                {selection?.kind==='extra'&&<><button className="ub-option" onClick={()=>setMaterialPicker("extra")}>متریال</button>{(['widthMm','heightMm','depthMm'] as const).map((field,i)=>{const p=unit.structure.extraPanels.find(p=>p.id===selection.id);if(!p)return null;return <button key={field} className="ub-option" onClick={()=>setKeypad({title:['عرض پنل','ارتفاع پنل','عمق پنل'][i],initialCm:p[field]/10,minCm:.3,maxCm:400,unitLabel:'cm',onApply:cm=>{const n=unlinkArray(unit,p.id);commitUnit(updateUnitStructure(n,{extraPanels:n.structure.extraPanels.map(q=>q.id===p.id?{...q,[field]:cm*10}:q)}));setKeypad(null);}})}>{['عرض','ارتفاع','عمق'][i]} {p[field]/10}</button>;})}</>}
                 {selection?.kind==='extra'&&activeGroup&&<button className="ub-option" onClick={()=>commitUnit(unlinkArray(unit,selection.id))}>آزاد کردن تکثیر</button>}
                 {selection?.kind === 'extra' && (
                   <button
@@ -1303,32 +1303,9 @@ export function UnitBuilderV2({
                   ))}
                 </div>
 
-                {/* Front/Carcass Material Swatches */}
-                <div className="flex items-center gap-1 pr-1">
-                  {SWATCH_MATERIAL_IDS.map((mid: MaterialId) => {
-                    const m = getMaterial(mid);
-                    const active = unit.structure.frontMaterialId === mid;
-                    return (
-                      <button
-                        key={mid}
-                        type="button"
-                        title={`نما: ${m.nameFa}`}
-                        aria-label={`رنگ نما ${m.nameFa}`}
-                        onClick={() =>
-                          commitUnit(
-                            updateUnitStructure(unit, {
-                              frontMaterialId: mid,
-                            }),
-                          )
-                        }
-                        className={`w-6 h-6 rounded-full border cursor-pointer transition-transform ${
-                          active ? 'border-[#0F6B6E] ring-2 ring-[#0F6B6E]/40 scale-110' : 'border-slate-300'
-                        }`}
-                        style={{ backgroundColor: m.colorHex }}
-                      />
-                    );
-                  })}
-                </div>
+                <button className="ub-option" onClick={()=>setMaterialPicker("front")}>تکسچر نما</button>
+                <button className="ub-option" onClick={()=>setMaterialPicker("body")}>تکسچر بدنه</button>
+
               </div>
             )}
           </>
@@ -1377,6 +1354,10 @@ export function UnitBuilderV2({
           );
         })}
 
+        {unit.category==='island'&&onSaveToBox&&initialUnit?.category==='island'&&<div className="flex gap-1 items-center shrink-0"><select className="ub-option" value={islandEdge} onChange={e=>setIslandEdge(e.target.value as IslandEdge)}><option value="back">پشت جزیره</option><option value="left">چپ</option><option value="right">راست</option></select>
+          <input className="ub-option w-16" type="number" min="20" max="100" value={breakfastCm} aria-label="عمق میز صبحانه سانتی متر" onChange={e=>setBreakfastCm(Math.max(20,Math.min(100,Number(e.target.value)||30)))}/>
+          {(['breakfast','waterfall','panel','open'] as const).map((kind,i)=><button key={kind} className={'ub-option '+(islandEdits.some(e=>e.edge===islandEdge&&e.kind===kind)?'ub-option-active':'')} onClick={()=>setIslandEdits(v=>[...v.filter(e=>e.edge!==islandEdge),{edge:islandEdge,kind,extensionCm:kind==='breakfast'?breakfastCm:undefined}])}>{['میز صبحانه','آبشاری','نمای پشت','باز'][i]}</button>)}</div>}
+        <button className="ub-option" disabled={hasOperation} onClick={()=>setSurfacePicker(true)}>پنل روی سطح</button>
         <span className="h-8 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
 
         {/* Independent General Snap Toggle (distinct from S align tool!) */}
@@ -1396,6 +1377,24 @@ export function UnitBuilderV2({
         </button>
       </nav>
 
+      {surfacePicker&&<div className="fixed inset-0 z-[180] bg-black/30 flex items-center justify-center" onClick={()=>setSurfacePicker(false)}><div className="bg-white rounded-xl p-4" onClick={e=>e.stopPropagation()}><strong>سطح میزبان پنل</strong><div className="flex flex-wrap gap-2 mt-3">{(['front','back','left','right','top'] as const).map((face,i)=><button key={face} className="ub-option" onClick={()=>{const next=addSurfacePanel(unit,face),id=next.structure.extraPanels.at(-1)!.id;stage({unit:next,selection:{kind:'extra',id},preview:resolveUnit(next).geometries.filter(g=>g.logicalId===id)});setSurfacePicker(false);}}>{['رو','پشت','چپ','راست','بالا'][i]}</button>)}</div></div></div>}
+      {materialPicker&&<div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/40" onClick={()=>setMaterialPicker(null)}>
+        <div className="w-full max-w-lg max-h-[80dvh] overflow-y-auto bg-white rounded-xl p-3" onClick={e=>e.stopPropagation()}>
+          <div className="flex justify-between"><strong>کتابخانه متریال کیچیار</strong><button onClick={()=>setMaterialPicker(null)}>✕</button></div>
+          <div className="grid grid-cols-3 gap-2"><FinishChoices current={toKitchenFinish(materialPicker==='piece'?selectedPieceEntry?.piece.materialId:materialPicker==='body'?unit.structure.carcassMaterialId:unit.structure.frontMaterialId)} used={project?.cabinetFinish?[project.cabinetFinish]:[]} onPick={id=>{
+            if(materialPicker==='piece'&&selectedPieceEntry){const piece=selectedPieceEntry.piece;let next=updatePiece(unit,piece.id,{materialId:id});if(piece.type.startsWith('door_')||piece.type==='drawer_bank')next=patchNativeFront(next,piece.id,0,{finish:id},true);commitUnit(next);}
+            else if(materialPicker==='extra'&&selection?.kind==='extra')commitUnit(updateUnitStructure(unit,{extraPanels:unit.structure.extraPanels.map(p=>p.id===selection.id?{...p,materialId:id}:p)}));
+            else if(materialPicker==='body'||materialPicker==='front')commitUnit(updateUnitStructure(unit,materialPicker==='body'?{carcassMaterialId:id}:{frontMaterialId:id}));
+            setMaterialPicker(null);
+          }}/></div>
+        </div>
+      </div>}
+      {frontSettingsOpen&&selectedPieceEntry&&(()=>{const id=selectedPieceEntry.piece.id,gs=frontGeometry(unit,id);const i=Math.min(frontIndex,gs.length-1);if(i<0)return null;const {box,door}=nativeFront(unit,gs[i],i);return <div className="fixed inset-0 z-[180] flex justify-end bg-black/30" onClick={()=>setFrontSettingsOpen(false)}>
+        <div className="bg-white w-full max-w-sm p-3 overflow-y-auto" onClick={e=>e.stopPropagation()}><div className="flex justify-between"><strong>تنظیمات مشترک درب کیچیار</strong><button onClick={()=>setFrontSettingsOpen(false)}>✕</button></div>
+          <div className="flex gap-2 flex-wrap">{gs.map((g,j)=><button key={g.meshId} className={'ub-option '+(i===j?'ub-option-active':'')} onClick={()=>setFrontIndex(j)}>{j+1}</button>)}</div>
+          {gs[i].role==='door'&&<button className="ub-option" onClick={()=>{const next=splitNativeFront(unit,id,i,.5);if(next===unit){setMessage('تقسیم نما در این اندازه ممکن نیست');return;}commitUnit(next);}}>تقسیم افقی نما با قلم کیچیار</button>}
+          <DoorSettings key={door.id} door={door} box={box} projectFinish={project?.cabinetFinish??'warm-white'} usedFinishes={project?.cabinetFinish?[project.cabinetFinish]:[]} multiCount={gs.length} onChange={(patch,all)=>commitUnit(patchNativeFront(unit,id,i,patch,all))}/>
+        </div></div>;})()}
       {/* Cut Master Slide-over Drawer */}
       <CutMasterDrawer
         open={cutMasterOpen}

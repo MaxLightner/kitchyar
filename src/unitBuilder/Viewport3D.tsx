@@ -1,3 +1,8 @@
+import {createKitchenMaterialPack,isSharedKitchenTexture} from '../cad/materials3d';
+import {buildResolvedUnitFront} from '../cad/scene3dBuilder';
+import {buildPresetProject} from '../cad/presets';
+import type {ProjectState} from '../cad/types';
+import {toKitchenFinish} from './materials';
 import { frameMiterGeometry } from './geometryFactory';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -20,6 +25,7 @@ import {
 
 interface Viewport3DProps {
   resolved: ResolvedUnit;
+  project?:ProjectState;
   previewGeometries?: GeometryBox3D[];
   selection: SelectionTarget;
   onSelect: (target: SelectionTarget) => void;
@@ -58,6 +64,7 @@ function detectSoftwareGl(): boolean {
 
 export const Viewport3D: React.FC<Viewport3DProps> = ({
   resolved,
+  project,
   previewGeometries = [],
   selection,
   onSelect,
@@ -205,6 +212,16 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     scene.add(regionProxyGroup);
     scene.add(previewGroup);
 
+    const kitchenProject=project??buildPresetProject('single');
+    const pack=createKitchenMaterialPack(kitchenProject,()=>requestRender());
+    const sharedMats={matCarcass:pack.matCarcass,matCabinetBack:pack.matCabinetBack,matDoorRevealDark:pack.matDoorRevealDark,
+      matGlass:new THREE.MeshPhysicalMaterial({color:0xeaf6ff,transparent:true,opacity:.16,depthWrite:false,roughness:.07}),
+      matFrostedGlass:new THREE.MeshPhysicalMaterial({color:0xd7e1e8,transparent:true,opacity:.75,depthWrite:false,roughness:.78}),
+      matFrame:new THREE.MeshStandardMaterial({color:0x64748b,roughness:.45,metalness:.12}),
+      matSteel:new THREE.MeshStandardMaterial({color:0x969da6,roughness:.38,metalness:.84}),
+      matDarkChrome:new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.22,metalness:.85}),
+      matHiddenTrim:new THREE.MeshStandardMaterial({color:0x252932,roughness:.52,metalness:.15}),
+      matHandleGizmo:new THREE.MeshStandardMaterial({color:0x4f46e5})};
     // Cache procedural PBR textures
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const texCache = new Map<MaterialId, ProceduralMaterialSet | null>();
@@ -249,17 +266,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           metalness: def.metalness,
         });
       } else {
-        const tex = getTex(id);
-        mat = new THREE.MeshStandardMaterial({
-          color: tex ? 0xffffff : def.colorHex,
-          map: tex?.map ?? null,
-          bumpMap: tex?.bumpMap ?? null,
-          bumpScale: def.kind === 'fluted' ? 0.008 : def.kind === 'wood' ? 0.0022 : 0.0008,
-          roughness: def.roughness,
-          metalness: def.metalness,
-          transparent: isConceptual,
-          opacity: isConceptual ? 0.72 : 1,
-        });
+        mat = id==='back_hdf'?pack.matCabinetBack:pack.getCabinetBodyMaterial(toKitchenFinish(id));
       }
       matCache.set(key, mat);
       return mat;
@@ -476,6 +483,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         1,
       );
 
+      const indexes=new Map<string,number>();
       for (const g of res.geometries) {
         const matDef = getMaterial(g.materialId);
         let mesh: THREE.Mesh;
@@ -487,6 +495,14 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         const sy = Math.max(0.002, g.sy * MM_TO_M);
         const sz = Math.max(0.002, g.sz * MM_TO_M);
 
+        if(g.role==='door'||g.role==='drawer_front'){
+          const i=indexes.get(g.logicalId)??0;indexes.set(g.logicalId,i+1);
+          const native=buildResolvedUnitFront(res.unit,g,i,kitchenProject,pack,sharedMats);
+          native.position.set(worldX,worldY,worldZ);
+          native.traverse(o=>{if(o instanceof THREE.Mesh&&o.userData.logicalId)interactiveMeshes.push(o);});
+          unitGroup.add(native);baseOffsets.set(native,native.position.clone());explodeDirs.set(native,new THREE.Vector3(0,0,.34));
+          continue;
+        }
         if (g.role === 'hanging_rod') {
           const rodGeo = new THREE.CylinderGeometry(0.011, 0.011, sx, 16);
           rodGeo.rotateZ(Math.PI / 2);
@@ -561,13 +577,14 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           mesh = new THREE.Mesh(slopeGeo, getPbrMat(g.materialId));
         } else {
           const boxGeo = new THREE.BoxGeometry(sx, sy, sz);
+          const coverage=getPbrMat(g.materialId).userData.assetCoverage;
           applyRealScaleBoxUVs(
             boxGeo,
             g.sx,
             g.sy,
             g.sz,
-            matDef.tileWidthMm,
-            matDef.tileHeightMm,
+            coverage?coverage.width*1000:matDef.tileWidthMm,
+            coverage?coverage.height*1000:matDef.tileHeightMm,
             g.grainAxis,
             g.continuousGrainGroup ? g.cx - g.sx / 2 : 0,
             g.continuousGrainGroup ? g.cy - g.sy / 2 : 0,
@@ -579,6 +596,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         }
 
         mesh.position.set(worldX, worldY, worldZ);
+        mesh.rotation.z=(g.angleDeg??0)*Math.PI/180;
         mesh.castShadow = !isSoftwareGl && !g.isGlass && !g.isLight;
         mesh.receiveShadow = !isSoftwareGl && !g.isLight;
         mesh.userData = {
@@ -610,20 +628,6 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           mesh.add(hl);
         }
 
-        // Composite accent handles for doors & drawer fronts
-        if (g.role === 'drawer_front') {
-          const handleGeo = new THREE.BoxGeometry(Math.min(0.18, sx * 0.42), 0.012, 0.018);
-          const handle = new THREE.Mesh(handleGeo, getPbrMat('brushed_alu'));
-          handle.position.set(0, sy * 0.34, sz / 2 + 0.009);
-          mesh.add(handle);
-        } else if (g.role === 'door' && !g.isGlass) {
-          const handleGeo = new THREE.BoxGeometry(0.012, Math.min(0.24, sy * 0.25), 0.018);
-          const handle = new THREE.Mesh(handleGeo, getPbrMat('brushed_alu'));
-          const isRightLeaf = g.labelFa.includes('راست');
-          handle.position.set(isRightLeaf ? -sx / 2 + 0.036 : sx / 2 - 0.036, 0, sz / 2 + 0.009);
-          mesh.add(handle);
-        }
-
         // Subtle warm light strip accent mesh under LED profile
         if (g.isLight) {
           const glowGeo = new THREE.BoxGeometry(sx, 0.003, 0.01);
@@ -642,7 +646,6 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         else if (g.role === 'top') ex.set(0, 0.24, 0);
         else if (g.role === 'bottom' || g.role === 'plinth') ex.set(0, -0.16, 0);
         else if (g.role === 'back') ex.set(0, 0, -0.32);
-        else if (g.role === 'door' || g.role === 'drawer_front') ex.set(0, 0, 0.34);
         else if (g.role === 'thick_skin') ex.set(0, g.labelFa.includes('رویه') ? 0.08 : -0.06, 0);
         else if (g.role === 'thick_strip') ex.set(0, 0, 0.14);
         else if (g.role === 'drawer_box') ex.set(0, 0, 0.18);
@@ -959,6 +962,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
         t?.bumpMap.dispose();
       });
       matCache.forEach((m) => m.dispose());
+      Object.values(sharedMats).forEach(m=>m.dispose());
       edgeLineMat.dispose();
       selEdgeMat.dispose();
       warnEdgeMat.dispose();

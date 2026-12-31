@@ -1,3 +1,4 @@
+import { buildDrawerParts } from '../cad/carcassParts';
 import { getMaterial } from './materials';
 import { buildFrameParts } from '../cad/frameManufacturing';
 import { FRAME_WIDTH_OPTIONS } from '../cad/constants';
@@ -549,19 +550,24 @@ function resolveRegionRecursive(
         const frontZ=piece.insideDrawer?z1-18:z1+9;
         ctx.geometries.push({
           meshId:piece.id+'_f_'+i,logicalId:piece.id,breadcrumb:piecePath,role:'drawer_front',labelFa:piece.labelFa+' ('+(i+1)+')',
-          cx:(frontX0+frontX1)/2,cy:dy0+faceH/2,cz:frontZ,sx:frontW-6,sy:faceH,sz:16,materialId:frontMatId,grainAxis:'x',
+          cx:(frontX0+frontX1)/2,cy:dy0+faceH/2,cz:frontZ,sx:frontW-6,sy:faceH,sz:16,materialId:piece.fronts?.[i]?.door.finish??frontMatId,grainAxis:'x',
           continuousGrainGroup:piece.continuousGrain??s.continuousGrain?piece.id:undefined
-        },{
-          meshId:piece.id+'_b_'+i,logicalId:piece.id,breadcrumb:piecePath,role:'drawer_box',labelFa:piece.labelFa+' (کاسه '+(i+1)+')',
-          cx:(frontX0+frontX1)/2,cy:dy0+boxSideH/2+12,cz:z1-boxDepth/2-(piece.insideDrawer?30:4),sx:innerClearW,sy:boxSideH,sz:boxDepth,materialId:'white_matte',grainAxis:'none'
         });
+        const drawerStock=buildDrawerParts(innerClearW/10,boxSideH/10,boxDepth/10);
+        const baseX=(frontX0+frontX1)/2-innerClearW/2,baseZ=z1-boxDepth-(piece.insideDrawer?30:4);
+        for(const part of drawerStock)for(const [j,solid] of part.solids.entries()){
+          const [x,y,z,X,Y,Z]=solid.map(v=>v*10);
+          ctx.geometries.push({meshId:piece.id+'_b_'+i+'_'+part.id+'_'+j,logicalId:piece.id,breadcrumb:piecePath,role:'drawer_box',labelFa:part.id,cx:baseX+(x+X)/2,cy:dy0+12+(y+Y)/2,cz:baseZ+(z+Z)/2,sx:X-x,sy:Y-y,sz:Z-z,materialId:part.id==='drawer-bottom'?'back_hdf':'white_matte',grainAxis:'none'});
+        }
         const cut=(suffix:string,role:CarcassPart['role'],labelFa:string,lengthMm:number,widthMm:number,thicknessMm:number,qty:number,materialId:MaterialId,edgeBanding:EdgeBanding,grain:CarcassPart['grain'],joineryNote:string)=>{
           ctx.cutParts.push({id:piece.id+'_cut_'+i+'_'+suffix,logicalId:piece.id,labelFa,role,lengthMm:roundMm(lengthMm),widthMm:roundMm(widthMm),thicknessMm,qty,materialId,materialNameFa:getMaterial(materialId).nameFa,edgeBanding,grain,joineryNote});
         };
-        cut('front','drawer_front','نمای کشو '+(i+1),frontW-6,faceH,16,1,frontMatId,DEFAULT_EDGE_ALL,'length','نمای کشو');
-        cut('sides','drawer_box','دیواره کشو '+(i+1),boxDepth,boxSideH,16,2,'white_matte',EDGE_FRONT_ONLY,'none','ریل ساچمه‌ای');
-        cut('fb','drawer_box','جلو و عقب کشو '+(i+1),Math.max(20,innerClearW-32),boxSideH,16,2,'white_matte',EDGE_FRONT_ONLY,'none','مونتاژ پیچ');
-        cut('bottom','drawer_box','کف کشو '+(i+1),Math.max(20,innerClearW-24),Math.max(20,boxDepth-24),6,1,'back_hdf',EDGE_NONE,'none','کف در شیار');
+        cut('front','drawer_front','نمای کشو '+(i+1),frontW-6,faceH,16,1,piece.fronts?.[i]?.door.finish??frontMatId,DEFAULT_EDGE_ALL,'length','نمای کشو');
+        for(const part of drawerStock){
+          const [x,y,z,X,Y,Z]=part.stock.map(v=>v*10);
+          const dims=[X-x,Y-y,Z-z].sort((a,b)=>b-a);
+          cut(part.id.replace('drawer-',''),'drawer_box',part.id,dims[0],dims[1],dims[2],1,part.id==='drawer-bottom'?'back_hdf':'white_matte',part.id==='drawer-bottom'?EDGE_NONE:EDGE_FRONT_ONLY,'none',part.id==='drawer-bottom'?'کف در شیار':'مونتاژ کشو');
+        }
         dy0+=faceH+gap;
       }
       addHardware(ctx, 'drawer_rail', `ریل ساچمه‌ای ${boxDepth / 10}cm`, count, 'جفت');
@@ -605,32 +611,23 @@ function resolveRegionRecursive(
           sx: leafW,
           sy: doorH,
           sz: isGlass ? 20 : 16,
-          materialId: doorMatId,
+          materialId: piece.fronts?.[i]?.door.finish??doorMatId,
           grainAxis: 'y',
-          isGlass,
+          isGlass:piece.fronts?.[i]?.door.doorStyle?piece.fronts[i].door.doorStyle!.startsWith('glass'):isGlass,
           continuousGrainGroup: piece.continuousGrain ?? s.continuousGrain ? piece.id : undefined,
         });
       }
 
-      ctx.cutParts.push({
-        id: `${piece.id}_cut_door`,
-        logicalId: piece.id,
-        labelFa: piece.labelFa,
-        role: 'door',
-        lengthMm: doorH,
-        widthMm: leafW,
-        thicknessMm: isGlass ? 20 : 16,
-        qty: leafCount,
-        materialId: doorMatId,
-        materialNameFa: doorMat.nameFa,
-        edgeBanding: DEFAULT_EDGE_ALL,
-        grain: isGlass ? 'none' : 'length',
-        joineryNote: isGlass
-          ? 'فریم آلومینیوم + شیشه ۴mm'
-          : piece.continuousGrain || s.continuousGrain
-            ? 'لولا آرام‌بند · رگه پیوسته'
-            : 'لولا آرام‌بند',
-      });
+      for(let i=0;i<leafCount;i++){
+        const native=piece.fronts?.[i]?.door,finish=native?.finish??doorMatId;
+        const glass=native?.doorStyle?native.doorStyle.startsWith('glass'):isGlass;
+        const ratios=[0,...(native?.drawerRatios??[]),1];
+        for(let row=0;row<ratios.length-1;row++){
+          const h=ratios.length===2?doorH:roundMm(doorH*(ratios[row+1]-ratios[row])-3);
+          if(h<=0)continue;
+          ctx.cutParts.push({id:`${piece.id}_cut_door_${i}_${row}`,logicalId:piece.id,labelFa:piece.labelFa,role:'door',lengthMm:h,widthMm:leafW,thicknessMm:glass?8:16,qty:1,materialId:glass?'clear_glass':finish,materialNameFa:getMaterial(glass?'clear_glass':finish).nameFa,edgeBanding:glass?EDGE_NONE:DEFAULT_EDGE_ALL,grain:glass?'none':'length',joineryNote:native?.doorStyle==='glass-grid'?'شیشه قابدار - قطعات قاب نیازمند تکمیل نقشه ساخت':native?.doorStyle==='cnc'||native?.doorStyle==='shaker'?'ماشین‌کاری CNC / شیکر':glass?'شیشه':'لولا آرام‌بند'});
+        }
+      }
       const hingePerLeaf = doorH > 1600 ? 4 : doorH > 1000 ? 3 : 2;
       addHardware(ctx, 'hinge_soft', 'لولا آرام‌بند', hingePerLeaf * leafCount, 'عدد');
     } else if (piece.type === 'led_strip') {
@@ -1152,7 +1149,7 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
     const joinNote = ep.joinery ? getJoineryLabelFa(ep.joinery) : 'ترسیم مستقیم';
     const isHoriz = ep.orientation ? ep.orientation === 'horizontal' : ep.widthMm >= ep.heightMm;
 
-    if (ep.construction === 'thick_box_5cm' && isHoriz) {
+    if (ep.construction === 'thick_box_5cm' && isHoriz && !ep.angleDeg) {
       emitHorizontalPanelRecipe(ctx, {
         logicalId: ep.id,
         breadcrumb: [unit.nameFa, ep.labelFa],
@@ -1186,6 +1183,7 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
       sz: ep.depthMm,
       materialId: ep.materialId,
       grainAxis: isHoriz ? 'x' : 'y',
+      angleDeg:ep.angleDeg,
     });
     ctx.cutParts.push({
       id: `${ep.id}_cut`,
@@ -1520,6 +1518,12 @@ export function updateUnitStructure(
       Math.min(maxSlope, patch.slopeTopRightDeltaMm ?? next.structure.slopeTopRightDeltaMm ?? 0),
     ),
   };
+  const old=unit.structure,now=next.structure;
+  for(const p of now.extraPanels){
+    if(p.attachment==='front')p.zMm+=now.depthMm-old.depthMm;
+    if(p.attachment==='right')p.xMm+=now.widthMm-old.widthMm;
+    if(p.attachment==='top')p.yMm+=now.heightMm-old.heightMm;
+  }
   next.updatedAt = Date.now();
   return next;
 }
@@ -2219,3 +2223,25 @@ export function resizeExtraPanelEdge(
   return next;
 }
 
+
+/** Rotate the physical panel around its opposite endpoint; retain cross-section. */
+export function dragExtraPanelEnd(unit:UnitAssembly,id:string,end:'start'|'end',x:number,y:number):UnitAssembly{
+ const next=cloneUnit(unit),p=next.structure.extraPanels.find(p=>p.id===id);if(!p||p.attachment||p.construction!=='single')return unit;
+ const horizontal=p.orientation!=='vertical',len=horizontal?p.widthMm:p.heightMm;
+ const a=(p.angleDeg??0)*Math.PI/180+(horizontal?0:Math.PI/2);
+ const sign=end==='end'?1:-1,ax=p.xMm-sign*Math.cos(a)*len/2,ay=p.yMm-sign*Math.sin(a)*len/2;
+ const dx=(x-ax)*sign,dy=(y-ay)*sign,L=Math.hypot(dx,dy);
+ if(L<30)return unit;
+ p.xMm=(x+ax)/2;p.yMm=(y+ay)/2;
+ if(horizontal)p.widthMm=L;else p.heightMm=L;
+ p.angleDeg=Math.atan2(dy,dx)*180/Math.PI-(horizontal?0:90);
+ next.updatedAt=Date.now();return next;
+}
+export function addSurfacePanel(unit:UnitAssembly,face:NonNullable<ExtraPanel['attachment']>,thickness=16):UnitAssembly{
+ const next=cloneUnit(unit),s=next.structure;
+ const p:ExtraPanel={id:'panel_'+crypto.randomUUID(),labelFa:'پنل نما',xMm:s.widthMm/2,yMm:s.heightMm/2,zMm:s.depthMm/2,widthMm:s.widthMm,heightMm:s.heightMm,depthMm:thickness,materialId:s.frontMaterialId,construction:'single',attachment:face};
+ if(face==='front'||face==='back')p.zMm=face==='front'?s.depthMm+thickness/2:-thickness/2;
+ if(face==='left'||face==='right'){p.xMm=face==='left'?-thickness/2:s.widthMm+thickness/2;p.widthMm=thickness;p.depthMm=s.depthMm;}
+ if(face==='top'){p.yMm=s.heightMm+thickness/2;p.heightMm=thickness;p.depthMm=s.depthMm;}
+ s.extraPanels.push(p);return next;
+}

@@ -34,6 +34,7 @@ export type ToolId =
   | 'erase';
 
 export type MaterialId =
+  | import("../cad/types").CabinetFinishId
   | 'white_matte'
   | 'natural_oak'
   | 'smoked_walnut'
@@ -102,6 +103,8 @@ export interface PieceInstance {
   insideDrawer?: boolean;
   hingeSide?: 'left'|'right';
   opening?: 'hinge'|'lift';
+  /** Canonical KitchyAR front and handle data, indexed by physical leaf/row. */
+  fronts?: {door: import("../cad/types").DoorUnit; handles: import("../cad/types").HandleItem[]}[];
   /** Actual face/return trim. Width is the fascia width, not board thickness. */
   frameSide?: FrameEdge;
   frameWidthMm?: number;
@@ -176,6 +179,8 @@ export interface ExtraPanel {
   construction: ThickConstruction;
   joinery?: JoineryMode;
   orientation?: 'horizontal' | 'vertical';
+  angleDeg?:number;
+  attachment?: 'front'|'back'|'left'|'right'|'top';
   arrayGroupId?: string;
 }
 
@@ -280,6 +285,7 @@ export interface GeometryBox3D {
   slopeRightDeltaMm?: number;
   /** Exact frame miter polygon in unit-local X/Z millimeters. */
   miterPolygonXZ?: [number,number][];
+  angleDeg?:number;
   /** True if decorative/pending spec (e.g. unconfirmed bending radius arch) */
   isConceptual?: boolean;
   isArch?: boolean;

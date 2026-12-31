@@ -1,3 +1,5 @@
+import { nativeFront } from '../unitBuilder/nativeFront';
+import type { GeometryBox3D, UnitAssembly } from '../unitBuilder/types';
 import {addFixtures} from "./fixtureScene";
 import { buildAssemblyPreviewGroup } from '../unitBuilder/adapters';
 import {buildCeiling3D} from './ceiling3d';
@@ -1801,7 +1803,7 @@ function buildBox3D(ctx: {
     mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
   };
   if(box.customAssembly){
-    const customGrp=buildAssemblyPreviewGroup(box.customAssembly,CM,doorsHidden);
+    const customGrp=buildAssemblyPreviewGroup(box.customAssembly,CM,doorsHidden,matPack,(g,i)=>buildResolvedUnitFront(box.customAssembly!,g,i,project,matPack,mats,animatedDoors));
     customGrp.position.set(bx+bw/2,by,0);
     customGrp.scale.z=normalSign;
     customGrp.traverse(o=>{if((o as THREE.Mesh).isMesh){o.userData={...o.userData,kind:'box',wallId:wall.id,boxId:box.id};interactables.push(o as THREE.Object3D);}});
@@ -2645,8 +2647,19 @@ function addJointLines(group: THREE.Group, lines: JointLine[], material: THREE.M
   group.add(mesh);
 }
 
+/** Same panel renderer and handle geometry as the kitchen, with local resolved opening bounds. */
+export function buildResolvedUnitFront(unit:UnitAssembly,g:GeometryBox3D,index:number,project:ProjectState,matPack:KitchenMaterialPack,mats:Parameters<typeof buildDoor3D>[0]['mats'],animatedDoors:AnimatedDoorHandle[]=[]):THREE.Group {
+ const {box,door}=nativeFront(unit,g,index);
+ const wall={id:'ub:'+unit.id,boxes:[box],appliances:[],openings:[]} as unknown as Wall;
+ const grp=new THREE.Group();
+ buildDoor3D({frontOnly:true,wall,box,door,animationId:g.meshId,blockedZones:[],boxFinish:box.finish??'warm-white',bx:-box.width*CM/2,bw:box.width*CM,rawIn:{left:0,right:0,top:0,bottom:0},scaleX:1,innerBottomY:-box.height*CM/2,innerH:box.height*CM,frontFaceZ:0,carcD:box.depth*CM,normalSign:1,doorOpenProgress:0,project,animatedDoors,interactables:[],grp,matPack,mats});
+ grp.traverse(o=>{o.userData={...o.userData,logicalId:g.logicalId,role:g.role,meshId:g.meshId};});
+ return grp;
+}
+
 function buildDoor3D(ctx: {
   inside?: boolean;
+  frontOnly?: boolean;
   wall: Wall;
   box: CabinetBox;
   door: DoorUnit;
@@ -2962,6 +2975,7 @@ function buildDoor3D(ctx: {
         const baseY = rowBotY + rowH / 2;
         rowGrp.position.set(baseX, baseY, frontFaceZ);
         makePanelMesh(dw, rowH, 0, 0, rowGrp, r);
+        if(!ctx.frontOnly){
         // Use the actual inner mounting faces (16 mm board or half of a
         // double divider), not an arbitrary 110 mm deduction from the front.
         const mount = drawerMountingBounds(box,door,rawIn,scaleX,inside);
@@ -3026,6 +3040,7 @@ function buildDoor3D(ctx: {
           part.userData = doorHit;
           interactables.push(part);
           rowGrp.add(part);
+        }
         }
         if (rowCanOpen) {
           const handle: AnimatedDoorHandle = {

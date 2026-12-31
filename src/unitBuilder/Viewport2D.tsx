@@ -52,6 +52,7 @@ interface Viewport2DProps {
   onMoveDivider: (dividerId: string, posMm: number) => void;
   onMovePiece: (pieceId: string, offsetYmm: number) => void;
   onMoveExtraPanel: (panelId: string, cxMm: number, cyMm: number) => void;
+  onRotateExtraPanel:(id:string,end:"start"|"end",x:number,y:number)=>void;
   onResizeExtraPanel: (
     panelId: string,
     edge: 'left' | 'right' | 'top' | 'bottom',
@@ -88,6 +89,7 @@ type DragState =
       startY: number;
       initOffset: number;
     }
+  | {kind:'extra_end';panelId:string;end:'start'|'end'}
   | { kind: 'extra_move'; panelId: string; offsetXmm: number; offsetYmm: number }
   | {
       kind: 'extra_edge';
@@ -162,6 +164,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   onMovePiece,
   onMoveExtraPanel,
   onResizeExtraPanel,
+  onRotateExtraPanel,
   onRegionAction,
   onAlignSTarget,
   alignSourceId,
@@ -173,6 +176,10 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   isMaximized,
   onToggleMaximize,
 }) => {
+  const [zoom,setZoom]=useState(1);
+  const [pan,setPan]=useState({x:0,y:0});
+  const [showFronts,setShowFronts]=useState(true);
+  const [showInterior,setShowInterior]=useState(true);
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const beginDrag=(state:DragState)=>{
@@ -227,10 +234,11 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   const spanW = Math.max(viewW, contentBounds.maxX - contentBounds.minX);
   const spanH = Math.max(viewH, contentBounds.maxY - contentBounds.minY);
   const pad = Math.max(spanW, spanH) * 0.2;
-  const vbX = contentBounds.minX - pad;
-  const vbY = viewH - contentBounds.maxY - pad * 0.72;
-  const vbW = contentBounds.maxX - contentBounds.minX + pad * 2.05;
-  const vbH = contentBounds.maxY - contentBounds.minY + pad * 1.68;
+  const fitW=contentBounds.maxX-contentBounds.minX+pad*2.05,fitH=contentBounds.maxY-contentBounds.minY+pad*1.68;
+  const vbW=fitW/zoom,vbH=fitH/zoom;
+  const vbX=contentBounds.minX-pad+(fitW-vbW)/2+pan.x;
+  const vbY=viewH-contentBounds.maxY-pad*.72+(fitH-vbH)/2+pan.y;
+  useEffect(()=>{setZoom(1);setPan({x:0,y:0});},[viewFace,resolved.unit.id]);
 
   // Convert local CAD Y (0=floor, viewH=top) to SVG Y (inverted)
   const toSvgY = (cadY: number) => viewH - cadY;
@@ -321,8 +329,8 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         return 4;
       return 5;
     };
-    return [...list].sort((a, b) => order(a) - order(b));
-  }, [resolved.geometries, viewFace]);
+    return [...list].filter(g=>showFronts||g.role!=='door'&&g.role!=='drawer_front').filter(g=>showInterior||!['shelf','divider','drawer_box','hanging_rod','led_channel'].includes(g.role)).sort((a, b) => order(a) - order(b));
+  }, [resolved.geometries, viewFace,showFronts,showInterior]);
 
   const leafRegions = useMemo(() => resolved.regions.filter((r) => r.isLeaf), [resolved.regions]);
 
@@ -448,6 +456,8 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
     } else if (drag.kind === 'extra_move') {
       const sn = snapMmWithGuide(rawPt.x + drag.offsetXmm, rawPt.y + drag.offsetYmm);
       onMoveExtraPanel(drag.panelId, sn.x, sn.y);
+    } else if(drag.kind==='extra_end'){
+      const sn=snapMmWithGuide(rawPt.x,rawPt.y);onRotateExtraPanel(drag.panelId,drag.end,sn.x,sn.y);
     } else if (drag.kind === 'extra_edge') {
       const sn = snapMmWithGuide(rawPt.x, rawPt.y);
       const coord = drag.edge === 'left' || drag.edge === 'right' ? sn.x : sn.y;
@@ -644,6 +654,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         ))}
       </div>
 
+      <div className="absolute bottom-2 left-2 z-20 bg-white/95 border rounded-lg flex gap-1 flex-wrap max-w-[95%]" dir="ltr">
+        <button className="ub-option" onClick={()=>setZoom(z=>Math.max(1,z/1.25))}>−</button><button className="ub-option" onClick={()=>setZoom(z=>Math.min(8,z*1.25))}>+</button>
+        <button className="ub-option" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}>Fit</button>
+        {zoom>1&&[['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]].map(([label,x,y])=><button key={label} className="ub-option" onClick={()=>setPan(p=>({x:p.x+Number(x)*vbW*.18,y:p.y+Number(y)*vbH*.18}))}>{label}</button>)}
+        <button className={'ub-option '+(showFronts?'ub-option-active':'')} onClick={()=>setShowFronts(v=>!v)}>درب</button>
+        <button className={'ub-option '+(showInterior?'ub-option-active':'')} onClick={()=>setShowInterior(v=>!v)}>داخل</button>
+      </div>
       {/* Maximize toggle button */}
       {onToggleMaximize && (
         <button
@@ -668,6 +685,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
               ? 'cursor-move'
               : 'cursor-default'
         }`}
+        onWheel={e=>{const svg=svgRef.current,m=svg?.getScreenCTM();if(!m)return;const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());const next=Math.max(1,Math.min(8,zoom*Math.exp(-e.deltaY*.0015)));const ratio=zoom/next;setPan(p=>({x:p.x+(pt.x-vbX-vbW/2)*(1-ratio),y:p.y+(pt.y-vbY-vbH/2)*(1-ratio)}));setZoom(next);}}
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handleSvgPointerMove}
         onPointerUp={handleSvgPointerUp}
@@ -877,6 +895,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
           return (
             <g
               key={g.meshId}
+              transform={isElevation&&g.angleDeg?`rotate(${-g.angleDeg} ${g.cx} ${toSvgY(g.cy)})`:undefined}
               onClick={(e) => handleItemClick(e, g)}
               onPointerEnter={() => setHoverLogicalId(g.logicalId)}
               onPointerLeave={() => setHoverLogicalId((p) => (p === g.logicalId ? null : p))}
@@ -973,6 +992,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
           return <rect key={g.meshId} x={rect.x} y={toSvgY(rect.y+rect.h)} width={Math.max(1,rect.w)} height={Math.max(1,rect.h)}
             fill="rgba(15,107,110,.25)" stroke="#0F6B6E" strokeWidth={strokeBase*1.8} strokeDasharray="16 8" pointerEvents="none"/>;
         })}
+        {showInterior&&showFronts&&viewFace==='front'&&resolved.geometries.filter(g=>['shelf','divider','hanging_rod','led_channel'].includes(g.role)).map(g=>{const r=projectBox(g,viewFace,s.widthMm,s.depthMm);return <rect key={'hidden-'+g.meshId} x={r.x} y={toSvgY(r.y+r.h)} width={r.w} height={r.h} fill="none" stroke="#64748b" strokeWidth={strokeBase*1.3} strokeDasharray="12 7" pointerEvents="none"/>;})}
         {activeTool==='array'&&arrayStart&&isElevation&&<g pointerEvents="none">
           {arrayEnd&&<line x1={arrayStart.x} y1={toSvgY(arrayStart.y)} x2={arrayEnd.x} y2={toSvgY(arrayEnd.y)} stroke="#0F6B6E" strokeWidth={strokeBase*2} strokeDasharray="12 8"/>}
           {[arrayStart,arrayEnd].filter((pt):pt is Point=>!!pt).map((pt,i)=><circle key={i} cx={pt.x} cy={toSvgY(pt.y)} r={handleR} fill="#0F6B6E" stroke="white" strokeWidth={strokeBase*2}/>)}
@@ -1210,7 +1230,11 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
             ];
             return (
               <g>
-                {edges.map((ed) => (
+                {activeTool==='move'&&!ep.attachment&&ep.construction==='single'&&(['start','end'] as const).map(end=>{
+                  const a=(ep.angleDeg??0)*Math.PI/180+(ep.orientation==='vertical'?Math.PI/2:0),len=ep.orientation==='vertical'?ep.heightMm:ep.widthMm,sign=end==='end'?1:-1;
+                  return <circle key={end} cx={ep.xMm+sign*Math.cos(a)*len/2} cy={toSvgY(ep.yMm+sign*Math.sin(a)*len/2)} r={handleR} fill="#fff" stroke="#0f6b6e" strokeWidth={strokeBase*2} onPointerDown={e=>{e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);beginDrag({kind:'extra_end',panelId:ep.id,end});}}/>;
+                })}
+                {(!ep.angleDeg&&activeTool!=='move'||ep.attachment||ep.construction!=='single'?edges:[]).map((ed) => (
                   <circle
                     key={ed.edge}
                     cx={ed.cx}
