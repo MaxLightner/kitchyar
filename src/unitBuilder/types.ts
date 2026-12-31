@@ -3,7 +3,7 @@
  * All internal dimensions are stored in millimeters (mm) for manufacturing accuracy.
  */
 
-export type UnitCategory = 'wardrobe' | 'island' | 'shelf' | 'tv_unit' | 'vitrine' | 'tall' | 'base' | 'wall';
+export type UnitCategory = 'wardrobe' | 'island' | 'shelf' | 'tv_unit' | 'vitrine' | 'tall' | 'base' | 'wall' | 'decor' | 'panel';
 
 export type JoineryMode = 'on_top' | 'between' | 'miter';
 
@@ -31,7 +31,8 @@ export type ToolId =
   | 'array'
   | 'align_s'
   | 'ruler'
-  | 'erase';
+  | 'erase'
+  | 'fillet' | 'chamfer';
 
 export type MaterialId =
   | import("../cad/types").CabinetFinishId
@@ -113,6 +114,10 @@ export interface PieceInstance {
   arrayCount?: number;
   /** Optional custom depth override (locked) */
   customDepthMm?: number;
+  /** Optional local dimensions/offsets set by the common ruler. Defaults follow the opening. */
+  customWidthMm?:number;
+  offsetXmm?:number;
+  frontBounds?:{x:number;y:number;width:number;height:number};
 }
 
 export interface RegionSplit {
@@ -164,8 +169,20 @@ export interface BoxStructure {
   continuousGrain: boolean;
   /** Optional free-drawn custom internal boxes/extra panels created by Draw tool */
   extraPanels: ExtraPanel[];
+  /** Decorative/free modules can consist solely of individual plates. */
+  carcassEnabled?: boolean;
+  profiles?: PanelProfile[];
+  removedPanels?: string[];
 }
 
+export interface ProfilePoint {x:number;y:number}
+export interface PanelProfile {
+  id:string; nodes:ProfilePoint[];
+  depthMm:number; zMm:number; thicknessMm:number; materialId:MaterialId;
+  edgeIds:string[]; disabledEdges?:string[];
+  corners?:Record<number,{kind:'fillet'|'chamfer';sizeMm:number;outward?:boolean}>;
+  carcass?:boolean;
+}
 export interface ExtraPanel {
   id: string;
   labelFa: string;
@@ -213,14 +230,28 @@ export interface UnitAssembly {
   category: UnitCategory;
   worldXmm: number;
   worldZmm: number;
+  worldYmm?:number;
   rotationDeg: number;
   structure: BoxStructure;
   rootRegion: RegionNode;
   neighbors: NeighborBox[];
   arrayGroups?: UnitArrayGroup[];
+  /** Separate physical units and decorations joined by face-to-face connections, not a new enclosing cabinet. */
+  modules?: UnitModule[];
   updatedAt: number;
 }
 
+export type ModuleSide='left'|'right'|'top'|'bottom';
+export interface UnitModule {
+  id:string;
+  assembly:UnitAssembly;
+  parentId:string; // 'root' or another module ID
+  side:ModuleSide;
+  gapMm:number;
+  offsetMm:number; // along the joining edge
+  boxId?:string;
+}
+export interface ModulePlacement {id:string;assembly:UnitAssembly;x:number;y:number;z:number;module?:UnitModule}
 export interface ResolvedRegionBounds {
   id: string;
   labelFa: string;
@@ -262,6 +293,9 @@ export type PartRole =
   | 'frame';
 
 export interface GeometryBox3D {
+  /** For a connected module, stable source identity independent of aggregate display ID. */
+  moduleId?:string;
+  sourceLogicalId?:string;
   /** Unique mesh ID */
   meshId: string;
   /** Logical parent ID shared across 2D & 3D selection */
@@ -285,6 +319,7 @@ export interface GeometryBox3D {
   slopeRightDeltaMm?: number;
   /** Exact frame miter polygon in unit-local X/Z millimeters. */
   miterPolygonXZ?: [number,number][];
+  profileXY?: [number,number][];
   angleDeg?:number;
   /** True if decorative/pending spec (e.g. unconfirmed bending radius arch) */
   isConceptual?: boolean;
@@ -343,6 +378,7 @@ export interface ResolvedUnit {
 }
 
 export type SelectionTarget =
+  | { kind: 'module'; id:string }
   | { kind: 'unit'; id: string }
   | { kind: 'region'; id: string }
   | { kind: 'panel'; id: string }
@@ -371,8 +407,12 @@ export interface PendingDrawOperation {
   guides?: SnapGuide[];
 }
 
+export interface UnitRulerPoint {x:number;y:number;label?:string;target?:{kind:'unit'|'module'|'piece'|'divider'|'extra'|'profile';id:string;edge:'min'|'max';axis:'x'|'y'|'z'}}
 export interface RulerMeasurement {
-  a: { x: number; y: number; label?: string };
-  b: { x: number; y: number; label?: string };
+  a:UnitRulerPoint;
+  b:UnitRulerPoint;
+  axis?:'horizontal'|'vertical';
+  face?:ViewFace;
+  moving?:0|1;
 }
 

@@ -1,3 +1,5 @@
+import {makeBoxProfile,profileParts,profileOutline,innerProfileOutline,profileLineLimits} from './panelProfiles';
+import {modulePlacements} from './moduleLayout';
 import { buildDrawerParts } from '../cad/carcassParts';
 import { getMaterial } from './materials';
 import { buildFrameParts } from '../cad/frameManufacturing';
@@ -426,7 +428,7 @@ function resolveRegionRecursive(
   const s = ctx.unit.structure;
   // When the unit has a sloped roof, keep interior regions & front pieces safely below the lowest roof edge spanning [x0, x1]
   const effY1 = roofBottomAtX
-    ? Math.max(y0 + 60, Math.min(y1, roofBottomAtX(x0), roofBottomAtX(x1)))
+    ? Math.max(y0 + 1, Math.min(y1, roofBottomAtX(x0), roofBottomAtX(x1)))
     : y1;
   const widthMm = roundMm(x1 - x0);
   const heightMm = roundMm(effY1 - y0);
@@ -461,14 +463,18 @@ function resolveRegionRecursive(
   }
 
   const inset=frameInsets(node);
-  const frontX0=Math.max(x0+inset.left,inheritedFront?.x0??x0),frontX1=Math.min(x1-inset.right,inheritedFront?.x1??x1);
-  const frontY0=Math.max(y0+inset.bottom,inheritedFront?.y0??y0),frontY1=Math.min(effY1-inset.top,inheritedFront?.y1??effY1);
-  const frontClip={x0:frontX0,x1:frontX1,y0:frontY0,y1:frontY1};
-  const frontW=frontX1-frontX0,frontH=frontY1-frontY0;
+  const openingX0=Math.max(x0+inset.left,inheritedFront?.x0??x0),openingX1=Math.min(x1-inset.right,inheritedFront?.x1??x1);
+  const openingY0=Math.max(y0+inset.bottom,inheritedFront?.y0??y0),openingY1=Math.min(effY1-inset.top,inheritedFront?.y1??effY1);
+  const frontClip={x0:openingX0,x1:openingX1,y0:openingY0,y1:openingY1};
   emitRegionFrames(ctx,node,{x0,x1,y0,y1:effY1,z0,z1},myPath);
 
   // Emit pieces attached to this region
   for (const piece of node.pieces) {
+    const custom=piece.frontBounds;
+    const frontX0=custom?x0+custom.x:openingX0,frontX1=custom?frontX0+custom.width:openingX1;
+    const frontY0=custom?y0+custom.y:openingY0,frontY1=custom?frontY0+custom.height:openingY1;
+    const frontW=frontX1-frontX0,frontH=frontY1-frontY0;
+    if(custom&&(frontX0<openingX0-.1||frontX1>openingX1+.1||frontY0<openingY0-.1||frontY1>openingY1+.1))ctx.warnings.push({id:'front_bounds_'+piece.id,severity:'warn',targetId:piece.id,shortFa:'نما خارج از دهانه معمول است',solutionFa:'اندازه دستی حفظ شده است'});
     const pieceMatId = piece.materialId ?? s.carcassMaterialId;
     const mat = getMaterial(pieceMatId);
     const frontMatId = piece.materialId ?? s.frontMaterialId;
@@ -476,7 +482,7 @@ function resolveRegionRecursive(
     const setback = piece.frontSetbackMm ?? 0;
     const effectiveDepth =
       piece.depthMode === 'locked' && piece.customDepthMm
-        ? Math.min(piece.customDepthMm, Math.max(0,depthMm-setback))
+        ? Math.max(1,piece.customDepthMm)
         : Math.max(0, depthMm - setback);
     const pz0 = z1 - setback - effectiveDepth;
     const pz1 = z1 - setback;
@@ -485,7 +491,8 @@ function resolveRegionRecursive(
     if (piece.type === 'frame') continue;
     if (piece.type === 'shelf' || piece.type === 'thick_shelf') {
       const thickness=getEffectivePieceThickness(piece);
-      const clampedY = Math.max(y0, Math.min(effY1 - thickness, y0 + piece.offsetYmm));
+      const clampedY = piece.offsetMode==='auto'?Math.max(y0,Math.min(effY1-thickness,y0+piece.offsetYmm)):y0+piece.offsetYmm;
+      if(clampedY<y0||clampedY+thickness>effY1)ctx.warnings.push({id:'outside_'+piece.id,severity:'warn',targetId:piece.id,shortFa:'طبقه بیرون از دهانه است',solutionFa:'موقعیت انتخابی حفظ شده است'});
       const constr: ThickConstruction =
         piece.type === 'thick_shelf' && piece.construction === 'single'
           ? 'thick_box_5cm'
@@ -495,8 +502,8 @@ function resolveRegionRecursive(
         breadcrumb: piecePath,
         labelFa: piece.labelFa,
         role: 'shelf',
-        x0,
-        x1,
+        x0:x0+(piece.offsetXmm??0),
+        x1:x0+(piece.offsetXmm??0)+(piece.customWidthMm??widthMm),
         yBottom: clampedY,
         z0: pz0,
         z1: pz1,
@@ -508,7 +515,7 @@ function resolveRegionRecursive(
       });
       addHardware(ctx, 'shelf_pin', 'پین طبقه', 4, 'عدد');
     } else if (piece.type === 'hanging_rod') {
-      const clampedY = Math.max(y0 + 13, Math.min(effY1 - 13, y0 + piece.offsetYmm));
+      const clampedY = piece.offsetMode==='auto'?Math.max(y0+13,Math.min(effY1-13,y0+piece.offsetYmm)):y0+piece.offsetYmm;
       const rodZ = z0 + depthMm * 0.56;
       ctx.geometries.push({
         meshId: piece.id,
@@ -530,18 +537,16 @@ function resolveRegionRecursive(
       addHardware(ctx, 'rod_flange', 'فلنج رخت‌آویز', 2, 'عدد');
     } else if (piece.type === 'drawer_bank') {
       const count = Math.max(1, Math.min(12,Math.round(piece.drawerCount ?? 3)));
-      const totalH = Math.min(frontH - 6, Math.max(0, piece.heightMm || 540));
-      if(frontW<120 || totalH<count*80+3*(count-1) || depthMm<180){
-        ctx.warnings.push({id:'drawer_fit_'+piece.id,severity:'error',targetId:piece.id,shortFa:'فضای کشو کافی نیست',solutionFa:'عرض، ارتفاع، عمق یا تعداد کشو را اصلاح کنید'});
-        continue;
-      }
+      const totalH = custom?frontH-6:piece.heightMode==='locked'?piece.heightMm:Math.min(frontH-6,Math.max(0,piece.heightMm||540));
+      if(frontW<400||totalH<count*80+3*(count-1)||depthMm<180)ctx.warnings.push({id:'drawer_fit_'+piece.id,severity:'warn',targetId:piece.id,shortFa:'اندازه کشو خارج از محدوده معمول',solutionFa:'محدودیت ریل و ساخت را بررسی کنید'});
+      if(frontW<=6||totalH<=3*(count-1))continue;
       const gap = 3;
       const ratios=piece.drawerRatios?.length===count-1&&piece.drawerRatios.every((v,i,a)=>v>0&&v<1&&(!i||v>a[i-1]))?[0,...piece.drawerRatios,1]:Array.from({length:count+1},(_,i)=>i/count);
       const heights=ratios.slice(1).map((v,i)=>roundMm((v-ratios[i])*totalH-gap*((i===0||i===count-1)?0.5:1)));
       // A single drawer has no inter-front gap.
       if(count===1)heights[0]=totalH;
-      if(heights.some(v=>v<60)){ctx.warnings.push({id:'drawer_height_'+piece.id,severity:'error',targetId:piece.id,shortFa:'ارتفاع نمای کشو کافی نیست',solutionFa:'تعداد یا نسبت ارتفاع کشو را اصلاح کنید'});continue;}
-      const baseY = Math.max(frontY0+3, Math.min(frontY1-3-totalH,y0+piece.offsetYmm));
+      if(heights.some(v=>v<=0)){ctx.warnings.push({id:'drawer_height_'+piece.id,severity:'error',targetId:piece.id,shortFa:'ارتفاع نمای کشو کافی نیست',solutionFa:'تعداد یا نسبت ارتفاع کشو را اصلاح کنید'});continue;}
+      const baseY = custom?frontY0+3:piece.offsetMode==='auto'?Math.max(frontY0+3,Math.min(frontY1-3-totalH,y0+piece.offsetYmm)):y0+piece.offsetYmm;
       const boxDepth = Math.min(550, Math.floor((depthMm - (piece.insideDrawer?48:18)) / 50) * 50);
       const innerClearW=frontW-26;
       let dy0=baseY;
@@ -553,7 +558,7 @@ function resolveRegionRecursive(
           cx:(frontX0+frontX1)/2,cy:dy0+faceH/2,cz:frontZ,sx:frontW-6,sy:faceH,sz:16,materialId:piece.fronts?.[i]?.door.finish??frontMatId,grainAxis:'x',
           continuousGrainGroup:piece.continuousGrain??s.continuousGrain?piece.id:undefined
         });
-        const drawerStock=buildDrawerParts(innerClearW/10,boxSideH/10,boxDepth/10);
+        const drawerStock=innerClearW>64&&boxDepth>50&&faceH>32?buildDrawerParts(innerClearW/10,boxSideH/10,boxDepth/10):[];
         const baseX=(frontX0+frontX1)/2-innerClearW/2,baseZ=z1-boxDepth-(piece.insideDrawer?30:4);
         for(const part of drawerStock)for(const [j,solid] of part.solids.entries()){
           const [x,y,z,X,Y,Z]=solid.map(v=>v*10);
@@ -570,7 +575,7 @@ function resolveRegionRecursive(
         }
         dy0+=faceH+gap;
       }
-      addHardware(ctx, 'drawer_rail', `ریل ساچمه‌ای ${boxDepth / 10}cm`, count, 'جفت');
+      if(boxDepth>50&&innerClearW>64)addHardware(ctx, 'drawer_rail', `ریل ساچمه‌ای ${boxDepth / 10}cm`, count, 'جفت');
       addHardware(ctx, 'handle_bar', 'دستگیره کشو', count, 'عدد');
     } else if (
       piece.type === 'door_single' ||
@@ -586,7 +591,7 @@ function resolveRegionRecursive(
       const leafCount = isDouble ? 2 : 1;
       const leafW = roundMm((frontW - gap * (leafCount + 1)) / leafCount);
 
-      if (leafW <= 30 || doorH <= 60) continue;
+      if (leafW < 100 || doorH < 100){ctx.warnings.push({id:'door_min_'+piece.id,severity:'error',targetId:piece.id,shortFa:'لنگه درب کوچکتر از ۱۰ سانت است',solutionFa:'ابعاد دهانه یا تعداد لنگه را اصلاح کنید'});continue;}
       if (leafW < 400 || leafW > 600) {
         ctx.warnings.push({
           id: `door_wide_${piece.id}`,
@@ -710,7 +715,7 @@ function resolveRegionRecursive(
     const totalSpan = sp.axis === 'vertical' ? widthMm : heightMm;
 
     let posMm = sp.mode === 'auto' ? sp.ratio * totalSpan : sp.positionMm;
-    const minMargin = Math.min(totalSpan/2, 60+divT/2);
+    const minMargin = Math.min(totalSpan/2, 1+divT/2);
     posMm = Math.max(minMargin, Math.min(totalSpan - minMargin, posMm));
 
     if (sp.axis === 'vertical') {
@@ -718,8 +723,9 @@ function resolveRegionRecursive(
       const divRight = x0 + posMm + divT / 2;
       if (sp.hasPhysicalPanel) {
         const divX = x0 + posMm;
-        const divTopY = roofBottomAtX ? Math.min(y1, roofBottomAtX(divX)) : y1;
-        const divH = Math.max(40, roundMm(divTopY - y0));
+        const topLeft=roofBottomAtX?Math.min(y1,roofBottomAtX(divLeft)):y1,topRight=roofBottomAtX?Math.min(y1,roofBottomAtX(divRight)):y1;
+        const divTopY=(topLeft+topRight)/2;
+        const divH = Math.max(1, roundMm(divTopY - y0));
         const divSlopeL = roofBottomAtX
           ? Math.max(0, roundMm(divTopY - Math.min(y1, roofBottomAtX(divLeft))))
           : 0;
@@ -741,15 +747,14 @@ function resolveRegionRecursive(
           sz: depthMm,
           materialId: divMatId,
           grainAxis: 'y',
-          slopeLeftDeltaMm: divSlopeL > 0.5 ? divSlopeL : undefined,
-          slopeRightDeltaMm: divSlopeR > 0.5 ? divSlopeR : undefined,
+          profileXY:roofBottomAtX?[[divLeft,y0],[divRight,y0],[divRight,Math.max(y0+1,topRight)],[divLeft,Math.max(y0+1,topLeft)]]:undefined,
         });
         ctx.cutParts.push({
           id: `${sp.dividerId}_cut`,
           logicalId: sp.dividerId,
           labelFa: 'جداکننده عمودی',
           role: 'divider',
-          lengthMm: divH,
+          lengthMm: Math.max(1,topLeft-y0,topRight-y0),
           widthMm: depthMm,
           thicknessMm: divT,
           qty: 1,
@@ -793,7 +798,7 @@ function resolveRegionRecursive(
  * Single Source of Truth Resolver:
  * Converts UnitAssembly -> Regions + 3D/2D Geometries + Cut Master BOM + Hardware + Warnings
  */
-export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
+function resolveSingleUnit(unit: UnitAssembly): ResolvedUnit {
   const s = unit.structure;
   const t = s.panelThicknessMm;
   const backT = s.hasBackPanel ? s.backThicknessMm : 0;
@@ -816,15 +821,15 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
 
   const boxX0 = wfLeftT;
   const boxX1 = s.widthMm - wfRightT;
-  const boxW = Math.max(120, boxX1 - boxX0);
+  const boxW = Math.max(1, boxX1 - boxX0);
   const boxY0 = plinthH;
   const boxY1 = s.heightMm;
-  const boxH = Math.max(120, boxY1 - boxY0);
+  const boxH = Math.max(1, boxY1 - boxY0);
 
   const topT = s.hasTopPanel ? (s.topPanelThicknessMm??(unit.category === 'island' ? 50 : t)) : 0;
   const botT = s.hasBottomPanel ? t : 0;
-  const slopeLeftDelta = Math.max(0, Math.min(boxH * 0.45, s.slopeTopLeftDeltaMm || 0));
-  const slopeRightDelta = Math.max(0, Math.min(boxH * 0.45, s.slopeTopRightDeltaMm || 0));
+  const slopeLeftDelta = Math.max(0, Math.min(Math.max(0,boxH-topT-botT-1), s.slopeTopLeftDeltaMm || 0));
+  const slopeRightDelta = Math.max(0, Math.min(Math.max(0,boxH-topT-botT-1), s.slopeTopRightDeltaMm || 0));
   const slopeRiseAbs = Math.abs(slopeRightDelta - slopeLeftDelta);
   const hasSlope = slopeLeftDelta > 0.5 || slopeRightDelta > 0.5;
   const slopeDelta = Math.max(slopeLeftDelta, slopeRightDelta);
@@ -848,6 +853,7 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
       ? 'سقف/کف روی بدنه'
       : 'سقف/کف بین بدنه';
 
+  if(s.carcassEnabled!==false){
   // Left Structural Side Panel
   ctx.geometries.push({
     meshId: 'panel_left_side',
@@ -1143,6 +1149,7 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
     addHardware(ctx, 'plinth_leg', 'پایه قابل تنظیم', Math.max(4, Math.ceil(boxW / 600) * 2), 'عدد');
   }
 
+  }
   // Free-drawn custom extra panels (from Draw tool)
   for (const ep of s.extraPanels) {
     const eMat = getMaterial(ep.materialId);
@@ -1190,9 +1197,9 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
       logicalId: ep.id,
       labelFa: ep.labelFa,
       role: 'extra_panel',
-      lengthMm: roundMm(Math.max(ep.widthMm, ep.heightMm)),
-      widthMm: roundMm(ep.depthMm),
-      thicknessMm: roundMm(Math.min(ep.widthMm, ep.heightMm)),
+      lengthMm: roundMm(Math.max(ep.widthMm, ep.heightMm,ep.depthMm)),
+      widthMm: roundMm([ep.widthMm,ep.heightMm,ep.depthMm].sort((a,b)=>b-a)[1]),
+      thicknessMm: roundMm(Math.min(ep.widthMm, ep.heightMm,ep.depthMm)),
       qty: 1,
       materialId: ep.materialId,
       materialNameFa: eMat.nameFa,
@@ -1210,7 +1217,9 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
   const innerZ0 = s.hasBackPanel ? 14 + backT : 0;
   const innerZ1 = s.depthMm;
 
-  const roofBottomAtX = hasSlope
+  const customProfile=s.profiles?.find(p=>p.carcass);
+  const customInner=customProfile?innerProfileOutline(unit,customProfile):undefined;
+  const roofBottomAtX = customInner?(x:number)=>profileLineLimits(customInner,'x',x)?.[1]??innerY1:hasSlope
     ? (xMm: number) => {
         const u = Math.max(0, Math.min(1, (xMm - horizX0) / Math.max(1, horizW)));
         const dropAtX = slopeLeftDelta + u * (slopeRightDelta - slopeLeftDelta);
@@ -1218,7 +1227,7 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
       }
     : undefined;
 
-  resolveRegionRecursive(
+  if(s.carcassEnabled!==false)resolveRegionRecursive(
     ctx,
     unit.rootRegion,
     innerX0,
@@ -1232,6 +1241,48 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
     roofBottomAtX,
   );
 
+  if(s.carcassEnabled!==false&&(s.widthMm<300||s.heightMm<300||s.depthMm<180||s.widthMm>4000||s.heightMm>3200||s.depthMm>1400))
+    ctx.warnings.push({id:'nonstandard_size',severity:'warn',targetId:unit.id,shortFa:'اندازه یونیت خارج از محدوده معمول است',solutionFa:'استحکام و امکان ساخت را بررسی کنید'});
+  // Intentional intersections can be designed; show warnings without moving
+  // a part or destroying its requested position.
+  const physical=ctx.geometries.filter(g=>['shelf','divider','extra_panel','drawer_front','door','hanging_rod','drawer_box','thick_skin','thick_strip'].includes(g.role));
+  const seen=new Set<string>();
+  for(let i=0;i<physical.length;i++)for(let j=i+1;j<physical.length;j++){
+    const a=physical[i],b=physical[j];if(a.logicalId===b.logicalId)continue;
+    // Internal drawer stock and its own outer door may coexist.
+    if((a.role==='drawer_box'&&b.role==='door')||(b.role==='drawer_box'&&a.role==='door'))continue;
+    const overlap=Math.abs(a.cx-b.cx)<(a.sx+b.sx)/2-.5&&Math.abs(a.cy-b.cy)<(a.sy+b.sy)/2-.5&&Math.abs(a.cz-b.cz)<(a.sz+b.sz)/2-.5;
+    if(!overlap)continue;
+    const key=[a.logicalId,b.logicalId].sort().join(':');if(seen.has(key))continue;seen.add(key);
+    if(seen.size>50)break;
+    ctx.warnings.push({id:'overlap_'+key,severity:'warn',targetId:a.logicalId,shortFa:'تداخل '+a.labelFa+' و '+b.labelFa,solutionFa:'در صورت عمدی بودن اتصال، طرح قابل نگهداری است؛ قبل از برش اتصال را بررسی کنید'});
+  }
+
+  for(const profile of s.profiles??[]){
+    const parts=profileParts(unit,profile);
+    const replaced=new Set(profile.edgeIds);
+    ctx.geometries=ctx.geometries.filter(g=>!replaced.has(g.logicalId));
+    ctx.cutParts=ctx.cutParts.filter(c=>!replaced.has(c.logicalId));
+    for(const part of parts){const g=part.geometry;ctx.geometries.push(g);
+      ctx.cutParts.push({id:g.logicalId+'_cut',logicalId:g.logicalId,labelFa:g.labelFa,role:g.role,lengthMm:roundMm(part.length),widthMm:profile.depthMm,thicknessMm:part.thickness,qty:1,materialId:g.materialId,materialNameFa:getMaterial(g.materialId).nameFa,edgeBanding:DEFAULT_EDGE_ALL,grain:'length',joineryNote:part.curved?'خم‌کاری: نیازمند تأیید روش ساخت':'برش زاویه‌دار در گره مشترک',isConceptual:part.curved});
+      if(part.curved)ctx.warnings.push({id:'bend_'+g.logicalId,severity:'warn',targetId:g.logicalId,shortFa:'قوس نیازمند روش ساخت خم‌کاری است',solutionFa:'شعاع و جنس ورق را پیش از تولید تأیید کنید'});
+    }
+    if(profile.carcass){
+      const back=ctx.geometries.find(g=>g.logicalId==='panel_back');
+      if(back){const points=innerProfileOutline(unit,profile);const xs=points.map(v=>v.x),ys=points.map(v=>v.y);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+        Object.assign(back,{cx:(x1+x0)/2,cy:(y1+y0)/2,sx:x1-x0,sy:y1-y0,profileXY:points.map(v=>[v.x,v.y]),slopeLeftDeltaMm:undefined,slopeRightDeltaMm:undefined});
+        const cut=ctx.cutParts.find(c=>c.logicalId==='panel_back');if(cut){cut.lengthMm=y1-y0;cut.widthMm=x1-x0;cut.joineryNote='برش محیط پشتی مطابق پروفیل؛ شیار را در نقشه ساخت کنترل کنید';}
+      }
+      const contour=innerProfileOutline(unit,profile);
+      for(const g of ctx.geometries.filter(g=>g.role==='divider'||g.role==='shelf'||g.role==='door'||g.role==='drawer_front')){
+        const xmin=g.cx-g.sx/2,xmax=g.cx+g.sx/2,ymin=g.cy-g.sy/2,ymax=g.cy+g.sy/2;
+        const lower=profileLineLimits(contour,'y',ymin+.1),upper=profileLineLimits(contour,'y',ymax-.1);
+        if(!lower||!upper||xmin<Math.min(lower[0],upper[0])-1||xmax>Math.max(lower[1],upper[1])+1)
+         ctx.warnings.push({id:'contour_'+g.meshId,severity:'warn',targetId:g.logicalId,shortFa:'قطعه با مرز آزاد تداخل دارد: '+g.labelFa,solutionFa:'اندازه دستی حفظ شده؛ لبه یا جای قطعه را اصلاح کنید'});
+      }
+    }
+  }
+  if(s.removedPanels?.length){const ids=new Set(s.removedPanels);ctx.geometries=ctx.geometries.filter(g=>!ids.has(g.logicalId));ctx.cutParts=ctx.cutParts.filter(c=>!ids.has(c.logicalId));}
   // Compute sheet estimates per material (10% cutting waste factor)
   const areaByMat = new Map<MaterialId, number>();
   let totalAreaSqm = 0;
@@ -1266,6 +1317,34 @@ export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
     totalPartsCount,
     totalAreaSqm: roundMm(totalAreaSqm * 100) / 100,
   };
+}
+
+/** Composite display/BOM is just the sum of independent manufacturing modules. */
+export function resolveUnit(unit:UnitAssembly):ResolvedUnit{
+  const root=resolveSingleUnit(unit),placements=modulePlacements(unit);
+  if(!unit.modules?.length)return root;
+  const hardware=new Map(root.hardware.map(h=>[h.id,{...h}]));
+  for(const p of placements.slice(1)){
+    const child=resolveSingleUnit(p.assembly),prefix=p.id+'::';
+    root.geometries.push(...child.geometries.map(g=>({...g,moduleId:p.id,sourceLogicalId:g.logicalId,logicalId:prefix+g.logicalId,meshId:prefix+g.meshId,cx:g.cx+p.x,cy:g.cy+p.y,cz:g.cz+p.z,
+      continuousGrainGroup:g.continuousGrainGroup?prefix+g.continuousGrainGroup:undefined,
+      miterPolygonXZ:g.miterPolygonXZ?.map(([x,z])=>[x+p.x,z+p.z] as [number,number]),profileXY:g.profileXY?.map(([x,y])=>[x+p.x,y+p.y] as [number,number])})));
+    root.cutParts.push(...child.cutParts.map(c=>({...c,id:prefix+c.id,logicalId:prefix+c.logicalId,labelFa:p.assembly.nameFa+' / '+c.labelFa})));
+    root.warnings.push(...child.warnings.map(w=>({...w,id:prefix+w.id,targetId:prefix+w.targetId,shortFa:p.assembly.nameFa+' / '+w.shortFa})));
+    for(const h of child.hardware){const old=hardware.get(h.id);if(old)old.qty+=h.qty;else hardware.set(h.id,{...h});}
+  }
+  if(placements.length!==(unit.modules?.length??0)+1)root.warnings.push({id:'broken_connections',targetId:unit.id,severity:'error',shortFa:'اتصال نامعتبر بین یونیت‌ها',solutionFa:'اتصال چرخه‌ای یا میزبان حذف‌شده را اصلاح کنید'});
+  for(let i=0;i<placements.length;i++)for(let j=i+1;j<placements.length;j++){
+    const a=placements[i],b=placements[j],A=a.assembly.structure,B=b.assembly.structure;
+    if(a.x<b.x+B.widthMm-.5&&b.x<a.x+A.widthMm-.5&&a.y<b.y+B.heightMm-.5&&b.y<a.y+A.heightMm-.5&&a.z<b.z+B.depthMm-.5&&b.z<a.z+A.depthMm-.5)
+      root.warnings.push({id:'module_overlap_'+a.id+'_'+b.id,targetId:b.id,severity:'warn',shortFa:'تداخل '+a.assembly.nameFa+' و '+b.assembly.nameFa,solutionFa:'فاصله یا موقعیت اتصال را بررسی کنید'});
+  }
+  root.hardware=[...hardware.values()];root.totalPartsCount=0;root.totalAreaSqm=0;
+  const area=new Map<MaterialId,number>();
+  for(const c of root.cutParts){if(c.isConceptual)continue;const a=c.lengthMm*c.widthMm*c.qty/1e6;root.totalAreaSqm+=a;root.totalPartsCount+=c.qty;area.set(c.materialId,(area.get(c.materialId)??0)+a);}
+  root.sheetEstimates=[...area.entries()].map(([materialId,a])=>{const m=getMaterial(materialId);return {materialId,nameFa:m.nameFa,areaSqm:roundMm(a*100)/100,sheets:Math.max(1,Math.ceil(a*1.12/(m.sheetWidthMm*m.sheetHeightMm/1e6)))};});
+  root.totalAreaSqm=roundMm(root.totalAreaSqm*100)/100;
+  return root;
 }
 
 // ---------- Tree helpers & Pure Immutable Mutators ----------
@@ -1322,8 +1401,8 @@ export function splitRegion(
 
   const span = axis === 'vertical' ? rb.widthMm : rb.heightMm;
   const t=hasPhysicalPanel?next.structure.panelThicknessMm:0;
-  const minimum=60+t/2;
-  if(!Number.isFinite(ratio)||span<minimum*2||node.pieces.some(p=>p.type==='frame'||p.arrayGroupId))return {nextUnit:unit};
+  const minimum=1+t/2;
+  if(!Number.isFinite(ratio)||span<minimum*2)return {nextUnit:unit};
   const position=Math.max(minimum,Math.min(span-minimum,roundMm(span*ratio)));
   const clampedRatio=position/span;
   const dividerId=nextId('div');
@@ -1331,25 +1410,28 @@ export function splitRegion(
   const secondChild:RegionNode={id:nextId('reg'),labelFa:axis==='vertical'?'بخش راست':'بخش بالا',pieces:[]};
   const isDoor=(p:PieceInstance)=>p.type==='door_single'||p.type==='door_double'||p.type==='door_glass';
   const adjustDoor=(p:PieceInstance,w:number)=>({...p,type:p.type==='door_glass'?'door_glass' as const:w>=806?'door_double' as const:'door_single' as const});
+  const retained:PieceInstance[]=[];
   for(const p of node.pieces){
+    if(p.type==='frame'||p.arrayGroupId||p.frontBounds){retained.push(p);continue;}
     if(isDoor(p)){
+      if(axis==='vertical'&&Math.min(position-t/2,span-position-t/2)<106){retained.push(p);continue;}
       firstChild.pieces.push(adjustDoor(p,axis==='vertical'?position-t/2:rb.widthMm));
       secondChild.pieces.push(adjustDoor({...p,id:nextId('door')},axis==='vertical'?span-position-t/2:rb.widthMm));
     }else if(axis==='vertical'){
-      if(p.type==='drawer_bank'||p.type==='arch_niche')return {nextUnit:unit};
+      if(p.type==='drawer_bank'||p.type==='arch_niche'){retained.push(p);continue;}
       firstChild.pieces.push(p);
       secondChild.pieces.push({...p,id:nextId(p.type)});
     }else{
       const thickness=p.type==='drawer_bank'?p.heightMm:p.type==='hanging_rod'?26:p.type==='led_strip'?8:getEffectivePieceThickness(p);
       const start=p.offsetYmm-(p.type==='hanging_rod'?13:p.type==='led_strip'?4:0);
       const end=start+thickness;
-      if(p.type==='arch_niche'||(start<position+t/2&&end>position-t/2))return {nextUnit:unit};
+      if(p.type==='arch_niche'||(start<position+t/2&&end>position-t/2)){retained.push(p);continue;}
       if(end<=position-t/2)firstChild.pieces.push(p);
       else secondChild.pieces.push({...p,offsetYmm:roundMm(p.offsetYmm-position-t/2)});
     }
   }
 
-  node.pieces = [];
+  node.pieces = retained;
   node.split = {
     axis,
     positionMm: position,
@@ -1376,10 +1458,9 @@ export function addPieceToRegion(
   const rb = resolved.regions.find((r) => r.id === regionId);
   const node = findRegionNode(next.rootRegion, regionId);
   if (!node || !rb || node.split || type==='frame') return { nextUnit: unit };
-  const front=type==='drawer_bank'||type.startsWith('door_');
-  if(front&&node.pieces.some(p=>p.type==='drawer_bank'||p.type.startsWith('door_')))return {nextUnit:unit};
-  if(rb.widthMm<60||rb.heightMm<60||rb.depthMm<30)return {nextUnit:unit};
-  if(type==='drawer_bank'&&(rb.widthMm<400||rb.heightMm<100||rb.depthMm<180))return {nextUnit:unit};
+  if(rb.widthMm<=0||rb.heightMm<=0||rb.depthMm<=0)return {nextUnit:unit};
+  if(type.startsWith('door_')&&(rb.widthMm<((type==='door_double'?2:1)*100+9)||rb.heightMm<106))return {nextUnit:unit};
+  if(type==='drawer_bank'&&(rb.widthMm<=6||rb.heightMm<=20))return {nextUnit:unit};
 
   const pieceId = nextId(type);
   const existingShelves = node.pieces.filter((p) => p.type === 'shelf' || p.type === 'thick_shelf');
@@ -1438,10 +1519,10 @@ export function setRegionFrame(unit:UnitAssembly,regionId:string,sides:FrameEdge
   if(!FRAME_WIDTH_OPTIONS.some(cm=>cm*10===widthMm))return {nextUnit:unit};
   const next=cloneUnit(unit),node=findRegionNode(next.rootRegion,regionId);
   const rb=resolveUnit(unit).regions.find(r=>r.id===regionId);
-  if(!node||!rb||rb.depthMm<widthMm||unit.structure.slopeTopLeftDeltaMm||unit.structure.slopeTopRightDeltaMm)return {nextUnit:unit};
+  if(!node||!rb||rb.depthMm<=0||unit.structure.slopeTopLeftDeltaMm||unit.structure.slopeTopRightDeltaMm)return {nextUnit:unit};
   const proposed=frameInsets(node);
   for(const side of sides)proposed[side]=widthMm;
-  if(rb.widthMm-proposed.left-proposed.right<100||rb.heightMm-proposed.top-proposed.bottom<100)return {nextUnit:unit};
+  if(rb.widthMm-proposed.left-proposed.right<1||rb.heightMm-proposed.top-proposed.bottom<1)return {nextUnit:unit};
   let pieceId:string|undefined;
   for(const side of sides){
     let piece=node.pieces.find(p=>p.type==='frame'&&p.frameSide===side);
@@ -1502,13 +1583,15 @@ export function updateUnitStructure(
   patch: Partial<BoxStructure>,
 ): UnitAssembly {
   const next = cloneUnit(unit);
-  const maxSlope = Math.max(0, Math.round((patch.heightMm ?? next.structure.heightMm) * 0.45));
+  const minWidth=next.structure.carcassEnabled===false?1:2*(patch.panelThicknessMm??next.structure.panelThicknessMm)+1;
+  const minHeight=next.structure.carcassEnabled===false?1:(next.structure.hasPlinth?next.structure.plinthHeightMm:0)+(next.structure.hasTopPanel?(next.structure.topPanelThicknessMm??(unit.category==='island'?50:next.structure.panelThicknessMm)):0)+(next.structure.hasBottomPanel?next.structure.panelThicknessMm:0)+1;
+  const maxSlope = Math.max(0,(patch.heightMm??next.structure.heightMm)-minHeight);
   next.structure = {
     ...next.structure,
     ...patch,
-    widthMm: Math.max(300, Math.min(4000, patch.widthMm ?? next.structure.widthMm)),
-    heightMm: Math.max(300, Math.min(3200, patch.heightMm ?? next.structure.heightMm)),
-    depthMm: Math.max(180, Math.min(1400, patch.depthMm ?? next.structure.depthMm)),
+    widthMm: Math.max(minWidth, Math.min(100000, patch.widthMm ?? next.structure.widthMm)),
+    heightMm: Math.max(minHeight, Math.min(100000, patch.heightMm ?? next.structure.heightMm)),
+    depthMm: Math.max(next.structure.hasBackPanel?next.structure.backThicknessMm+15:1, Math.min(100000, patch.depthMm ?? next.structure.depthMm)),
     slopeTopLeftDeltaMm: Math.max(
       0,
       Math.min(maxSlope, patch.slopeTopLeftDeltaMm ?? next.structure.slopeTopLeftDeltaMm ?? 0),
@@ -1519,6 +1602,7 @@ export function updateUnitStructure(
     ),
   };
   const old=unit.structure,now=next.structure;
+  for(const p of now.profiles??[]){if(p.carcass){p.nodes=p.nodes.map(v=>({x:v.x*now.widthMm/old.widthMm,y:v.y*now.heightMm/old.heightMm}));p.depthMm=now.depthMm;p.zMm=now.depthMm/2;}}
   for(const p of now.extraPanels){
     if(p.attachment==='front')p.zMm+=now.depthMm-old.depthMm;
     if(p.attachment==='right')p.xMm+=now.widthMm-old.widthMm;
@@ -1541,7 +1625,7 @@ export function updateDividerPosition(
   const rb = resolved.regions.find((r) => r.id === host.id);
   if (!rb) return unit;
   const span = host.split.axis === 'vertical' ? rb.widthMm : rb.heightMm;
-  const margin=Math.min(span/2,60+(host.split.hasPhysicalPanel?host.split.dividerThicknessMm/2:0));
+  const margin=Math.min(span/2,1+(host.split.hasPhysicalPanel?host.split.dividerThicknessMm/2:0));
   const clamped = Math.max(margin, Math.min(span - margin, roundMm(newPositionMm)));
   host.split.positionMm = clamped;
   host.split.ratio = clamped / span;
@@ -2003,6 +2087,7 @@ export function buildPendingDrawGeometries(
   unit: UnitAssembly,
   op: PendingDrawOperation,
 ): GeometryBox3D[] {
+  if(op.kind==='box')return profileParts(unit,makeBoxProfile(unit,'preview_draw',op.startXmm,op.startYmm,op.endXmm,op.endYmm)).map(p=>({...p.geometry,isPreview:true}));
   const panels = buildExtraPanelsFromOp(unit, op, 'preview_draw');
   return panels.map((ep) => ({
     meshId: ep.id,
@@ -2143,8 +2228,8 @@ export function applyBoxOrPanelDraw(
   }
 
   const baseId = nextId(op.kind === 'box' ? 'bx' : 'ep');
-  const created = buildExtraPanelsFromOp(next, op, baseId);
-  next.structure.extraPanels.push(...created);
+  if(op.kind==='box'){const p=makeBoxProfile(next,baseId,op.startXmm,op.startYmm,op.endXmm,op.endYmm);if(p.nodes[1].x-p.nodes[0].x>2*p.thicknessMm&&p.nodes[3].y-p.nodes[0].y>2*p.thicknessMm)next.structure.profiles=[...(next.structure.profiles??[]),p];}
+  else next.structure.extraPanels.push(...buildExtraPanelsFromOp(next, op, baseId));
   next.updatedAt = Date.now();
   return next;
 }
@@ -2162,7 +2247,7 @@ export function dragUnitCornerSlope(
   const s = next.structure;
   const plinthH = s.hasPlinth ? s.plinthHeightMm : 0;
   const boxH = Math.max(120, s.heightMm - plinthH);
-  const maxDrop = Math.round(boxH * 0.45);
+  const maxDrop = Math.max(0,boxH-2*s.panelThicknessMm-1);
   const drop = Math.max(0, Math.min(maxDrop, roundMm(s.heightMm - newTopYmm)));
   if (corner === 'top_left') {
     s.slopeTopLeftDeltaMm = drop;

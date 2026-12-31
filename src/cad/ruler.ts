@@ -11,6 +11,8 @@ export interface MeasurePoint {
   plan?: boolean; wallSurface?: boolean; cornerKey?: string;
   heightSeam?: {doorId:string;y:number};
 }
+export const rulerTargetCoordinate=(fixed:number,moving:number,value:number)=>fixed+(moving>=fixed?1:-1)*value;
+export const rulerDelta=(fixed:number,moving:number,value:number)=>rulerTargetCoordinate(fixed,moving,value)-moving;
 export const measureDistance = (a: MeasurePoint, b: MeasurePoint) => Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
 
 export function rulerPoint(wall: Wall | undefined, p: MeasurePoint, axis: RulerAxis): MeasurePoint {
@@ -94,7 +96,7 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
  const u1=a.localX!,u2=b.localX!,horizontal=b.edge==='left'||b.edge==='right';
  const box=w.boxes.find(item=>item.id===b.boxId),app=w.appliances.find(item=>item.id===b.appId);
  if(horizontal){
-   const delta=(u2>=u1?1:-1)*value-(u2-u1);
+   const delta=rulerDelta(u1,u2,value);
    if(box&&a.boxId===b.boxId&&!a.appId&&!b.appId){
      if(a.doorId&&a.doorId===b.doorId){
        const door=box.doors.find(d=>d.id===b.doorId);if(!door||value<22)return null;
@@ -123,7 +125,7 @@ export function applyRulerDistance(base:ProjectState,a:MeasurePoint,b:MeasurePoi
    else {const end=b.edge==='right'?'end':'start',v=getWallVectors(w);const x=end==='end'?w.x2Cm:w.x1Cm,y=end==='end'?w.y2Cm:w.y1Cm;if(value<.01||!moveSmartWallNode(next.walls,[{wallId:w.id,end}],x+delta*v.tx,y+delta*v.ty,true))return null;}
  }else{
    const point=b.heightSeam?b:undefined;
-    if(point?.heightSeam){const other=point===b?a:b;const owner=w.boxes.find(b=>b.id===point.boxId);const y=other.y+(point.y>=other.y?value:-value);return owner&&resizeHorizontalFrontSeam(w,owner,point.heightSeam.doorId,point.heightSeam.y,y)?next:null;}
+    if(point?.heightSeam){const other=point===b?a:b;const owner=w.boxes.find(b=>b.id===point.boxId);const y=rulerTargetCoordinate(other.y,point.y,value);return owner&&resizeHorizontalFrontSeam(w,owner,point.heightSeam.doorId,point.heightSeam.y,y)?next:null;}
     if(!box||a.boxId!==b.boxId||value<25)return null;
    if(a.plan){box.depth=value;return next;}
    const frame=getBoxFrameInsets(box);
@@ -150,3 +152,4 @@ export interface MeasureRuler {
 }
 export type RulerHit = {id: string; node?: 0 | 1};
 export type RulerGesture = (point: MeasurePoint | null, phase: 'start'|'move'|'end'|'cancel', hit?: RulerHit) => void;
+

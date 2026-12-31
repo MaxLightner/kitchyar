@@ -199,7 +199,7 @@ import { ToolGuideHost } from './components/CursorToolPreview';
 import { TopBar, ViewMode } from './components/TopBar';
 import { UnitBuilder } from './components/UnitBuilder';
 import { UnitBuilderV2 } from './unitBuilder/UnitBuilderV2';
-import { assemblyToBoxPatch, legacyTallBoxToAssembly, legacyImportProblem } from './unitBuilder/adapters';
+import { assemblyToBoxPatch, legacyTallBoxToAssembly, legacyImportProblem, readWorkshopAssembly, writeWorkshopAssembly, workshopRootBox } from './unitBuilder/adapters';
 import { applyUnitDesign, type UnitDesignAction } from './cad/wardrobeDesign';
 import { CutMaster } from './components/CutMaster';
 import { resizeUnitDividerWithDoorsSync } from './cad/doorRules';
@@ -5213,43 +5213,37 @@ export default function App() {
       {workshop === 'units' && <UnitBuilderV2
         project={project}
         key={activeBox?.id??'library'}
-        initialUnit={activeBox&&!legacyImportProblem(activeBox,activeWall??undefined)?legacyTallBoxToAssembly(activeBox,activeWall??undefined):undefined}
+        initialUnit={activeBox&&!legacyImportProblem(activeBox,activeWall??undefined)?(activeWall?readWorkshopAssembly(activeBox,activeWall):legacyTallBoxToAssembly(activeBox)):undefined}
         boxTitle={activeBox?.name}
         notice={activeBox?legacyImportProblem(activeBox,activeWall??undefined):undefined}
         onGenerateWardrobe={activeBox&&activeWall&&!legacyImportProblem(activeBox,activeWall)&&(activeBox.type==='tall'||activeBox.type==='closet')?(assembly,settings)=>{
           const source=cloneProject(getProject());
-          const wall=source.walls.find(w=>w.id===activeWall.id),box=wall?.boxes.find(b=>b.id===activeBox.id);
-          if(!wall||!box)return {message:'باکس پیدا نشد'};
+          const wall=source.walls.find(w=>w.id===activeWall.id),selected=wall?.boxes.find(b=>b.id===activeBox.id);
+          if(!wall||!selected)return {message:'باکس پیدا نشد'};const box=workshopRootBox(selected,wall);
           Object.assign(box,assemblyToBoxPatch(assembly),{customAssembly:undefined,wardrobePlan:undefined});
           const result=applyUnitDesign(source,{kind:'wardrobe',wallId:wall.id,boxId:box.id,startCm:0,endCm:box.width,...settings,drawerLayout:'equal'});
           const nextWall=result.next.walls.find(w=>w.id===wall.id);
           const designed=nextWall?.boxes.find(b=>b.id===box.id);
-          return result.ok&&designed?{unit:legacyTallBoxToAssembly(designed,nextWall),message:result.message}:{message:result.message};
+          return result.ok&&designed?{unit:{...legacyTallBoxToAssembly(designed,nextWall),modules:assembly.modules,worldXmm:assembly.worldXmm,worldYmm:assembly.worldYmm},message:result.message}:{message:result.message};
         }:undefined}
         onSaveToBox={activeBox&&!legacyImportProblem(activeBox,activeWall??undefined)?(assembly,edges)=>{
           const source=getProject();
           const wall=source.walls.find(w=>w.boxes.some(b=>b.id===activeBox.id));
           const box=wall?.boxes.find(b=>b.id===activeBox.id);
           if(!wall||!box)return;
-          const patch=assemblyToBoxPatch(assembly);
-          const grew=patch.width>box.width+.05||patch.height>box.height+.05;
-          if(box.offsetX+patch.width>wall.length+.05||box.elevY+patch.height>wall.height+.05||
-            (grew&&wall.boxes.some(other=>other.id!==box.id&&other.offsetX<box.offsetX+patch.width-.05&&other.offsetX+other.width>box.offsetX+.05&&other.elevY<box.elevY+patch.height-.05&&other.elevY+other.height>box.elevY+.05))){
-            showToast('ابعاد جدید با دیوار یا یونیت دیگر تداخل دارد');return;
-          }
           let prepared=cloneProject(source);
           for(const edit of edges??[]){
-            prepared.activeWallId=wall.id;prepared.activeBoxId=box.id;
+            prepared.activeWallId=wall.id;prepared.activeBoxId=workshopRootBox(box,wall).id;
             const result=editIslandEdge(prepared,edit.edge,edit.kind,edit.extensionCm);
             if(!result.ok){showToast(result.message);return;}
             prepared=result.next;
           }
-          commitState(prev=>{
-            const next=edges?.length?prepared:cloneProject(prev),target=next.walls.find(w=>w.id===wall.id)?.boxes.find(b=>b.id===box.id);
-            if(target)Object.assign(target,patch,{customAssembly:structuredClone(assembly)});
-            next.selectedDoorId=null;next.selectedShelfId=null;next.selectedUnit=null;next.selectedUnitDivider=null;next.selectedFrameId=null;next.selectedHandleId=null;
-            return next;
-          },true);
+          const targetWall=prepared.walls.find(w=>w.id===wall.id)!,target=targetWall.boxes.find(b=>b.id===box.id)!;
+          const save=writeWorkshopAssembly(targetWall,target,assembly);
+          if(!save.ok){showToast(save.message);return;}
+          if(save.message&&!window.confirm(save.message))return;
+          prepared.activeBoxId=workshopRootBox(target,targetWall).id;prepared.selectedDoorId=null;prepared.selectedShelfId=null;prepared.selectedUnit=null;prepared.selectedUnitDivider=null;prepared.selectedFrameId=null;prepared.selectedHandleId=null;
+          commitState(prepared,true,source);
           setWorkshop(null);
         }:undefined}
         onClose={()=>requestTransition(()=>setWorkshop(null))}

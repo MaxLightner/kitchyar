@@ -97,3 +97,40 @@ test('real wardrobe solver output becomes editable components, not an empty repl
   const shelf=resolved.geometries.find(g=>g.role==='shelf')!;
   assert(findPieceWithRegion(converted.rootRegion,shelf.logicalId));
 });
+
+import {moveProfileNode,moveProfileEdge,editProfileCorner,eraseProfileEdge} from './panelProfiles';
+import {attachModule,modulePlacements,ROOT_MODULE} from './moduleLayout';
+import {pickUnitRuler,applyUnitRuler} from './unitRuler';
+import {readWorkshopAssembly,writeWorkshopAssembly} from './adapters';
+import {panelProfileGeometry} from './geometryFactory';
+
+test('connected physical panel vertices, fillet/chamfer and erasing share one geometry',()=>{
+ const u=blank(),n=moveProfileNode(u,'carcass',2,1000,1600);
+ assert.notEqual(n,u);
+ const r=resolveUnit(n),right=r.geometries.find(g=>g.logicalId==='panel_right_side')!,top=r.geometries.find(g=>g.logicalId==='panel_top')!;
+ assert(right.profileXY?.some(([x,y])=>x===1000&&y===1600));
+ assert(top.profileXY?.some(([x,y])=>x===1000&&y===1600));
+ const mesh=panelProfileGeometry(top,.001)!;assert(mesh.getAttribute('position').count>0);mesh.dispose();
+ const c=editProfileCorner(n,'carcass',2,'fillet',100);
+ assert(resolveUnit(c).geometries.some(g=>g.logicalId==='carcass_corner_2'&&g.profileXY!.length>4));
+ const d=editProfileCorner(c,'carcass',2,'chamfer',100);
+ assert.equal(resolveUnit(d).geometries.find(g=>g.logicalId==='carcass_corner_2')!.profileXY!.length,4);
+ assert(!resolveUnit(eraseProfileEdge(d,'panel_right_side')).geometries.some(g=>g.logicalId==='panel_right_side'));
+ const moved=moveProfileEdge(n,'carcass',1,50,0);assert.equal(moved.structure.profiles![0].nodes[2].x,1050);
+});
+test('ruler changes an actual edge while preserving opposite edge and standard width only warns',()=>{
+ const u=blank(),a=pickUnitRuler(u,'front',{x:0,y:200},{x:u.structure.widthMm,y:200});
+ const n=applyUnitRuler(u,a,1300)!;assert.equal(n.structure.widthMm,1300);
+ const reversed=applyUnitRuler(u,{...a,moving:0},1300)!;
+ assert.equal(reversed.worldXmm,u.worldXmm-100);
+ const narrowed=applyUnitRuler(u,a,220)!;assert.equal(narrowed.structure.widthMm,220);assert(resolveUnit(narrowed).warnings.some(w=>w.id==='nonstandard_size'));
+});
+test('puzzle components persist independently and are reopened through their shared connection',()=>{
+ const wall=createWall('A',0,0,620,0,1),box=createEmptyBox('closet',24,120);wall.boxes=[box];
+ const u=legacyTallBoxToAssembly(box,wall),panel=createPresetUnits().find(u=>u.category==='panel')!;
+ const connected=attachModule(u,panel,ROOT_MODULE,'right'),p=modulePlacements(connected)[1];
+ assert.equal(p.x,u.structure.widthMm);assert.equal(resolveUnit(connected).geometries.filter(g=>g.moduleId===p.id).length,1);
+ assert(writeWorkshopAssembly(wall,box,connected).ok);assert.equal(wall.boxes.length,2);
+ assert.equal(wall.boxes[0].customAssembly!.modules,undefined);assert.equal(wall.boxes[1].offsetX,box.offsetX+box.width);
+ const reopened=readWorkshopAssembly(wall.boxes[1],wall);assert.equal(reopened.modules!.length,1);assert.equal(reopened.modules![0].assembly.category,'panel');
+});

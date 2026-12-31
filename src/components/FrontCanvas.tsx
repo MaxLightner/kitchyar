@@ -4044,7 +4044,7 @@ export const FrontCanvas: React.FC<FrontCanvasProps> = ({
                 const geometries=resolveUnit(box.customAssembly).geometries.filter(g=>!g.isPreview&&g.role!=='drawer_box'&&(!doorsHidden||g.role!=='door'&&g.role!=='drawer_front')).sort((a,b)=>a.cz-b.cz);
                 return <g key={box.id} data-box-id={box.id}>
                   <rect x={bx} y={by} width={bw} height={bh} fill="transparent" stroke={isAct?'#4f46e5':'#64748b'} strokeWidth={isAct?2.2:1.2}/>
-                  {geometries.map(g=><rect key={g.meshId} x={bx+(g.cx-g.sx/2)*s/10} y={floorY-(box.elevY+(g.cy+g.sy/2)/10)*s} width={g.sx*s/10} height={g.sy*s/10} fill={getMaterial(g.materialId).colorHex} opacity={g.isGlass?.45:1} stroke="#64748b" strokeWidth={.65} pointerEvents="none"/>)}
+                  {geometries.map(g=>g.profileXY?<polygon key={g.meshId} points={g.profileXY.map(([x,y])=>(bx+x*s/10)+','+(floorY-(box.elevY+y/10)*s)).join(' ')} fill={getMaterial(g.materialId).colorHex} stroke="#64748b" strokeWidth={.65} pointerEvents="none"/>:<rect key={g.meshId} x={bx+(g.cx-g.sx/2)*s/10} y={floorY-(box.elevY+(g.cy+g.sy/2)/10)*s} width={g.sx*s/10} height={g.sy*s/10} fill={getMaterial(g.materialId).colorHex} opacity={g.isGlass?.45:1} stroke="#64748b" strokeWidth={.65} pointerEvents="none"/>)}
                   {isAct&&<rect x={bx} y={by} width={bw} height={bh} fill="none" stroke="#4f46e5" strokeWidth={2} pointerEvents="none"/>}
                 </g>;
               }

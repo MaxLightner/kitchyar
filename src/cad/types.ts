@@ -315,6 +315,7 @@ export interface CabinetBox {
   wardrobePlan?: { settings: WardrobeSettings; bays: WardrobeBay[] };
   /** Optional parametric Unit Builder V2 assembly (mm, backward-compatible). */
   customAssembly?: import('../unitBuilder/types').UnitAssembly;
+  unitBuilderLink?: {rootBoxId:string;moduleId:string;parentId:string;side:import('../unitBuilder/types').ModuleSide;gapMm:number;offsetMm:number};
 }
 
 export interface ApplianceItem {
@@ -528,3 +529,4 @@ export interface ProjectState {
   settings?: ProjectSettings;
   arCalibration?: ArCalibrationState;
 }
+

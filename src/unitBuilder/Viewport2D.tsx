@@ -1,3 +1,4 @@
+import {editableProfiles} from './panelProfiles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildPendingDrawGeometries,
@@ -48,6 +49,9 @@ interface Viewport2DProps {
   onChangeFace: (face: ViewFace) => void;
   snapEnabled: boolean;
   onResizeUnit: (patch: { widthMm?: number; heightMm?: number; depthMm?: number }) => void;
+  onProfileNode:(id:string,index:number,x:number,y:number)=>void;
+  onProfileEdge:(id:string,index:number,dx:number,dy:number)=>void;
+  onProfileCorner:(id:string,index:number)=>void;
   onSlopeCornerDrag: (corner: 'top_left' | 'top_right', newTopYmm: number) => void;
   onMoveDivider: (dividerId: string, posMm: number) => void;
   onMovePiece: (pieceId: string, offsetYmm: number) => void;
@@ -73,6 +77,8 @@ interface Viewport2DProps {
 type DragState =
   | { kind: 'unit_w'; startX: number; initW: number }
   | { kind: 'unit_h'; startY: number; initH: number }
+  | {kind:'profile_node';id:string;index:number;x:number;y:number;clientX:number;clientY:number;factor:number}
+  | {kind:'profile_edge';id:string;index:number;clientX:number;clientY:number;factor:number}
   | { kind: 'slope_corner'; corner: 'top_left' | 'top_right' }
   | {
       kind: 'divider';
@@ -159,6 +165,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   onChangeFace,
   snapEnabled,
   onResizeUnit,
+  onProfileNode,onProfileEdge,onProfileCorner,
   onSlopeCornerDrag,
   onMoveDivider,
   onMovePiece,
@@ -228,8 +235,9 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         maxY = Math.max(maxY, pendingDraw.startYmm, pendingDraw.endYmm);
       }
     }
+    for(const g of resolved.geometries){const r=projectBox(g,viewFace,s.widthMm,s.depthMm);minX=Math.min(minX,r.x);maxX=Math.max(maxX,r.x+r.w);minY=Math.min(minY,r.y);maxY=Math.max(maxY,r.y+r.h);}
     return { minX, maxX, minY, maxY };
-  }, [s.extraPanels, s.widthMm, viewW, viewH, viewFace, pendingDraw]);
+  }, [s.extraPanels, s.widthMm,s.depthMm, viewW, viewH, viewFace, pendingDraw,resolved.geometries]);
 
   const spanW = Math.max(viewW, contentBounds.maxX - contentBounds.minX);
   const spanH = Math.max(viewH, contentBounds.maxY - contentBounds.minY);
@@ -372,12 +380,12 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   const handleCanvasClick=(e:React.MouseEvent<SVGSVGElement>)=>{
     if(operationPending){e.stopPropagation();return;}
     if(suppressClick.current){suppressClick.current=false;e.stopPropagation();return;}
-    if(viewFace!=='front'&&viewFace!=='section')return;
+    if(activeTool!=='ruler'&&viewFace!=='front'&&viewFace!=='section')return;
     if(isRegionTool(activeTool)||activeTool==='ruler'||(activeTool==='array'&&arrayPicking)){
       const raw=clientToMm(e.clientX,e.clientY);
       const snapped=snapMmWithGuide(raw.x,raw.y);
       e.stopPropagation();
-      if(activeTool==='ruler'){onRulerPoint(snapped);return;}
+      if(activeTool==='ruler'){onRulerPoint(raw);return;}
       if(activeTool==='array'){onArrayPoint(snapped);return;}
       const r=regionAt(resolved,raw);
       if(r)onRegionAction(r.id,Math.max(r.x0,Math.min(r.x1,snapped.x)),Math.max(r.y0,Math.min(r.y1,snapped.y)));
@@ -440,6 +448,10 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
       const dy = (drag.startY - e.clientY) * factor;
       const nextH = snapVal(drag.initH + dy, snapEnabled, [480, 720, 900, 1800, 2000, 2200, 2400]);
       onResizeUnit({ heightMm: nextH });
+    } else if(drag.kind==='profile_node'){
+      onProfileNode(drag.id,drag.index,roundMm(drag.x+(e.clientX-drag.clientX)*drag.factor),roundMm(drag.y-(e.clientY-drag.clientY)*drag.factor));
+    } else if(drag.kind==='profile_edge'){
+      onProfileEdge(drag.id,drag.index,roundMm((e.clientX-drag.clientX)*drag.factor),roundMm((drag.clientY-e.clientY)*drag.factor));
     } else if (drag.kind === 'slope_corner') {
       const targetY = snapVal(rawPt.y, snapEnabled, [s.heightMm, s.heightMm - 100, s.heightMm - 200]);
       onSlopeCornerDrag(drag.corner, targetY);
@@ -451,7 +463,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
       onMoveDivider(drag.dividerId, snapVal(drag.initPos + delta, snapEnabled));
     } else if (drag.kind === 'shelf') {
       const dy = (drag.startY - e.clientY) * factor;
-      const clamped = Math.max(0, Math.min(drag.regionH, drag.initOffset + dy));
+      const clamped = drag.initOffset + dy;
       onMovePiece(drag.pieceId, snapVal(clamped, snapEnabled));
     } else if (drag.kind === 'extra_move') {
       const sn = snapMmWithGuide(rawPt.x + drag.offsetXmm, rawPt.y + drag.offsetYmm);
@@ -527,6 +539,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
     e.stopPropagation();
     const target=geometrySelection(resolved.unit,g);
 
+    if(activeTool==='ruler'){onRulerPoint(clientToMm(e.clientX,e.clientY));return;}
     if (activeTool === 'erase') {
       onEraseTarget(target);
       return;
@@ -535,13 +548,14 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
       onAlignSTarget(g.cy - g.sy / 2);
       return;
     }
-    if(activeTool==='draw'||activeTool==='ruler'||isRegionTool(activeTool))return;
+    if(activeTool==='draw'||isRegionTool(activeTool))return;
     onSelect(target);
   };
 
   const handleRegionClick = (e: React.MouseEvent, r: ResolvedRegionBounds) => {
     e.stopPropagation();
-    if (activeTool === 'draw' || activeTool === 'ruler' || activeTool === 'move') return;
+    if(activeTool==='ruler'){onRulerPoint(clientToMm(e.clientX,e.clientY));return;}
+    if (activeTool === 'draw' || activeTool === 'move') return;
     if(isRegionTool(activeTool)||activeTool==='array'||activeTool==='erase')return;
     onSelect({ kind: 'region', id: r.id });
   };
@@ -789,7 +803,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         {visibleGeometries.map((g) => {
           const rect = projectBox(g, viewFace, s.widthMm, s.depthMm);
           const matDef = getMaterial(g.materialId);
-          const isSelected =
+          const isSelected = selection?.kind==='module'&&selection.id===g.moduleId ||
             selection &&
             (selection.kind === 'panel' ||
               selection.kind === 'piece' ||
@@ -834,6 +848,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
             (viewFace === 'front' || viewFace === 'section' || viewFace === 'back') &&
             ((g.slopeLeftDeltaMm ?? 0) > 0.5 || (g.slopeRightDeltaMm ?? 0) > 0.5);
 
+          if(g.profileXY&&(isElevation||viewFace==='back'))return <polygon key={g.meshId} points={g.profileXY.map(([x,y])=>(viewFace==='back'?s.widthMm-x:x)+','+toSvgY(y)).join(' ')} fill={fill} stroke={strokeColor} strokeWidth={strokeW} onClick={e=>handleItemClick(e,g)} onPointerEnter={()=>setHoverLogicalId(g.logicalId)} onPointerLeave={()=>setHoverLogicalId(null)}/>;
           if(viewFace==='top'&&g.miterPolygonXZ){
             return <polygon key={g.meshId} points={g.miterPolygonXZ.map(([x,z])=>x+','+z).join(' ')} fill={fill} stroke={strokeColor} strokeWidth={strokeW} onClick={e=>handleItemClick(e,g)}/>;
           }
@@ -1023,8 +1038,12 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
           </g>
         )}
 
+        {!operationPending&&isElevation&&['move','fillet','chamfer'].includes(activeTool)&&editableProfiles(resolved.unit).map(p=><g key={'nodes_'+p.id}>
+          {activeTool==='move'&&p.nodes.map((v,i)=>{const next=p.nodes[(i+1)%p.nodes.length];return <circle key={'edge'+i} cx={(v.x+next.x)/2} cy={toSvgY((v.y+next.y)/2)} r={handleR*.8} fill="#fff" stroke="#0F6B6E" strokeWidth={strokeBase*1.8} style={{cursor:'move'}} onPointerDown={e=>{e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);beginDrag({kind:'profile_edge',id:p.id,index:i,clientX:e.clientX,clientY:e.clientY,factor:mmPerPx()});}}/>;})}
+          {p.nodes.map((v,i)=><rect key={i} x={v.x-handleR*.85} y={toSvgY(v.y)-handleR*.85} width={handleR*1.7} height={handleR*1.7} rx={handleR*.18} fill="#F59E0B" stroke="white" strokeWidth={strokeBase*1.6} transform={`rotate(45 ${v.x} ${toSvgY(v.y)})`} style={{cursor:'move'}} onPointerDown={e=>{e.stopPropagation();if(activeTool!=='move')return;e.currentTarget.setPointerCapture(e.pointerId);beginDrag({kind:'profile_node',id:p.id,index:i,x:v.x,y:v.y,clientX:e.clientX,clientY:e.clientY,factor:mmPerPx()});}} onClick={e=>{e.stopPropagation();if(activeTool==='fillet'||activeTool==='chamfer')onProfileCorner(p.id,i);}}/>)}
+        </g>)}
         {/* Drag Handles: Outer W/H + Top Corner Slope Diamond Handles (NO default static slope input!) */}
-        {showHandles && (
+        {showHandles && activeTool!=='move' && !s.profiles?.some(p=>p.carcass) && (
           <>
             {/* Width Resize Handle (Right edge, clear of slope corner diamond) */}
             <g
@@ -1081,7 +1100,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
             </g>
 
             {/* Top-Left & Top-Right Diamond Slope Handles (shown prominently in Move mode, subtle on hover/slope) */}
-            {(showMoveHandles || hasAnySlope) &&
+            {false && (showMoveHandles || hasAnySlope) &&
               (['top_left', 'top_right'] as const).map((corner) => {
                 const cx = corner === 'top_left' ? 0 : s.widthMm;
                 const cy = corner === 'top_left' ? s.heightMm - slopeL : s.heightMm - slopeR;
@@ -1395,10 +1414,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         {/* Active Ruler Measurement Overlay (including live rubber-band!) */}
         {(() => {
           const rA = rulerFirstPoint ?? ruler?.a;
-          const rB = rulerFirstPoint && hoverPtMm ? hoverPtMm : ruler?.b;
+          const live=rulerFirstPoint&&hoverPtMm;
+          const rB = live ? Math.abs(live.x-rulerFirstPoint!.x)>=Math.abs(live.y-rulerFirstPoint!.y)?{x:live.x,y:rulerFirstPoint!.y}:{x:rulerFirstPoint!.x,y:live.y} : ruler?.b;
           if (!rA || !rB) return null;
+          const moving=ruler?.moving===0?rA:rB;
           return (
             <g style={{ pointerEvents: 'none' }}>
+              <circle cx={moving.x} cy={toSvgY(moving.y)} r={handleR*.9} stroke="#0369a1" fill="#38bdf8" strokeWidth={strokeBase*1.6}/>
               <line
                 x1={rA.x}
                 y1={toSvgY(rA.y)}

@@ -11,11 +11,13 @@ export function frontGeometry(unit:UnitAssembly,id:string){
  return resolveUnit(unit).geometries.filter(g=>g.logicalId===id&&(g.role==='door'||g.role==='drawer_front'));
 }
 export function nativeFront(unit:UnitAssembly,g:GeometryBox3D,index:number):{box:CabinetBox;door:DoorUnit}{
- const piece=findPieceWithRegion(unit.rootRegion,g.logicalId)?.piece;
+ const owner=g.moduleId?unit.modules?.find(m=>m.id===g.moduleId)?.assembly:unit;
+ if(owner)unit=owner;
+ const piece=findPieceWithRegion(unit.rootRegion,g.sourceLogicalId??g.logicalId)?.piece;
  const saved=piece?.fronts?.[index];
  const type=unit.category==='wardrobe'?'closet':unit.category==='tall'?'tall':unit.category==='wall'?'wall':'base';
  const box=createEmptyBox(type,0,(g.sx+6)/10);
- const id=g.meshId;
+ const id=unit.id+':'+g.meshId;
  Object.assign(box,{id:'ub:'+unit.id, height:(g.sy+(g.role==='drawer_front'?9:6))/10,depth:unit.structure.depthMm/10,plinth:0,countertopCm:0,elevY:(g.cy-g.sy/2)/10,finish:toKitchenFinish(g.materialId),unitDividers:[],units:undefined});
  const hinge=piece?.type==='door_double'?(index===0?'left':'right'):piece?.hingeSide??'left';
  const door:DoorUnit={id,startCm:0,widthCm:box.width,kind:g.role==='drawer_front'?'drawer':piece?.opening==='lift'?'lift':'door',drawerRatios:[],hingeSide:hinge,doorStyle:g.isGlass?'glass':'flat',finish:box.finish,...saved?.door};
