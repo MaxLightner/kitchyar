@@ -1,0 +1,33 @@
+/* Unit builder owns its viewport; desktop widths must not leak into tablet splits. */
+.ub-shell {width:100%;height:100dvh;max-height:100dvh;padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}
+.ub-header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:4px 8px;min-height:48px;flex-shrink:0}
+.ub-header-group {min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x;flex-shrink:0}
+.ub-header-group button {min-height:40px;flex-shrink:0}
+.ub-header-group select {min-height:40px;flex-shrink:0}
+.ub-pane-switch {display:none}
+.ub-pane {height:100%;min-width:0;min-height:0;overflow:hidden}
+.ub-pane-2d {flex:0 0 var(--ub-split,48%)}
+.ub-pane-3d {flex:1 1 0}
+.ub-pane.ub-forced-hidden {display:none}
+.ub-pane.ub-maximized {display:block;flex:1 1 100%;width:100%}
+.ub-splitter {display:flex;align-items:center;justify-content:center}
+.ub-toolbar {height:68px;min-height:68px;padding:4px 8px;justify-content:flex-start;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:thin}
+.ub-toolbar button {flex:0 0 auto;min-width:58px;min-height:52px}
+.ub-context {touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:thin;justify-content:flex-start}
+.ub-context button {min-height:40px;flex-shrink:0}
+.ub-option {display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:4px 10px;border:1px solid #e2e8f0;border-radius:8px;background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;white-space:nowrap;flex-shrink:0}
+.ub-option-active {background:#0f6b6e;color:white;border-color:#0f6b6e}
+.ub-actionbar {min-height:48px;padding-block:3px}
+@media(max-width:1023px),(orientation:portrait) and (max-width:1300px){
+ .ub-pane-switch {display:flex}
+ .ub-pane {display:none;flex:1 1 100%;width:100%}
+ .ub-pane.ub-mobile-active,.ub-pane.ub-maximized {display:block}
+ .ub-pane.ub-forced-hidden {display:none}
+ .ub-splitter {display:none}
+ .ub-header {justify-content:flex-start}
+}
+@media(max-width:650px){
+ .ub-header {flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;touch-action:pan-x;scrollbar-width:thin}
+ .ub-header-group {overflow:visible;max-width:none}
+ .ub-toolbar {height:64px;min-height:64px}
+}

@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildHoverPiecePreviewGeometries,
   buildPendingDrawGeometries,
   calcMiterAngleDeg,
   collectSnapCandidates,
   detectSmartJoineryAndSnap,
+  findRegionByDividerId,
+  findPieceWithRegion,
   getJoineryLabelFa,
   roundMm,
 } from './engine';
 import { getMaterial } from './materials';
+import { isRegionTool,geometrySelection } from './toolPolicy';
+import { regionAt,type Point } from './editorCommands';
 import {
   DrawMode,
   GeometryBox3D,
@@ -30,7 +33,14 @@ interface Viewport2DProps {
   activeTool: ToolId;
   drawMode: DrawMode;
   drawConstruction: ThickConstruction;
-  arrayPreviewCount: number;
+  editPreview: GeometryBox3D[];
+  operationPending:boolean;
+  arrayPicking: boolean;
+  arrayStart: Point | null;
+  arrayEnd: Point | null;
+  onArrayPoint: (pt:Point)=>void;
+  onGestureStart:()=>void;
+  onGestureEnd:(cancel:boolean)=>void;
   pendingDraw: PendingDrawOperation | null;
   onPendingDrawChange: (op: PendingDrawOperation | null) => void;
   onPreviewGeometriesChange: (geoms: GeometryBox3D[]) => void;
@@ -42,6 +52,7 @@ interface Viewport2DProps {
   onMoveDivider: (dividerId: string, posMm: number) => void;
   onMovePiece: (pieceId: string, offsetYmm: number) => void;
   onMoveExtraPanel: (panelId: string, cxMm: number, cyMm: number) => void;
+  onRotateExtraPanel:(id:string,end:"start"|"end",x:number,y:number)=>void;
   onResizeExtraPanel: (
     panelId: string,
     edge: 'left' | 'right' | 'top' | 'bottom',
@@ -78,6 +89,7 @@ type DragState =
       startY: number;
       initOffset: number;
     }
+  | {kind:'extra_end';panelId:string;end:'start'|'end'}
   | { kind: 'extra_move'; panelId: string; offsetXmm: number; offsetYmm: number }
   | {
       kind: 'extra_edge';
@@ -132,7 +144,14 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   activeTool,
   drawMode,
   drawConstruction,
-  arrayPreviewCount,
+  editPreview,
+  operationPending,
+  arrayPicking,
+  arrayStart,
+  arrayEnd,
+  onArrayPoint,
+  onGestureStart,
+  onGestureEnd,
   pendingDraw,
   onPendingDrawChange,
   onPreviewGeometriesChange,
@@ -145,6 +164,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   onMovePiece,
   onMoveExtraPanel,
   onResizeExtraPanel,
+  onRotateExtraPanel,
   onRegionAction,
   onAlignSTarget,
   alignSourceId,
@@ -156,8 +176,17 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   isMaximized,
   onToggleMaximize,
 }) => {
+  const [zoom,setZoom]=useState(1);
+  const [pan,setPan]=useState({x:0,y:0});
+  const [showFronts,setShowFronts]=useState(true);
+  const [showInterior,setShowInterior]=useState(true);
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const beginDrag=(state:DragState)=>{
+    if(state.kind!=='draw'&&state.kind!=='pending_pt')onGestureStart();
+    setDrag(state);
+  };
+  const suppressClick=useRef(false);
   const [hoverRegionId, setHoverRegionId] = useState<string | null>(null);
   const [hoverLogicalId, setHoverLogicalId] = useState<string | null>(null);
   const [hoverPtMm, setHoverPtMm] = useState<{ x: number; y: number } | null>(null);
@@ -205,10 +234,11 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   const spanW = Math.max(viewW, contentBounds.maxX - contentBounds.minX);
   const spanH = Math.max(viewH, contentBounds.maxY - contentBounds.minY);
   const pad = Math.max(spanW, spanH) * 0.2;
-  const vbX = contentBounds.minX - pad;
-  const vbY = viewH - contentBounds.maxY - pad * 0.72;
-  const vbW = contentBounds.maxX - contentBounds.minX + pad * 2.05;
-  const vbH = contentBounds.maxY - contentBounds.minY + pad * 1.68;
+  const fitW=contentBounds.maxX-contentBounds.minX+pad*2.05,fitH=contentBounds.maxY-contentBounds.minY+pad*1.68;
+  const vbW=fitW/zoom,vbH=fitH/zoom;
+  const vbX=contentBounds.minX-pad+(fitW-vbW)/2+pan.x;
+  const vbY=viewH-contentBounds.maxY-pad*.72+(fitH-vbH)/2+pan.y;
+  useEffect(()=>{setZoom(1);setPan({x:0,y:0});},[viewFace,resolved.unit.id]);
 
   // Convert local CAD Y (0=floor, viewH=top) to SVG Y (inverted)
   const toSvgY = (cadY: number) => viewH - cadY;
@@ -216,15 +246,10 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   const clientToMm = (clientX: number, clientY: number): { x: number; y: number } => {
     const svg = svgRef.current;
     if (!svg) return { x: 0, y: 0 };
-    const rect = svg.getBoundingClientRect();
-    const scale = Math.min(rect.width / vbW, rect.height / vbH);
-    const drawW = vbW * scale;
-    const drawH = vbH * scale;
-    const offX = (rect.width - drawW) / 2;
-    const offY = (rect.height - drawH) / 2;
-    const svgX = vbX + ((clientX - rect.left - offX) / Math.max(1, drawW)) * vbW;
-    const svgY = vbY + ((clientY - rect.top - offY) / Math.max(1, drawH)) * vbH;
-    return { x: roundMm(svgX), y: roundMm(viewH - svgY) };
+    const matrix=svg.getScreenCTM();
+    if(!matrix)return {x:0,y:0};
+    const pt=new DOMPoint(clientX,clientY).matrixTransform(matrix.inverse());
+    return {x:roundMm(pt.x),y:roundMm(viewH-pt.y)};
   };
 
   const mmPerPx = (): number => {
@@ -304,8 +329,8 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         return 4;
       return 5;
     };
-    return [...list].sort((a, b) => order(a) - order(b));
-  }, [resolved.geometries, viewFace]);
+    return [...list].filter(g=>showFronts||g.role!=='door'&&g.role!=='drawer_front').filter(g=>showInterior||!['shelf','divider','drawer_box','hanging_rod','led_channel'].includes(g.role)).sort((a, b) => order(a) - order(b));
+  }, [resolved.geometries, viewFace,showFronts,showInterior]);
 
   const leafRegions = useMemo(() => resolved.regions.filter((r) => r.isLeaf), [resolved.regions]);
 
@@ -338,60 +363,32 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
     return null;
   }, [viewFace, drag, pendingDraw, activeTool, drawTapAnchor, hoverPtMm, resolved, drawMode, drawConstruction]);
 
-  // Forward live preview geometries to 3D viewport!
+  // Only actual proposed geometry is shown. Region and array previews use
+  // the same model commands as confirmation, not an unrelated SVG mock.
   useEffect(() => {
-    if (activeDrawOp) {
-      onPreviewGeometriesChange(buildPendingDrawGeometries(resolved.unit, activeDrawOp));
-      return;
+    onPreviewGeometriesChange(activeDrawOp?buildPendingDrawGeometries(resolved.unit,activeDrawOp):[]);
+  },[activeDrawOp,resolved.unit,onPreviewGeometriesChange]);
+
+  const handleCanvasClick=(e:React.MouseEvent<SVGSVGElement>)=>{
+    if(operationPending){e.stopPropagation();return;}
+    if(suppressClick.current){suppressClick.current=false;e.stopPropagation();return;}
+    if(viewFace!=='front'&&viewFace!=='section')return;
+    if(isRegionTool(activeTool)||activeTool==='ruler'||(activeTool==='array'&&arrayPicking)){
+      const raw=clientToMm(e.clientX,e.clientY);
+      const snapped=snapMmWithGuide(raw.x,raw.y);
+      e.stopPropagation();
+      if(activeTool==='ruler'){onRulerPoint(snapped);return;}
+      if(activeTool==='array'){onArrayPoint(snapped);return;}
+      const r=regionAt(resolved,raw);
+      if(r)onRegionAction(r.id,Math.max(r.x0,Math.min(r.x1,snapped.x)),Math.max(r.y0,Math.min(r.y1,snapped.y)));
     }
-    if (
-      (viewFace === 'front' || viewFace === 'section') &&
-      hoverRegionId &&
-      hoverPtMm &&
-      (activeTool === 'split_v' ||
-        activeTool === 'split_h' ||
-        activeTool === 'shelf' ||
-        activeTool === 'thick_panel' ||
-        activeTool === 'door' ||
-        activeTool === 'drawer' ||
-        activeTool === 'rod' ||
-        activeTool === 'light' ||
-        activeTool === 'arch_niche' ||
-        activeTool === 'array')
-    ) {
-      onPreviewGeometriesChange(
-        buildHoverPiecePreviewGeometries(
-          resolved,
-          hoverRegionId,
-          activeTool,
-          hoverPtMm.x,
-          hoverPtMm.y,
-          arrayPreviewCount,
-        ),
-      );
-      return;
-    }
-    onPreviewGeometriesChange([]);
-  }, [
-    activeDrawOp,
-    resolved,
-    viewFace,
-    hoverRegionId,
-    hoverPtMm,
-    activeTool,
-    arrayPreviewCount,
-    onPreviewGeometriesChange,
-  ]);
+  };
 
   const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (viewFace !== 'front' && viewFace !== 'section') return;
+    if (operationPending||viewFace !== 'front' && viewFace !== 'section') return;
     const rawPt = clientToMm(e.clientX, e.clientY);
 
-    if (activeTool === 'ruler') {
-      const snapped = snapMmWithGuide(rawPt.x, rawPt.y);
-      onRulerPoint({ x: snapped.x, y: snapped.y });
-      return;
-    }
+    suppressClick.current=false;
 
     if (activeTool === 'draw') {
       // If user clicked empty canvas while a persistent pendingDraw exists, start fresh draw (Cancel/Replace)
@@ -415,7 +412,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
 
       const sn = snapMmWithGuide(rawPt.x, rawPt.y);
       (e.target as Element)?.setPointerCapture?.(e.pointerId);
-      setDrag({
+      beginDrag({
         kind: 'draw',
         startMmX: sn.x,
         startMmY: sn.y,
@@ -430,6 +427,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const rawPt = clientToMm(e.clientX, e.clientY);
     setHoverPtMm(rawPt);
+    if(isRegionTool(activeTool))setHoverRegionId(regionAt(resolved,rawPt)?.id??null);
 
     if (!drag) return;
     const factor = mmPerPx();
@@ -453,11 +451,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
       onMoveDivider(drag.dividerId, snapVal(drag.initPos + delta, snapEnabled));
     } else if (drag.kind === 'shelf') {
       const dy = (drag.startY - e.clientY) * factor;
-      const clamped = Math.max(40, Math.min(drag.regionH - 40, drag.initOffset + dy));
+      const clamped = Math.max(0, Math.min(drag.regionH, drag.initOffset + dy));
       onMovePiece(drag.pieceId, snapVal(clamped, snapEnabled));
     } else if (drag.kind === 'extra_move') {
       const sn = snapMmWithGuide(rawPt.x + drag.offsetXmm, rawPt.y + drag.offsetYmm);
       onMoveExtraPanel(drag.panelId, sn.x, sn.y);
+    } else if(drag.kind==='extra_end'){
+      const sn=snapMmWithGuide(rawPt.x,rawPt.y);onRotateExtraPanel(drag.panelId,drag.end,sn.x,sn.y);
     } else if (drag.kind === 'extra_edge') {
       const sn = snapMmWithGuide(rawPt.x, rawPt.y);
       const coord = drag.edge === 'left' || drag.edge === 'right' ? sn.x : sn.y;
@@ -515,27 +515,17 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         setDrawTapAnchor(null);
       }
     }
+    if(drag.kind!=='draw'&&drag.kind!=='pending_pt'){onGestureEnd(false);suppressClick.current=true;}
     setDrag(null);
+  };
+  const handleSvgPointerCancel=()=>{
+    if(drag&&drag.kind!=='draw'&&drag.kind!=='pending_pt')onGestureEnd(true);
+    setDrag(null);setHoverPtMm(null);
   };
 
   const handleItemClick = (e: React.MouseEvent, g: GeometryBox3D) => {
     e.stopPropagation();
-    const isStructuralPanel =
-      g.role === 'left_side' ||
-      g.role === 'right_side' ||
-      g.role === 'top' ||
-      g.role === 'bottom' ||
-      g.role === 'back' ||
-      g.role === 'plinth' ||
-      g.role === 'waterfall';
-    const target: SelectionTarget =
-      g.role === 'divider'
-        ? { kind: 'divider', id: g.logicalId, regionId: '' }
-        : g.role === 'extra_panel'
-          ? { kind: 'extra', id: g.logicalId }
-          : isStructuralPanel
-            ? { kind: 'panel', id: g.logicalId }
-            : { kind: 'piece', id: g.logicalId, regionId: '' };
+    const target=geometrySelection(resolved.unit,g);
 
     if (activeTool === 'erase') {
       onEraseTarget(target);
@@ -545,33 +535,14 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
       onAlignSTarget(g.cy - g.sy / 2);
       return;
     }
-    if (activeTool === 'ruler') {
-      const pt = clientToMm(e.clientX, e.clientY);
-      const sn = snapMmWithGuide(pt.x, pt.y);
-      onRulerPoint({ x: sn.x, y: sn.y });
-      return;
-    }
+    if(activeTool==='draw'||activeTool==='ruler'||isRegionTool(activeTool))return;
     onSelect(target);
   };
 
   const handleRegionClick = (e: React.MouseEvent, r: ResolvedRegionBounds) => {
     e.stopPropagation();
     if (activeTool === 'draw' || activeTool === 'ruler' || activeTool === 'move') return;
-    const pt = clientToMm(e.clientX, e.clientY);
-    if (
-      activeTool === 'split_v' ||
-      activeTool === 'split_h' ||
-      activeTool === 'shelf' ||
-      activeTool === 'door' ||
-      activeTool === 'drawer' ||
-      activeTool === 'rod' ||
-      activeTool === 'light' ||
-      activeTool === 'thick_panel' ||
-      activeTool === 'arch_niche'
-    ) {
-      onRegionAction(r.id, pt.x, pt.y);
-      return;
-    }
+    if(isRegionTool(activeTool)||activeTool==='array'||activeTool==='erase')return;
     onSelect({ kind: 'region', id: r.id });
   };
 
@@ -584,7 +555,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   ];
 
   const isElevation = viewFace === 'front' || viewFace === 'section';
-  const showHandles = isElevation && activeTool !== 'draw' && activeTool !== 'ruler' && activeTool !== 'erase';
+  const showHandles = !operationPending && isElevation && (activeTool==='select'||activeTool==='move');
   const showMoveHandles = showHandles && activeTool === 'move';
   const fontBase = Math.max(26, Math.round(Math.max(spanW, spanH) * 0.028));
   const strokeBase = Math.max(1.2, Math.max(spanW, spanH) * 0.0014);
@@ -665,13 +636,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
   return (
     <div className="relative w-full h-full bg-[#FAFBFC] overflow-hidden select-none flex flex-col">
       {/* Compact view face switcher */}
-      <div className="absolute top-2.5 right-2.5 flex items-center gap-0.5 p-0.5 rounded-lg bg-white/95 border border-slate-200/90 shadow-sm z-10">
+      <div className="absolute top-2.5 right-2.5 left-14 flex items-center gap-0.5 p-0.5 rounded-lg bg-white/95 border border-slate-200/90 shadow-sm z-10 overflow-x-auto">
         {faces.map((f) => (
           <button
             key={f.id}
             type="button"
             onClick={() => onChangeFace(f.id)}
-            className={`px-2.5 h-8 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-2.5 h-10 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               viewFace === f.id
                 ? 'bg-[#0F6B6E] text-white'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -683,6 +654,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
         ))}
       </div>
 
+      <div className="absolute bottom-2 left-2 z-20 bg-white/95 border rounded-lg flex gap-1 flex-wrap max-w-[95%]" dir="ltr">
+        <button className="ub-option" onClick={()=>setZoom(z=>Math.max(1,z/1.25))}>−</button><button className="ub-option" onClick={()=>setZoom(z=>Math.min(8,z*1.25))}>+</button>
+        <button className="ub-option" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}>Fit</button>
+        {zoom>1&&[['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]].map(([label,x,y])=><button key={label} className="ub-option" onClick={()=>setPan(p=>({x:p.x+Number(x)*vbW*.18,y:p.y+Number(y)*vbH*.18}))}>{label}</button>)}
+        <button className={'ub-option '+(showFronts?'ub-option-active':'')} onClick={()=>setShowFronts(v=>!v)}>درب</button>
+        <button className={'ub-option '+(showInterior?'ub-option-active':'')} onClick={()=>setShowInterior(v=>!v)}>داخل</button>
+      </div>
       {/* Maximize toggle button */}
       {onToggleMaximize && (
         <button
@@ -707,11 +685,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
               ? 'cursor-move'
               : 'cursor-default'
         }`}
+        onWheel={e=>{const svg=svgRef.current,m=svg?.getScreenCTM();if(!m)return;const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());const next=Math.max(1,Math.min(8,zoom*Math.exp(-e.deltaY*.0015)));const ratio=zoom/next;setPan(p=>({x:p.x+(pt.x-vbX-vbW/2)*(1-ratio),y:p.y+(pt.y-vbY-vbH/2)*(1-ratio)}));setZoom(next);}}
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handleSvgPointerMove}
         onPointerUp={handleSvgPointerUp}
-        onPointerCancel={handleSvgPointerUp}
-        onPointerLeave={() => setHoverPtMm(null)}
+        onPointerCancel={handleSvgPointerCancel}
+        onClickCapture={handleCanvasClick}
+        onPointerLeave={() => {setHoverPtMm(null);setHoverRegionId(null);}}
         onClick={() => {
           if (activeTool === 'select' || activeTool === 'move') onSelect(null);
         }}
@@ -854,6 +834,9 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
             (viewFace === 'front' || viewFace === 'section' || viewFace === 'back') &&
             ((g.slopeLeftDeltaMm ?? 0) > 0.5 || (g.slopeRightDeltaMm ?? 0) > 0.5);
 
+          if(viewFace==='top'&&g.miterPolygonXZ){
+            return <polygon key={g.meshId} points={g.miterPolygonXZ.map(([x,z])=>x+','+z).join(' ')} fill={fill} stroke={strokeColor} strokeWidth={strokeW} onClick={e=>handleItemClick(e,g)}/>;
+          }
           if (hasSlopedPoly) {
             return (
               <g key={g.meshId}>
@@ -912,17 +895,18 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
           return (
             <g
               key={g.meshId}
+              transform={isElevation&&g.angleDeg?`rotate(${-g.angleDeg} ${g.cx} ${toSvgY(g.cy)})`:undefined}
               onClick={(e) => handleItemClick(e, g)}
               onPointerEnter={() => setHoverLogicalId(g.logicalId)}
               onPointerLeave={() => setHoverLogicalId((p) => (p === g.logicalId ? null : p))}
-              style={{ cursor: activeTool === 'move' && g.role === 'extra_panel' ? 'move' : 'pointer' }}
+              style={{ cursor: activeTool === 'move' && g.role === 'extra_panel' ? 'move' : 'pointer', pointerEvents:(g.role==='back'&&isElevation&&(activeTool==='select'||activeTool==='move'))?'none':undefined }}
               onPointerDown={(e) => {
                 if (activeTool === 'move' && g.role === 'extra_panel' && isElevation) {
                   e.stopPropagation();
                   const pt = clientToMm(e.clientX, e.clientY);
                   onSelect({ kind: 'extra', id: g.logicalId });
                   (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                  setDrag({
+                  beginDrag({
                     kind: 'extra_move',
                     panelId: g.logicalId,
                     offsetXmm: g.cx - pt.x,
@@ -1002,217 +986,17 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
           );
         })}
 
-        {/* Direct Region Overlay Re-clicks in section view */}
-        {viewFace === 'section' &&
-          activeTool !== 'select' &&
-          activeTool !== 'erase' &&
-          activeTool !== 'draw' &&
-          activeTool !== 'move' &&
-          activeTool !== 'ruler' &&
-          leafRegions.map((r) => (
-            <rect
-              key={`ov_${r.id}`}
-              x={r.x0 + 6}
-              y={toSvgY(r.y1) + 6}
-              width={Math.max(10, r.widthMm - 12)}
-              height={Math.max(10, r.heightMm - 12)}
-              fill="transparent"
-              onClick={(e) => handleRegionClick(e, r)}
-              onPointerEnter={() => setHoverRegionId(r.id)}
-              onPointerLeave={() => setHoverRegionId((prev) => (prev === r.id ? null : prev))}
-              style={{ cursor: 'pointer' }}
-            />
-          ))}
-
-        {/* Live Hover Visual Previews for Split / Shelf / 5cm / Door / Drawer / Rod / Light / Arch / Array */}
-        {isElevation &&
-          !activeDrawOp &&
-          hoverRegionId &&
-          hoverPtMm &&
-          (() => {
-            const r = leafRegions.find((x) => x.id === hoverRegionId);
-            if (!r) return null;
-            if (activeTool === 'split_v') {
-              const ratio = Math.max(0.2, Math.min(0.8, (hoverPtMm.x - r.x0) / Math.max(1, r.widthMm)));
-              const px = r.x0 + r.widthMm * ratio;
-              const leftW = Math.round((px - r.x0) / 10);
-              const rightW = Math.round((r.x1 - px) / 10);
-              return (
-                <g style={{ pointerEvents: 'none' }}>
-                  <line
-                    x1={px}
-                    y1={toSvgY(r.y0)}
-                    x2={px}
-                    y2={toSvgY(r.y1)}
-                    stroke="#0F6B6E"
-                    strokeWidth={Math.max(14, strokeBase * 4)}
-                    strokeOpacity={0.7}
-                    strokeDasharray="24 12"
-                  />
-                  <text
-                    x={(r.x0 + px) / 2}
-                    y={toSvgY((r.y0 + r.y1) / 2)}
-                    textAnchor="middle"
-                    fill="#0F6B6E"
-                    fontSize={fontBase * 0.85}
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                    direction="ltr"
-                  >
-                    {leftW} cm
-                  </text>
-                  <text
-                    x={(px + r.x1) / 2}
-                    y={toSvgY((r.y0 + r.y1) / 2)}
-                    textAnchor="middle"
-                    fill="#0F6B6E"
-                    fontSize={fontBase * 0.85}
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                    direction="ltr"
-                  >
-                    {rightW} cm
-                  </text>
-                </g>
-              );
-            }
-            if (activeTool === 'split_h') {
-              const ratio = Math.max(0.2, Math.min(0.8, (hoverPtMm.y - r.y0) / Math.max(1, r.heightMm)));
-              const py = r.y0 + r.heightMm * ratio;
-              const botH = Math.round((py - r.y0) / 10);
-              const topH = Math.round((r.y1 - py) / 10);
-              return (
-                <g style={{ pointerEvents: 'none' }}>
-                  <line
-                    x1={r.x0}
-                    y1={toSvgY(py)}
-                    x2={r.x1}
-                    y2={toSvgY(py)}
-                    stroke="#0F6B6E"
-                    strokeWidth={Math.max(14, strokeBase * 4)}
-                    strokeOpacity={0.7}
-                    strokeDasharray="24 12"
-                  />
-                  <text
-                    x={(r.x0 + r.x1) / 2}
-                    y={toSvgY((r.y0 + py) / 2)}
-                    textAnchor="middle"
-                    fill="#0F6B6E"
-                    fontSize={fontBase * 0.85}
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                    direction="ltr"
-                  >
-                    {botH} cm
-                  </text>
-                  <text
-                    x={(r.x0 + r.x1) / 2}
-                    y={toSvgY((py + r.y1) / 2)}
-                    textAnchor="middle"
-                    fill="#0F6B6E"
-                    fontSize={fontBase * 0.85}
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                    direction="ltr"
-                  >
-                    {topH} cm
-                  </text>
-                </g>
-              );
-            }
-            if (activeTool === 'shelf' || activeTool === 'thick_panel') {
-              const h = activeTool === 'thick_panel' ? 50 : s.panelThicknessMm;
-              const py = Math.max(r.y0 + 30, Math.min(r.y1 - h, hoverPtMm.y));
-              return (
-                <g style={{ pointerEvents: 'none' }}>
-                  <rect
-                    x={r.x0}
-                    y={toSvgY(py + h)}
-                    width={r.widthMm}
-                    height={h}
-                    fill="rgba(15, 107, 110, 0.35)"
-                    stroke="#0F6B6E"
-                    strokeWidth={strokeBase * 1.8}
-                    strokeDasharray="16 8"
-                  />
-                  <text
-                    x={(r.x0 + r.x1) / 2}
-                    y={toSvgY(py + h + fontBase * 0.6)}
-                    textAnchor="middle"
-                    fill="#0F6B6E"
-                    fontSize={fontBase * 0.82}
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                    direction="ltr"
-                  >
-                    Y: {Math.round((py - r.y0) / 10)} cm
-                  </text>
-                </g>
-              );
-            }
-            if (activeTool === 'array') {
-              const count = Math.max(2, Math.min(10, arrayPreviewCount));
-              const gapCm = roundMm(r.heightMm / (count + 1) / 10);
-              return (
-                <g style={{ pointerEvents: 'none' }}>
-                  {Array.from({ length: count }).map((_, i) => {
-                    const py = r.y0 + ((i + 1) / (count + 1)) * r.heightMm;
-                    return (
-                      <rect
-                        key={i}
-                        x={r.x0}
-                        y={toSvgY(py + s.panelThicknessMm / 2)}
-                        width={r.widthMm}
-                        height={s.panelThicknessMm}
-                        fill="rgba(15, 107, 110, 0.32)"
-                        stroke="#0F6B6E"
-                        strokeWidth={strokeBase * 1.5}
-                      />
-                    );
-                  })}
-                  <text
-                    x={(r.x0 + r.x1) / 2}
-                    y={toSvgY(r.y1 - fontBase * 1.1)}
-                    textAnchor="middle"
-                    fill="#0F6B6E"
-                    fontSize={fontBase * 0.85}
-                    fontWeight="700"
-                  >
-                    {count}× فاصله {gapCm} cm
-                  </text>
-                </g>
-              );
-            }
-            if (activeTool === 'door' || activeTool === 'drawer' || activeTool === 'rod' || activeTool === 'light') {
-              const previewList = buildHoverPiecePreviewGeometries(
-                resolved,
-                r.id,
-                activeTool,
-                hoverPtMm.x,
-                hoverPtMm.y,
-                arrayPreviewCount,
-              );
-              return (
-                <g style={{ pointerEvents: 'none' }}>
-                  {previewList.map((pg) => (
-                    <rect
-                      key={pg.meshId}
-                      x={pg.cx - pg.sx / 2}
-                      y={toSvgY(pg.cy + pg.sy / 2)}
-                      width={Math.max(8, pg.sx)}
-                      height={Math.max(8, pg.sy)}
-                      fill={activeTool === 'light' ? 'rgba(253, 224, 71, 0.65)' : 'rgba(15, 107, 110, 0.28)'}
-                      stroke={activeTool === 'light' ? '#CA8A04' : '#0F6B6E'}
-                      strokeWidth={strokeBase * 1.8}
-                      strokeDasharray="16 8"
-                    />
-                  ))}
-                </g>
-              );
-            }
-            return null;
-          })()}
-
+        {/* Proposed geometry and array endpoints remain visible until confirmation. */}
+        {editPreview.map(g=>{
+          const rect=projectBox(g,viewFace,s.widthMm,s.depthMm);
+          return <rect key={g.meshId} x={rect.x} y={toSvgY(rect.y+rect.h)} width={Math.max(1,rect.w)} height={Math.max(1,rect.h)}
+            fill="rgba(15,107,110,.25)" stroke="#0F6B6E" strokeWidth={strokeBase*1.8} strokeDasharray="16 8" pointerEvents="none"/>;
+        })}
+        {showInterior&&showFronts&&viewFace==='front'&&resolved.geometries.filter(g=>['shelf','divider','hanging_rod','led_channel'].includes(g.role)).map(g=>{const r=projectBox(g,viewFace,s.widthMm,s.depthMm);return <rect key={'hidden-'+g.meshId} x={r.x} y={toSvgY(r.y+r.h)} width={r.w} height={r.h} fill="none" stroke="#64748b" strokeWidth={strokeBase*1.3} strokeDasharray="12 7" pointerEvents="none"/>;})}
+        {activeTool==='array'&&arrayStart&&isElevation&&<g pointerEvents="none">
+          {arrayEnd&&<line x1={arrayStart.x} y1={toSvgY(arrayStart.y)} x2={arrayEnd.x} y2={toSvgY(arrayEnd.y)} stroke="#0F6B6E" strokeWidth={strokeBase*2} strokeDasharray="12 8"/>}
+          {[arrayStart,arrayEnd].filter((pt):pt is Point=>!!pt).map((pt,i)=><circle key={i} cx={pt.x} cy={toSvgY(pt.y)} r={handleR} fill="#0F6B6E" stroke="white" strokeWidth={strokeBase*2}/>)}
+        </g>}
         {/* Align-S Horizontal Ray from Source Piece */}
         {activeTool === 'align_s' && alignSourceGeom && isElevation && (
           <g style={{ pointerEvents: 'none' }}>
@@ -1248,7 +1032,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
               onPointerDown={(e) => {
                 e.stopPropagation();
                 (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                setDrag({ kind: 'unit_w', startX: e.clientX, initW: s.widthMm });
+                beginDrag({ kind: 'unit_w', startX: e.clientX, initW: s.widthMm });
               }}
             >
               <circle
@@ -1275,7 +1059,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
               onPointerDown={(e) => {
                 e.stopPropagation();
                 (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                setDrag({ kind: 'unit_h', startY: e.clientY, initH: s.heightMm });
+                beginDrag({ kind: 'unit_h', startY: e.clientY, initH: s.heightMm });
               }}
             >
               <circle
@@ -1310,7 +1094,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                      setDrag({ kind: 'slope_corner', corner });
+                      beginDrag({ kind: 'slope_corner', corner });
                     }}
                   >
                     <polygon
@@ -1360,7 +1144,10 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
           (() => {
             const g = resolved.geometries.find((x) => x.logicalId === selection.id);
             if (!g) return null;
-            const isVert = g.sx < g.sy;
+            const host=findRegionByDividerId(resolved.unit.rootRegion,selection.id);
+            const rb=resolved.regions.find(r=>r.id===host?.id);
+            if(!host?.split||!rb)return null;
+            const isVert=host.split.axis==='vertical';
             return (
               <circle
                 cx={g.cx}
@@ -1373,14 +1160,12 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                  setDrag({
+                  beginDrag({
                     kind: 'divider',
                     dividerId: g.logicalId,
                     axis: isVert ? 'vertical' : 'horizontal',
                     startClient: isVert ? e.clientX : e.clientY,
-                    initPos: isVert
-                      ? g.cx - (s.hasWaterfallLeft ? 50 : 0) - s.panelThicknessMm
-                      : g.cy - plinthH - s.panelThicknessMm,
+                    initPos: isVert?g.cx-rb.x0:g.cy-rb.y0,
                   });
                 }}
               />
@@ -1414,13 +1199,13 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                  setDrag({
+                  beginDrag({
                     kind: 'shelf',
                     pieceId: g.logicalId,
                     regionY0: r.y0,
                     regionH: r.heightMm,
                     startY: e.clientY,
-                    initOffset: g.cy - g.sy / 2 - r.y0,
+                    initOffset: findPieceWithRegion(resolved.unit.rootRegion,g.logicalId)?.piece.offsetYmm??g.cy-r.y0,
                   });
                 }}
               />
@@ -1445,7 +1230,11 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
             ];
             return (
               <g>
-                {edges.map((ed) => (
+                {activeTool==='move'&&!ep.attachment&&ep.construction==='single'&&(['start','end'] as const).map(end=>{
+                  const a=(ep.angleDeg??0)*Math.PI/180+(ep.orientation==='vertical'?Math.PI/2:0),len=ep.orientation==='vertical'?ep.heightMm:ep.widthMm,sign=end==='end'?1:-1;
+                  return <circle key={end} cx={ep.xMm+sign*Math.cos(a)*len/2} cy={toSvgY(ep.yMm+sign*Math.sin(a)*len/2)} r={handleR} fill="#fff" stroke="#0f6b6e" strokeWidth={strokeBase*2} onPointerDown={e=>{e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);beginDrag({kind:'extra_end',panelId:ep.id,end});}}/>;
+                })}
+                {(!ep.angleDeg&&activeTool!=='move'||ep.attachment||ep.construction!=='single'?edges:[]).map((ed) => (
                   <circle
                     key={ed.edge}
                     cx={ed.cx}
@@ -1458,7 +1247,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                      setDrag({ kind: 'extra_edge', panelId: ep.id, edge: ed.edge });
+                      beginDrag({ kind: 'extra_edge', panelId: ep.id, edge: ed.edge });
                     }}
                   />
                 ))}
@@ -1567,7 +1356,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                        setDrag({ kind: 'pending_pt', which: 'start' });
+                        beginDrag({ kind: 'pending_pt', which: 'start' });
                       }}
                     />
                     <circle
@@ -1581,7 +1370,7 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         (e.target as Element)?.setPointerCapture?.(e.pointerId);
-                        setDrag({ kind: 'pending_pt', which: 'end' });
+                        beginDrag({ kind: 'pending_pt', which: 'end' });
                       }}
                     />
                   </>
@@ -1714,3 +1503,4 @@ export const Viewport2D: React.FC<Viewport2DProps> = ({
     </div>
   );
 };
+

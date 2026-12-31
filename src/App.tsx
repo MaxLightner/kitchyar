@@ -12,7 +12,7 @@ import {referenceDetails,type SmartPins,type SmartDetails} from './cad/smartDeta
 import {UnitPlacementPicker,type PlacementCategory,type ClosetPreset,type DetailPlacement} from './components/UnitPlacementPicker';
 import { CornerLengthsDialog, type CornerLeg } from './components/CornerLengthsDialog';
 import {DetailControls,type DetailTab} from './components/DetailControls';
-import {createIsland,createPeninsula,islandPrimary,transformIsland} from './cad/islandLayout';
+import {createIsland,createPeninsula,islandPrimary,transformIsland,editIslandEdge} from './cad/islandLayout';
 import type {IslandEdge} from './cad/types';
 import {applyCornerDetail,applyDecorDetail} from './cad/detailUnits';
 import {pickUnitAt} from './cad/unitDepth';
@@ -199,7 +199,7 @@ import { ToolGuideHost } from './components/CursorToolPreview';
 import { TopBar, ViewMode } from './components/TopBar';
 import { UnitBuilder } from './components/UnitBuilder';
 import { UnitBuilderV2 } from './unitBuilder/UnitBuilderV2';
-import { assemblyToBoxPatch, legacyTallBoxToAssembly } from './unitBuilder/adapters';
+import { assemblyToBoxPatch, legacyTallBoxToAssembly, legacyImportProblem } from './unitBuilder/adapters';
 import { applyUnitDesign, type UnitDesignAction } from './cad/wardrobeDesign';
 import { CutMaster } from './components/CutMaster';
 import { resizeUnitDividerWithDoorsSync } from './cad/doorRules';
@@ -5210,7 +5210,50 @@ export default function App() {
           </div>
         </div>
       )}
-      {workshop === 'units' && <UnitBuilderV2 initialUnit={activeBox ? legacyTallBoxToAssembly(activeBox) : undefined} boxTitle={activeBox?.name} onSaveToBox={(assembly) => { if (!activeBox) { setWorkshop(null); return; } commitState(prev => { const next = cloneProject(prev); const wall = next.walls.find(w => w.boxes.some(b => b.id === activeBox.id)); const box = wall?.boxes.find(b => b.id === activeBox.id); if (box) Object.assign(box, assemblyToBoxPatch(assembly), { customAssembly: assembly }); return next; }, true); setWorkshop(null); }} onClose={() => requestTransition(() => setWorkshop(null))} />} {(workshop === 'corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} canUndo={canUndo} canRedo={canRedo}
+      {workshop === 'units' && <UnitBuilderV2
+        project={project}
+        key={activeBox?.id??'library'}
+        initialUnit={activeBox&&!legacyImportProblem(activeBox,activeWall??undefined)?legacyTallBoxToAssembly(activeBox,activeWall??undefined):undefined}
+        boxTitle={activeBox?.name}
+        notice={activeBox?legacyImportProblem(activeBox,activeWall??undefined):undefined}
+        onGenerateWardrobe={activeBox&&activeWall&&!legacyImportProblem(activeBox,activeWall)&&(activeBox.type==='tall'||activeBox.type==='closet')?(assembly,settings)=>{
+          const source=cloneProject(getProject());
+          const wall=source.walls.find(w=>w.id===activeWall.id),box=wall?.boxes.find(b=>b.id===activeBox.id);
+          if(!wall||!box)return {message:'باکس پیدا نشد'};
+          Object.assign(box,assemblyToBoxPatch(assembly),{customAssembly:undefined,wardrobePlan:undefined});
+          const result=applyUnitDesign(source,{kind:'wardrobe',wallId:wall.id,boxId:box.id,startCm:0,endCm:box.width,...settings,drawerLayout:'equal'});
+          const nextWall=result.next.walls.find(w=>w.id===wall.id);
+          const designed=nextWall?.boxes.find(b=>b.id===box.id);
+          return result.ok&&designed?{unit:legacyTallBoxToAssembly(designed,nextWall),message:result.message}:{message:result.message};
+        }:undefined}
+        onSaveToBox={activeBox&&!legacyImportProblem(activeBox,activeWall??undefined)?(assembly,edges)=>{
+          const source=getProject();
+          const wall=source.walls.find(w=>w.boxes.some(b=>b.id===activeBox.id));
+          const box=wall?.boxes.find(b=>b.id===activeBox.id);
+          if(!wall||!box)return;
+          const patch=assemblyToBoxPatch(assembly);
+          const grew=patch.width>box.width+.05||patch.height>box.height+.05;
+          if(box.offsetX+patch.width>wall.length+.05||box.elevY+patch.height>wall.height+.05||
+            (grew&&wall.boxes.some(other=>other.id!==box.id&&other.offsetX<box.offsetX+patch.width-.05&&other.offsetX+other.width>box.offsetX+.05&&other.elevY<box.elevY+patch.height-.05&&other.elevY+other.height>box.elevY+.05))){
+            showToast('ابعاد جدید با دیوار یا یونیت دیگر تداخل دارد');return;
+          }
+          let prepared=cloneProject(source);
+          for(const edit of edges??[]){
+            prepared.activeWallId=wall.id;prepared.activeBoxId=box.id;
+            const result=editIslandEdge(prepared,edit.edge,edit.kind,edit.extensionCm);
+            if(!result.ok){showToast(result.message);return;}
+            prepared=result.next;
+          }
+          commitState(prev=>{
+            const next=edges?.length?prepared:cloneProject(prev),target=next.walls.find(w=>w.id===wall.id)?.boxes.find(b=>b.id===box.id);
+            if(target)Object.assign(target,patch,{customAssembly:structuredClone(assembly)});
+            next.selectedDoorId=null;next.selectedShelfId=null;next.selectedUnit=null;next.selectedUnitDivider=null;next.selectedFrameId=null;next.selectedHandleId=null;
+            return next;
+          },true);
+          setWorkshop(null);
+        }:undefined}
+        onClose={()=>requestTransition(()=>setWorkshop(null))}
+      />} {(workshop === 'corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} canUndo={canUndo} canRedo={canRedo}
         onEditCorner={editCornerLengths} historyStep={dir=>travelHistory(dir,normalizeProject)}
         onCustomize={(action,base)=>{
           const source=base??getProject();
@@ -5241,4 +5284,5 @@ export default function App() {
     </ToolGuideHost.Provider>
   );
 }
+
 

@@ -3,7 +3,7 @@
  * All internal dimensions are stored in millimeters (mm) for manufacturing accuracy.
  */
 
-export type UnitCategory = 'wardrobe' | 'island' | 'shelf' | 'tv_unit' | 'vitrine';
+export type UnitCategory = 'wardrobe' | 'island' | 'shelf' | 'tv_unit' | 'vitrine' | 'tall' | 'base' | 'wall';
 
 export type JoineryMode = 'on_top' | 'between' | 'miter';
 
@@ -34,6 +34,7 @@ export type ToolId =
   | 'erase';
 
 export type MaterialId =
+  | import("../cad/types").CabinetFinishId
   | 'white_matte'
   | 'natural_oak'
   | 'smoked_walnut'
@@ -76,8 +77,10 @@ export type PieceType =
   | 'door_glass'
   | 'led_strip'
   | 'thick_shelf'
-  | 'arch_niche';
+  | 'arch_niche'
+  | 'frame';
 
+export type FrameEdge = 'left' | 'right' | 'top' | 'bottom';
 export interface PieceInstance {
   id: string;
   type: PieceType;
@@ -96,6 +99,15 @@ export interface PieceInstance {
   materialId?: MaterialId;
   continuousGrain?: boolean;
   drawerCount?: number;
+  drawerRatios?: number[];
+  insideDrawer?: boolean;
+  hingeSide?: 'left'|'right';
+  opening?: 'hinge'|'lift';
+  /** Canonical KitchyAR front and handle data, indexed by physical leaf/row. */
+  fronts?: {door: import("../cad/types").DoorUnit; handles: import("../cad/types").HandleItem[]}[];
+  /** Actual face/return trim. Width is the fascia width, not board thickness. */
+  frameSide?: FrameEdge;
+  frameWidthMm?: number;
   /** Linked array metadata if created by Array/Offset */
   arrayGroupId?: string;
   arrayCount?: number;
@@ -139,6 +151,7 @@ export interface BoxStructure {
   hasPlinth: boolean;
   plinthHeightMm: number;
   hasTopPanel: boolean;
+  topPanelThicknessMm?: number;
   hasBottomPanel: boolean;
   hasWaterfallLeft: boolean;
   hasWaterfallRight: boolean;
@@ -166,6 +179,9 @@ export interface ExtraPanel {
   construction: ThickConstruction;
   joinery?: JoineryMode;
   orientation?: 'horizontal' | 'vertical';
+  angleDeg?:number;
+  attachment?: 'front'|'back'|'left'|'right'|'top';
+  arrayGroupId?: string;
 }
 
 export interface NeighborBox {
@@ -179,6 +195,17 @@ export interface NeighborBox {
   depthMm: number;
 }
 
+export interface UnitArrayGroup {
+  id: string;
+  sourceId: string;
+  memberIds: string[];
+  start: {x:number;y:number};
+  end: {x:number;y:number};
+  count: number;
+  axis: 'vertical' | 'horizontal' | 'free';
+  hostRegionId?: string;
+}
+
 export interface UnitAssembly {
   schemaVersion?: number;
   id: string;
@@ -190,6 +217,7 @@ export interface UnitAssembly {
   structure: BoxStructure;
   rootRegion: RegionNode;
   neighbors: NeighborBox[];
+  arrayGroups?: UnitArrayGroup[];
   updatedAt: number;
 }
 
@@ -230,7 +258,8 @@ export type PartRole =
   | 'hanging_rod'
   | 'led_channel'
   | 'arch_preview'
-  | 'extra_panel';
+  | 'extra_panel'
+  | 'frame';
 
 export interface GeometryBox3D {
   /** Unique mesh ID */
@@ -254,6 +283,9 @@ export interface GeometryBox3D {
   /** Optional slope delta for left/right side of top panel (mm) */
   slopeLeftDeltaMm?: number;
   slopeRightDeltaMm?: number;
+  /** Exact frame miter polygon in unit-local X/Z millimeters. */
+  miterPolygonXZ?: [number,number][];
+  angleDeg?:number;
   /** True if decorative/pending spec (e.g. unconfirmed bending radius arch) */
   isConceptual?: boolean;
   isArch?: boolean;
@@ -343,3 +375,4 @@ export interface RulerMeasurement {
   a: { x: number; y: number; label?: string };
   b: { x: number; y: number; label?: string };
 }
+

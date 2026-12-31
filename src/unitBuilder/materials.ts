@@ -1,10 +1,12 @@
+import { CABINET_FINISHES, CABINET_FINISH_ORDER } from '../cad/constants';
+import type { CabinetFinishId } from '../cad/types';
 import { MaterialDef, MaterialId } from './types';
 
 /**
  * Physical material catalog with real-world repeat scale (mm)
  * so UV coordinates stay constant across resize operations.
  */
-export const MATERIALS: Record<MaterialId, MaterialDef> = {
+export const MATERIALS: Partial<Record<MaterialId, MaterialDef>> = {
   natural_oak: {
     id: 'natural_oak',
     nameFa: 'بلوط طبیعی',
@@ -143,5 +145,14 @@ export const SWATCH_MATERIAL_IDS: MaterialId[] = [
 ];
 
 export function getMaterial(id?: MaterialId): MaterialDef {
-  return (id && MATERIALS[id]) || MATERIALS.white_matte;
+  const finish=toKitchenFinish(id);
+  const cfg=CABINET_FINISHES[finish];
+  if(id && CABINET_FINISHES[id as CabinetFinishId])return {...MATERIALS.white_matte!,id,nameFa:cfg.label,colorHex:cfg.hex,kind:cfg.woodGrain?'wood':'solid'};
+  return (id && MATERIALS[id]) || MATERIALS.white_matte!;
+}
+
+
+const legacy:Partial<Record<MaterialId,CabinetFinishId>>={white_matte:'warm-white',natural_oak:'natural-oak',smoked_walnut:'walnut',warm_cashmere:'cashmere',anthracite:'charcoal',fluted_oak:'natural-oak'};
+export function toKitchenFinish(id?:MaterialId):CabinetFinishId {
+  return id && CABINET_FINISHES[id as CabinetFinishId] ? id as CabinetFinishId : (id&&legacy[id])||'warm-white';
 }
