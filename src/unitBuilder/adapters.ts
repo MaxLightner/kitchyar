@@ -1,6 +1,8 @@
+import {modulePlacements,standaloneModule,ROOT_MODULE} from './moduleLayout';
+import {createEmptyBox} from '../cad/doorRules';
 import type { KitchenMaterialPack } from '../cad/materials3d';
 import type { GeometryBox3D } from './types';
-import { frameMiterGeometry } from './geometryFactory';
+import { frameMiterGeometry, panelProfileGeometry } from './geometryFactory';
 import * as THREE from 'three';
 import type { CabinetBox, Wall } from '../cad/types';
 import { getBoxFrameInsets, getDoorFrontPanels } from '../cad/doorRules';
@@ -122,7 +124,7 @@ function splitTree(id:string,bounds:Bounds,cuts:Cut[],axis:'vertical'|'horizonta
 /** Import the solver's actual bays, shelves, rods, door heights and drawer
  * stacks into the same model used for manual editing. No second wardrobe mesh. */
 export function legacyTallBoxToAssembly(box: CabinetBox,wall?:Wall): UnitAssembly {
-  if (box.customAssembly) return updateUnitStructure({...structuredClone(box.customAssembly),category:wall?.island?'island':box.customAssembly.category},{
+  if (box.customAssembly) return updateUnitStructure({...structuredClone(box.customAssembly),category:box.customAssembly.category,worldXmm:mm(box.offsetX),worldYmm:mm(box.elevY)},{
     widthMm:mm(box.width),heightMm:mm(box.height),depthMm:mm(box.depth)
   });
   const widthMm=mm(Math.max(30,box.width)),heightMm=mm(Math.max(30,box.height)),depthMm=mm(Math.max(18,box.depth));
@@ -207,7 +209,7 @@ export function legacyTallBoxToAssembly(box: CabinetBox,wall?:Wall): UnitAssembl
   }
   return {
     schemaVersion:2,id:'ub_'+box.id,nameFa:box.name||'یونیت سفارشی',category,
-    worldXmm:mm(box.offsetX),worldZmm:0,rotationDeg:0,updatedAt:Date.now(),neighbors:[],
+    worldXmm:mm(box.offsetX),worldYmm:mm(box.elevY),worldZmm:0,rotationDeg:0,updatedAt:Date.now(),neighbors:[],
     structure:{
       widthMm,heightMm,depthMm,panelThicknessMm:16,backThicknessMm:3,hasBackPanel:true,
       hasPlinth:plinthHeightMm>0,plinthHeightMm,hasTopPanel:true,topPanelThicknessMm:topT,hasBottomPanel:true,
@@ -250,7 +252,7 @@ export function buildAssemblyPreviewGroup(assembly: UnitAssembly, cmToM = 0.01, 
       transparent: def.kind === 'glass' || !!g.isGlass,
       opacity: def.kind === 'glass' || g.isGlass ? 0.45 : 1,
     });
-    const mesh = new THREE.Mesh(frameMiterGeometry(g,mmToM)??new THREE.BoxGeometry(g.sx * mmToM, g.sy * mmToM, g.sz * mmToM), mat);
+    const mesh = new THREE.Mesh(panelProfileGeometry(g,mmToM)??frameMiterGeometry(g,mmToM)??new THREE.BoxGeometry(g.sx * mmToM, g.sy * mmToM, g.sz * mmToM), mat);
     mesh.position.set(g.cx * mmToM - wM / 2, g.cy * mmToM, g.cz * mmToM);
     mesh.rotation.z=(g.angleDeg??0)*Math.PI/180;
     mesh.castShadow = true;
@@ -261,3 +263,35 @@ export function buildAssemblyPreviewGroup(assembly: UnitAssembly, cmToM = 0.01, 
   return grp;
 }
 
+
+/** Persist a connected workshop as independent native cabinet records, never as an enclosing box. */
+export function workshopRootBox(box:CabinetBox,wall:Wall){return wall.boxes.find(b=>b.id===box.unitBuilderLink?.rootBoxId)??box;}
+export function readWorkshopAssembly(box:CabinetBox,wall:Wall):UnitAssembly{
+ const root=workshopRootBox(box,wall),assembly=legacyTallBoxToAssembly(root,wall);
+ const children=wall.boxes.filter(b=>b.unitBuilderLink?.rootBoxId===root.id);
+ if(!children.length)return assembly;
+ assembly.modules=children.map(b=>{
+  const l=b.unitBuilderLink!,parent=l.parentId===ROOT_MODULE?root:children.find(c=>c.unitBuilderLink?.moduleId===l.parentId)??root;
+  const x=(b.offsetX-parent.offsetX)*10,y=(b.elevY-parent.elevY)*10,side=l.side;
+  const gap=side==='left'?-x-b.width*10:side==='right'?x-parent.width*10:side==='bottom'?-y-b.height*10:y-parent.height*10;
+  return {id:l.moduleId,boxId:b.id,parentId:parent===root?ROOT_MODULE:l.parentId,side,gapMm:gap,offsetMm:side==='left'||side==='right'?y:x,assembly:standaloneModule(legacyTallBoxToAssembly(b,wall))};
+ });return assembly;
+}
+export function writeWorkshopAssembly(wall:Wall,box:CabinetBox,assembly:UnitAssembly){
+ const root=workshopRootBox(box,wall),existing=wall.boxes.filter(b=>b.unitBuilderLink?.rootBoxId===root.id);
+ const placements=modulePlacements(assembly),used=new Set<string>([root.id]);
+ const ox=assembly.worldXmm/10,oy=(assembly.worldYmm??root.elevY*10)/10;
+ for(const p of placements){
+  let b=p.id===ROOT_MODULE?root:existing.find(b=>b.id===p.module?.boxId||b.unitBuilderLink?.moduleId===p.id);
+  if(!b){const type=p.assembly.category==='wardrobe'?'closet':p.assembly.category==='tall'?'tall':p.assembly.category==='wall'?'wall':'base';b=createEmptyBox(type,ox+p.x/10,p.assembly.structure.widthMm/10);wall.boxes.push(b);}
+  used.add(b.id);const oldX=b.offsetX;
+  Object.assign(b,assemblyToBoxPatch(p.assembly),{offsetX:ox+p.x/10,elevY:oy+p.y/10,customAssembly:standaloneModule(p.assembly)});
+  if(p.module){b.unitBuilderLink={rootBoxId:root.id,moduleId:p.id,parentId:p.module.parentId,side:p.module.side,gapMm:p.module.gapMm,offsetMm:p.module.offsetMm};if(p.assembly.category==='decor'||p.assembly.category==='panel')b.countertopCm=0;}
+  else delete b.unitBuilderLink;
+  for(const a of wall.appliances.filter(a=>a.boxId===b!.id))a.offsetX+=b.offsetX-oldX;
+ }
+ const removed=existing.filter(b=>!used.has(b.id));if(removed.some(b=>wall.appliances.some(a=>a.boxId===b.id)))return {ok:false,message:'قبل از حذف یونیت، تجهیزات وابسته را جابجا کنید'};
+ wall.boxes=wall.boxes.filter(b=>!removed.some(r=>r.id===b.id));
+ const members=wall.boxes.filter(b=>used.has(b.id));const collision=members.some(b=>b.offsetX<0||b.elevY<0||b.offsetX+b.width>wall.length+.05||b.elevY+b.height>wall.height+.05||wall.boxes.some(c=>c!==b&&c.offsetX<b.offsetX+b.width-.05&&c.offsetX+c.width>b.offsetX+.05&&c.elevY<b.elevY+b.height-.05&&c.elevY+c.height>b.elevY+.05));
+ return {ok:true,message:collision?'طرح با دیوار یا قطعه دیگر تداخل دارد؛ در صورت عمدی بودن می‌توانید ذخیره کنید.':''};
+}

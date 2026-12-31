@@ -1,3 +1,4 @@
+import {modulePlacements,ROOT_MODULE} from './moduleLayout';
 import {
   addPieceToRegion, cloneUnit, findPieceWithRegion, findRegionNode, findRegionByDividerId, getEffectivePieceThickness,
   nextId, resolveUnit, roundMm, setRegionFrame, splitRegion, updatePiece,
@@ -15,7 +16,7 @@ export interface EditResult {
 }
 const fail=(unit:UnitAssembly,message:string):EditResult=>({unit,selection:null,preview:[],message});
 const result=(unit:UnitAssembly,selection:SelectionTarget,ids:string[]):EditResult=>({
-  unit,selection,preview:resolveUnit(unit).geometries.filter(g=>ids.includes(g.logicalId)).map(g=>({...g,meshId:'preview_'+g.meshId,isPreview:true}))
+  unit,selection,preview:resolveUnit(unit).geometries.filter(g=>(ids.includes(g.logicalId)||!!g.moduleId&&ids.includes(g.moduleId))).map(g=>({...g,meshId:'preview_'+g.meshId,isPreview:true}))
 });
 const door=(p:PieceInstance)=>p.type.startsWith('door_');
 const front=(p:PieceInstance)=>door(p)||p.type==='drawer_bank';
@@ -56,9 +57,9 @@ export function placeRegionTool(unit:UnitAssembly,regionId:string,tool:ToolId,pt
   const existing=node.pieces.find(front);
   if(type==='drawer_bank'){
     const count=options.drawerCount;
-    const minH=count*80+(count-1)*3+20;
+    const minH=count*20+(count-1)*3+6;
     const stack=Math.min(r.heightMm-20,Math.max(minH,count*180));
-    if(r.widthMm<400||r.heightMm<minH||r.depthMm<180)return fail(unit,'عرض، ارتفاع یا عمق برای تعداد کشو انتخاب‌شده کافی نیست');
+    if(r.widthMm<=6||r.heightMm<minH||r.depthMm<=0)return fail(unit,'عرض، ارتفاع یا عمق برای تعداد کشو انتخاب‌شده کافی نیست');
     if(existing?.type==='drawer_bank'){
       const changed=updatePiece(unit,existing.id,{drawerCount:count,heightMm:stack});
       return result(changed,{kind:'piece',id:existing.id,regionId},[existing.id]);
@@ -71,17 +72,10 @@ export function placeRegionTool(unit:UnitAssembly,regionId:string,tool:ToolId,pt
       target.pieces=target.pieces.filter(p=>!door(p));
       const split=splitRegion(noDoor,r.id,'horizontal',(stack+unit.structure.panelThicknessMm/2)/r.heightMm);
       const host=findRegionNode(split.nextUnit.rootRegion,r.id);
-      if(!split.newDividerId||!host?.split)return fail(unit,'فضای پایین با طبقه یا قطعات داخلی تداخل دارد');
-      work=split.nextUnit;
-      hostId=host.split.children[0].id;
-      if(existing)host.split.children[1].pieces.push({...existing,offsetYmm:0});
-    }else if(existing){
-      work=cloneUnit(unit);
-      const target=findRegionNode(work.rootRegion,r.id)!;
-      target.pieces=target.pieces.filter(p=>!door(p));
+      if(split.newDividerId&&host?.split){work=split.nextUnit;hostId=host.split.children[0].id;if(existing)host.split.children[1].pieces.push({...existing,offsetYmm:0});}
     }
     const drawerHost=findRegionNode(work.rootRegion,hostId);
-    if(drawerHost?.pieces.some(p=>p.type==='shelf'||p.type==='thick_shelf'||p.type==='hanging_rod'||p.type==='arch_niche'))return fail(unit,'در فضای کشو قطعه دیگری قرار دارد؛ آن را جابه‌جا کنید یا تعداد کشو را کم کنید');
+
     const drawer=addPieceToRegion(work,hostId,type);
     if(!drawer.pieceId)return fail(unit,'کشو در دهانه انتخابی جا نمی‌شود');
     const host=resolveUnit(drawer.nextUnit).regions.find(x=>x.id===hostId)!;
@@ -90,19 +84,12 @@ export function placeRegionTool(unit:UnitAssembly,regionId:string,tool:ToolId,pt
     return result(next,{kind:'piece',id:drawer.pieceId,regionId:hostId},[drawer.pieceId,...(createdDiv?[createdDiv]:[])]);
   }
   if(type.startsWith('door_')&&existing){
-    if(existing.type==='drawer_bank')return fail(unit,'برای در، دهانه مستقل بالای کشو را انتخاب کنید');
-    return fail(unit,'این دهانه در دارد؛ برای تغییر آن از تنظیمات قطعه استفاده کنید');
+    if(door(existing))return fail(unit,'این دهانه در دارد؛ برای تغییر آن از تنظیمات قطعه استفاده کنید');
   }
   let offset:number|undefined;
   if(type==='shelf')offset=Math.max(0,Math.min(r.heightMm-unit.structure.panelThicknessMm,pt.y-r.y0-unit.structure.panelThicknessMm/2));
   if(type==='hanging_rod')offset=Math.max(13,Math.min(r.heightMm-13,pt.y-r.y0));
   if(type==='led_strip')offset=Math.max(4,Math.min(r.heightMm-4,pt.y-r.y0));
-  if(type==='shelf'){
-    const t=unit.structure.panelThicknessMm;
-    const collides=node.pieces.some(p=>p.type==='drawer_bank'?(offset!<p.offsetYmm+p.heightMm&&offset!+t>p.offsetYmm):
-      (p.type==='shelf'||p.type==='thick_shelf')&&offset!<p.offsetYmm+getEffectivePieceThickness(p)&&offset!+t>p.offsetYmm);
-    if(collides)return fail(unit,'طبقه در این موقعیت با قطعه دیگری تداخل دارد');
-  }
   const added=addPieceToRegion(work,hostId,type,offset===undefined?undefined:roundMm(offset));
   if(!added.pieceId)return fail(unit,'ابعاد دهانه برای این قطعه کافی نیست');
   return result(added.nextUnit,{kind:'piece',id:added.pieceId,regionId:hostId},[added.pieceId]);
@@ -134,14 +121,15 @@ export function arraySource(unit:UnitAssembly,id:string|undefined){
   const sourceId=group?.sourceId??id;
   const entry=findPieceWithRegion(unit.rootRegion,sourceId);
   const extra=unit.structure.extraPanels.find(p=>p.id===sourceId);
+  const module=unit.modules?.find(m=>m.id===sourceId);
   const divider=group?.hostRegionId?findRegionNode(unit.rootRegion,group.hostRegionId):findRegionByDividerId(unit.rootRegion,sourceId);
-  if(!extra&&!divider&&(!entry||!['shelf','thick_shelf','hanging_rod','led_strip','drawer_bank'].includes(entry.piece.type)))return null;
+  if(!extra&&!divider&&!module&&(!entry||!['shelf','thick_shelf','hanging_rod','led_strip','drawer_bank','door_single','door_double','door_glass'].includes(entry.piece.type)))return null;
   const resolved=resolveUnit(unit);
-  const geoms=resolved.geometries.filter(g=>g.logicalId===sourceId);
+  const geoms=resolved.geometries.filter(g=>g.logicalId===sourceId||g.moduleId===sourceId);
   if(!geoms.length)return null;
   const x0=Math.min(...geoms.map(g=>g.cx-g.sx/2)),x1=Math.max(...geoms.map(g=>g.cx+g.sx/2));
   const y0=Math.min(...geoms.map(g=>g.cy-g.sy/2)),y1=Math.max(...geoms.map(g=>g.cy+g.sy/2));
-  return {sourceId,group,entry,extra,divider,center:{x:(x0+x1)/2,y:(y0+y1)/2},width:x1-x0,height:y1-y0,axis:extra?'free' as const:divider?.split?.axis==='vertical'?'horizontal' as const:'vertical' as const};
+  return {sourceId,group,entry,extra,divider,module,center:{x:(x0+x1)/2,y:(y0+y1)/2},width:x1-x0,height:y1-y0,axis:extra||module||entry&&door(entry.piece)?'free' as const:divider?.split?.axis==='vertical'?'horizontal' as const:'vertical' as const};
 }
 
 export function arrangeArray(unit:UnitAssembly,id:string,start:Point,end:Point,totalCount:number):EditResult{
@@ -151,6 +139,16 @@ export function arrangeArray(unit:UnitAssembly,id:string,start:Point,end:Point,t
   if(![start.x,start.y,end.x,end.y,count].every(Number.isFinite))return fail(unit,'مختصات Array نامعتبر است');
   if(source.axis==='vertical'){start={x:source.center.x,y:start.y};end={x:source.center.x,y:end.y};}
   if(source.axis==='horizontal'){start={x:start.x,y:source.center.y};end={x:end.x,y:source.center.y};}
+  if(source.module){
+    const next=cloneUnit(unit),m=source.module,oldIds=source.group?.memberIds??[source.sourceId],p=modulePlacements(unit).find(p=>p.id===m.id)!;
+    const ids:string[]=[];next.modules=next.modules!.filter(m=>!oldIds.includes(m.id));
+    for(let i=0;i<count;i++){const id=oldIds[i]??nextId('module'),x=p.x+start.x+(end.x-start.x)*i/(count-1)-source.center.x,y=p.y+start.y+(end.y-start.y)*i/(count-1)-source.center.y;
+    next.modules.push({...structuredClone(m),id,assembly:{...structuredClone(m.assembly),id},boxId:unit.modules?.find(a=>a.id===id)?.boxId,parentId:ROOT_MODULE,side:'right',gapMm:x-unit.structure.widthMm,offsetMm:y});ids.push(id);}
+    // A dependent module cannot be orphaned when reducing the array.
+    for(const child of next.modules.filter(m=>oldIds.includes(m.parentId)&&!ids.includes(m.parentId))){const pos=modulePlacements(unit).find(p=>p.id===child.id);if(pos){child.parentId=ROOT_MODULE;child.side='right';child.gapMm=pos.x-unit.structure.widthMm;child.offsetMm=pos.y;}}
+    const group:UnitArrayGroup={id:source.group?.id??nextId('array'),sourceId:source.sourceId,memberIds:ids,start,end,count,axis:'free'};
+    next.arrayGroups=[...(next.arrayGroups??[]).filter(g=>g.id!==group.id),group];next.updatedAt=Date.now();return result(next,{kind:'module',id:source.sourceId},ids);
+  }
   if(source.divider?.split){
     const oldIds=source.group?.memberIds??[source.sourceId];
     if(!onlyArrayDividers(source.divider,oldIds))return fail(unit,'تکثیر جداکننده در دهانه دارای قطعات یا تقسیم‌های مستقل مجاز نیست؛ ابتدا آنها را آزاد یا حذف کنید');
@@ -160,7 +158,7 @@ export function arrangeArray(unit:UnitAssembly,id:string,start:Point,end:Point,t
     const lo=axis==='vertical'?rb.x0:rb.y0,hi=axis==='vertical'?rb.x1:rb.y1;
     const a=axis==='vertical'?start.x:start.y,b=axis==='vertical'?end.x:end.y;
     const positions=Array.from({length:count},(_,i)=>({at:roundMm(a+(b-a)*i/(count-1)),id:oldIds[i]??nextId('array_divider')})).sort((x,y)=>x.at-y.at);
-    if(positions[0].at-lo<60+thickness/2||hi-positions.at(-1)!.at<60+thickness/2||positions.some((p,i)=>i>0&&p.at-positions[i-1].at<60+thickness))
+    if(positions[0].at-lo<1+thickness/2||hi-positions.at(-1)!.at<1+thickness/2||positions.some((p,i)=>i>0&&p.at-positions[i-1].at<1+thickness))
       return fail(unit,'بین جداکننده‌ها و لبه‌ها باید حداقل فضای قابل ساخت باقی بماند');
     const next=cloneUnit(unit),host=findRegionNode(next.rootRegion,source.divider.id)!;
     const template=source.divider.split;
@@ -182,7 +180,7 @@ export function arrangeArray(unit:UnitAssembly,id:string,start:Point,end:Point,t
     return result(next,{kind:'divider',id:source.sourceId,regionId:findRegionByDividerId(next.rootRegion,source.sourceId)!.id},memberIds);
   }
   const dx=(end.x-start.x)/(count-1),dy=(end.y-start.y)/(count-1);
-  if(Math.abs(dx)<source.width-0.1&&Math.abs(dy)<source.height-0.1)return fail(unit,'فاصله قطعات کمتر از ابعاد قطعه است؛ تعداد یا فاصله را تغییر دهید');
+
   const next=cloneUnit(unit);
   const groupId=source.group?.id??nextId('array');
   const oldIds=source.group?.memberIds??[source.sourceId];
@@ -197,17 +195,11 @@ export function arrangeArray(unit:UnitAssembly,id:string,start:Point,end:Point,t
   for(let i=0;i<count;i++){
     const x=roundMm(start.x+i*dx),y=roundMm(start.y+i*dy);
     const deltaX=x-source.center.x,deltaY=y-source.center.y;
-    if(rb&&(y-source.height/2<rb.y0-0.1||y+source.height/2>rb.y1+0.1))return fail(unit,'تمام قطعات باید در محدوده دهانه میزبان جا شوند');
     const memberId=i===0?source.sourceId:oldIds[i]??nextId('array_item');
-    const collision=obstacles.some(g=>{
-      if(g.role==='back'||g.role==='door'||g.role==='frame'||g.isPreview)return false;
-      if(rb && (g.cx+g.sx/2<=rb.x0||g.cx-g.sx/2>=rb.x1))return false;
-      if(source.extra&&Math.abs(g.cz-source.extra.zMm)>=(g.sz+source.extra.depthMm)/2-.1)return false;
-      return Math.abs(g.cx-x)<(g.sx+source.width)/2-.1&&Math.abs(g.cy-y)<(g.sy+source.height)/2-.1;
-    });
-    if(collision)return fail(unit,'مسیر Array با قطعه موجود برخورد دارد');
     if(host&&oldEntry){
-      host.pieces.push({...oldEntry.piece,id:memberId,offsetYmm:roundMm(oldEntry.piece.offsetYmm+deltaY),offsetMode:'linked',arrayGroupId:groupId,arrayCount:count});
+      const orig=oldEntry.piece;
+      const bounds=door(orig)&&rb?{x:source.center.x-source.width/2-rb.x0-3+deltaX,y:source.center.y-source.height/2-rb.y0-3+deltaY,width:source.width+6,height:source.height+6}:orig.frontBounds;
+      host.pieces.push({...orig,id:memberId,frontBounds:bounds,offsetYmm:roundMm(orig.offsetYmm+deltaY),offsetMode:'linked',arrayGroupId:groupId,arrayCount:count});
     }else if(source.extra){
       next.structure.extraPanels.push({...source.extra,id:memberId,xMm:roundMm(source.extra.xMm+deltaX),yMm:roundMm(source.extra.yMm+deltaY),arrayGroupId:groupId});
     }

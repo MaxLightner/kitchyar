@@ -1,3 +1,7 @@
+import {attachModule,detachModule,updateModule,ROOT_MODULE,sideLabels} from './moduleLayout';
+import type {ModuleSide} from './types';
+import {pickUnitRuler,applyUnitRuler} from './unitRuler';
+import {editProfileCorner,eraseProfileEdge,moveProfileNode,moveProfileEdge} from './panelProfiles';
 import {measureDistance} from '../cad/ruler';
 import type {IslandEdge,IslandEdgeKind} from '../cad/types';
 import {addSurfacePanel,dragExtraPanelEnd} from './engine';
@@ -98,7 +102,8 @@ function loadInitialUnits(): UnitAssembly[] {
     if (!raw) return defaults;
     const saved = JSON.parse(raw) as UnitAssembly[];
     if (Array.isArray(saved) && saved.length > 0 && saved[0]?.structure && saved[0]?.rootRegion) {
-      return saved.map((u) => ({
+      const merged=[...saved,...defaults.filter(d=>!saved.some(u=>u.id===d.id))];
+      return merged.map((u) => ({
         ...u,
         structure: {
           ...u.structure,
@@ -115,6 +120,7 @@ function loadInitialUnits(): UnitAssembly[] {
 
 export interface UnitBuilderV2Props {
   initialUnit?: UnitAssembly;
+  embeddedModule?:boolean;
   project?:ProjectState;
   boxTitle?: string;
   notice?: string;
@@ -128,6 +134,7 @@ export interface UnitBuilderV2Props {
 
 export function UnitBuilderV2({
   initialUnit,
+  embeddedModule=false,
   project,
   boxTitle,
   notice,
@@ -141,6 +148,11 @@ export function UnitBuilderV2({
   const [materialPicker,setMaterialPicker]=useState<null|"piece"|"front"|"body"|"extra">(null);
   const [frontSettingsOpen,setFrontSettingsOpen]=useState(false);
   const [frontIndex,setFrontIndex]=useState(0);
+  const [outwardFillet,setOutwardFillet]=useState(false);
+  const [editingModule,setEditingModule]=useState<string|null>(null);
+  const [modulePicker,setModulePicker]=useState(false);
+  const [modulePreset,setModulePreset]=useState('preset_decor');
+  const [joinSide,setJoinSide]=useState<ModuleSide>('right');
   const [surfacePicker,setSurfacePicker]=useState(false);
   const [islandEdits,setIslandEdits]=useState<{edge:IslandEdge;kind:IslandEdgeKind;extensionCm?:number}[]>([]);
   const [islandEdge,setIslandEdge]=useState<IslandEdge>('back');
@@ -300,7 +312,7 @@ export function UnitBuilderV2({
     if((pendingDraw||pendingEdit||arrayStart)&&!window.confirm('عملیات تأییدنشده لغو شود؟'))return;
     clearOperation();setActiveTool('select');setAutoOpen(false);
     setActiveUnitId(id);
-    const copy=structuredClone(found);unitRef.current=copy;setUnit(copy);
+    const copy=structuredClone(found);if(initialUnit){copy.worldXmm=unit.worldXmm;copy.worldYmm=unit.worldYmm;copy.worldZmm=unit.worldZmm;}unitRef.current=copy;setUnit(copy);
     setHistory([]);
     setFuture([]);
     setSelection(null);
@@ -362,14 +374,15 @@ export function UnitBuilderV2({
       const res=deleteDividerAndMerge(unlinkArray(unit,normalized.id),normalized.id);
       if(!res.mergedRegionId){setMessage('ابتدا اجزا و تقسیمات وابسته را حذف یا آزاد کنید؛ حذف نباید باعث از بین رفتن طرح شود');return;}
       stage({unit:res.nextUnit,selection:{kind:'region',id:res.mergedRegionId},preview:[]});
+    }else if(normalized?.kind==='module'){stage({unit:detachModule(unit,normalized.id),selection:null,preview:[]});
     }else if(normalized?.kind==='piece'||normalized?.kind==='extra'){
       const base=unlinkArray(unit,normalized.id);
       stage({unit:removePieceById(base,normalized.id),selection:null,preview:[]});
-    }else setMessage('این قطعه بخشی از بدنه اصلی است');
+    }else if(normalized?.kind==='panel'){const next=unit.structure.profiles?.some(p=>p.edgeIds.includes(normalized.id)||normalized.id.startsWith(p.id+'_corner_'))?eraseProfileEdge(unit,normalized.id):unit;if(next!==unit)stage({unit:next,selection:null,preview:[]});else {const n=structuredClone(unit);n.structure.removedPanels=[...new Set([...(n.structure.removedPanels??[]),normalized.id])];stage({unit:n,selection:null,preview:[]});}}else setMessage('قطعه‌ای را برای حذف انتخاب کنید');
   };
   const chooseArraySource=(id:string)=>{
     const source=arraySource(unit,id);
-    if(!source){setMessage('طبقه، آویز، کشو، نور، جداکننده یا صفحه آزاد انتخاب کنید');return;}
+    if(!source){setMessage('قطعه، در، کشو، جداکننده، یونیت یا صفحه آزاد انتخاب کنید');return;}
     setArraySourceId(source.sourceId);setMessage('');
     setArrayStart(source.group?.start??null);setArrayEnd(source.group?.end??null);
     if(source.group)setArrayCount(source.group.count);
@@ -407,8 +420,7 @@ export function UnitBuilderV2({
       setRulerFirst(pt);
       setRuler({ a: pt, b: pt });
     } else {
-      const dx=Math.abs(pt.x-rulerFirst.x),dy=Math.abs(pt.y-rulerFirst.y);
-      setRuler({ a: rulerFirst, b:dx>=dy?{x:pt.x,y:rulerFirst.y}:{x:rulerFirst.x,y:pt.y} });
+      setRuler(pickUnitRuler(unit,viewFace,rulerFirst,pt));
       setRulerFirst(null);
     }
   };
@@ -469,6 +481,8 @@ export function UnitBuilderV2({
     { id: 'array', label: 'Array', icon: <Copy className="w-5 h-5" />, group: 3 },
     { id: 'align_s', label: 'S', icon: <AlignHorizontalJustifyCenter className="w-5 h-5" />, group: 3 },
     { id: 'ruler', label: 'خط‌کش', icon: <Ruler className="w-5 h-5" />, group: 3 },
+    {id:'fillet',label:'فیلت',icon:<RotateCcw className="w-5 h-5"/>,group:3},
+    {id:'chamfer',label:'چمفر',icon:<PenLine className="w-5 h-5"/>,group:3},
     { id: 'erase', label: 'پاک‌کن', icon: <Eraser className="w-5 h-5" />, group: 3 },
   ].filter(item=>toolAllowed(unit.category,item.id as ToolId)) as {id:ToolId;label:string;icon:React.ReactNode;group:number}[];
 
@@ -483,7 +497,7 @@ export function UnitBuilderV2({
     }
     clearOperation();setActiveTool(id);setAutoOpen(false);
     setAlignSourceId(null);setRuler(null);setRulerFirst(null);
-    if(isRegionTool(id)||['draw','array','ruler','move','align_s'].includes(id)){
+    if(isRegionTool(id)||['draw','array','ruler','move','align_s','fillet','chamfer'].includes(id)){
       setMobilePane('2d');if(maximizedPane==='3d')setMaximizedPane('2d');
       setViewFace(id==='door'||id==='drawer'?'front':'section');
     }
@@ -508,6 +522,9 @@ export function UnitBuilderV2({
     return parts.join(' ‹ ');
   };
 
+  const child=unit.modules?.find(m=>m.id===editingModule);
+  if(child)return <UnitBuilderV2 key={child.id} embeddedModule initialUnit={child.assembly} project={project} boxTitle={child.assembly.nameFa} onClose={()=>setEditingModule(null)} onSaveToBox={assembly=>{commitUnit(updateModule(unit,child.id,{assembly}));setEditingModule(null);}}/>;
+  const selectedModule=selection?.kind==='module'?unit.modules?.find(m=>m.id===selection.id):undefined;
   return (
     <div
       dir="rtl"
@@ -553,7 +570,7 @@ export function UnitBuilderV2({
             </button>
           )}
           <span className="text-slate-300 select-none" aria-hidden="true">|</span>
-          <select
+          {!embeddedModule&&<select
             value={activeUnitId}
             onChange={(e) => handleSelectUnitPreset(e.target.value)}
             aria-label="انتخاب مجموعه"
@@ -564,7 +581,7 @@ export function UnitBuilderV2({
                 {u.nameFa}
               </option>
             ))}
-          </select>
+          </select>}
         </div>
 
         {/* Center Undo/Redo + Context Toggles (tablet/desktop) */}
@@ -650,7 +667,7 @@ export function UnitBuilderV2({
           <button
             type="button"
             disabled={hasOperation}
-            onClick={handleSave}
+            onClick={embeddedModule?()=>onSaveToBox?.(unit,islandEdits):handleSave}
             aria-label="ثبت در پروژه"
             className="h-9 px-3.5 rounded-lg bg-[#0F6B6E] hover:bg-[#0B5759] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
@@ -716,12 +733,15 @@ export function UnitBuilderV2({
             viewFace={viewFace}
             onChangeFace={(f) => {
               if(isRegionTool(activeTool)||activeTool==='array'){if(f!=='front'&&f!=='section'){setMessage('برای این ابزار نمای روبرو یا برش را انتخاب کنید');return;}}
-              setViewFace(f);
+              setViewFace(f);setRuler(null);setRulerFirst(null);
               setCameraPreset(f === 'section' ? 'front' : f);
               setCameraPresetTrigger((t) => t + 1);
             }}
             snapEnabled={snapEnabled}
             onResizeUnit={patch=>updateLive(u=>updateUnitStructure(u,patch))}
+            onProfileNode={(id,i,x,y)=>updateLive(u=>moveProfileNode(u,id,i,x,y))}
+            onProfileEdge={(id,i,dx,dy)=>updateLive(u=>moveProfileEdge(dragOriginal.current??u,id,i,dx,dy))}
+            onProfileCorner={(id,i)=>setKeypad({title:activeTool==='fillet'?(outwardFillet?'اندازه قوس بیرونی (صفر: حذف)':'شعاع قوس (صفر: حذف)'):'اندازه پخ (صفر: حذف)',initialCm:5,minCm:0,maxCm:1000,unitLabel:'cm',onApply:v=>{const n=editProfileCorner(unit,id,i,activeTool==='fillet'?'fillet':'chamfer',v*10,outwardFillet);stage({unit:n,selection:null,preview:[]});setKeypad(null);}})}
             onSlopeCornerDrag={(corner, newTopYmm) =>
               updateLive((u) => dragUnitCornerSlope(u, corner, newTopYmm))
             }
@@ -893,14 +913,14 @@ export function UnitBuilderV2({
                   {alignSourceId ? '· مقصد را بزنید' : '· مبدأ را بزنید'}
                 </span>
               )}
-              {activeTool === 'ruler' && ruler && (
-                <span className="text-xs font-mono tabular-nums text-sky-700 font-semibold whitespace-nowrap" dir="ltr">
-                  · {(measureDistance({...ruler.a,z:0},{...ruler.b,z:0}) / 10).toFixed(1)} cm
-                </span>
-              )}
+              {activeTool === 'ruler' && ruler && !rulerFirst && (<>
+                <span className="text-xs font-mono tabular-nums text-sky-700 font-semibold whitespace-nowrap" dir="ltr">{(measureDistance({...ruler.a,z:0},{...ruler.b,z:0})/10).toFixed(1)} cm</span>
+                <button className="ub-option" onClick={()=>setRuler({...ruler,moving:ruler.moving===0?1:0})}>معکوس جهت</button>
+                <button className="ub-option" disabled={!ruler.a.target||!ruler.b.target} onClick={()=>setKeypad({title:'تغییر فاصله خط‌کش',initialCm:measureDistance({...ruler.a,z:0},{...ruler.b,z:0})/10,minCm:.1,maxCm:10000,unitLabel:'cm',onApply:cm=>{const next=applyUnitRuler(unit,ruler,cm*10);if(!next){setMessage('این جهت یا اندازه هندسی معتبر نیست؛ جهت خط‌کش یا لبه را تغییر دهید');}else stage({unit:next,selection:null,preview:[]});setKeypad(null);}})}>تغییر اندازه</button>
+              </>)}
               {activeTool === 'move' && (
                 <span className="text-xs text-amber-700 font-medium whitespace-nowrap">
-                  · گوشه سقف برای شیب / لبه قطعه برای تغییر سایز
+                  · گره نارنجی: جابجایی نقطه مشترک؛ دایره سفید: جابجایی لبه
                 </span>
               )}
             </div>
@@ -1098,10 +1118,10 @@ export function UnitBuilderV2({
                 {selectedPieceEntry.piece.type==='drawer_bank'&&<div className="flex items-center gap-1">
                   {[1,2,3,4,5,6].map(cnt=><button key={cnt} className={`ub-option ${selectedPieceEntry.piece.drawerCount===cnt?'ub-option-active':''}`} onClick={()=>{
                     const height=selectedPieceEntry.piece.heightMm;
-                    if(height<cnt*80+(cnt-1)*3){setMessage('ارتفاع برای این تعداد کشو کافی نیست');return;}
+                    if(height<cnt*2+(cnt-1)*3){setMessage('ارتفاع برای این تعداد کشو کافی نیست');return;}
                     changePiece(selectedPieceEntry.piece.id,{drawerCount:cnt});
                   }}>{cnt}</button>)}
-                  <button className="ub-option" onClick={()=>setKeypad({title:'ارتفاع مجموع کشوها',initialCm:selectedPieceEntry.piece.heightMm/10,minCm:Math.ceil(((selectedPieceEntry.piece.drawerCount??3)*80+6)/10),maxCm:(resolved.regions.find(r=>r.id===selectedPieceEntry.region.id)?.heightMm??selectedPieceEntry.piece.heightMm)/10-0.6,unitLabel:'cm',onApply:cm=>{changePiece(selectedPieceEntry.piece.id,{heightMm:cm*10,heightMode:'locked'});setKeypad(null);}})}>{(selectedPieceEntry.piece.heightMm/10).toFixed(1)} cm</button>
+                  <button className="ub-option" onClick={()=>setKeypad({title:'ارتفاع مجموع کشوها',initialCm:selectedPieceEntry.piece.heightMm/10,minCm:Math.ceil(((selectedPieceEntry.piece.drawerCount??3)*2+6)/10),maxCm:10000,unitLabel:'cm',onApply:cm=>{changePiece(selectedPieceEntry.piece.id,{heightMm:cm*10,heightMode:'locked'});setKeypad(null);}})}>{(selectedPieceEntry.piece.heightMm/10).toFixed(1)} cm</button>
                 </div>}
                 {selectedPieceEntry.piece.type.startsWith('door_')&&['door_single','door_double','door_glass'].map((kind,i)=><button key={kind} className={`ub-option ${selectedPieceEntry.piece.type===kind?'ub-option-active':''}`} onClick={()=>changePiece(selectedPieceEntry.piece.id,{type:kind as PieceType})}>{['تک‌لنگه','دولنگه','شیشه‌ای'][i]}</button>)}
 
@@ -1197,8 +1217,8 @@ export function UnitBuilderV2({
                     setKeypad({
                       title: 'عرض کل (cm)',
                       initialCm: unit.structure.widthMm / 10,
-                      minCm: 30,
-                      maxCm: 400,
+                      minCm: 1,
+                      maxCm: 10000,
                       unitLabel: 'cm',
                       onApply: (cm) => {
                         commitUnit(updateUnitStructure(unit, { widthMm: cm * 10 }));
@@ -1220,8 +1240,8 @@ export function UnitBuilderV2({
                     setKeypad({
                       title: 'ارتفاع کل (cm)',
                       initialCm: unit.structure.heightMm / 10,
-                      minCm: 30,
-                      maxCm: 320,
+                      minCm: 1,
+                      maxCm: 10000,
                       unitLabel: 'cm',
                       onApply: (cm) => {
                         commitUnit(updateUnitStructure(unit, { heightMm: cm * 10 }));
@@ -1243,8 +1263,8 @@ export function UnitBuilderV2({
                     setKeypad({
                       title: 'عمق کل (cm)',
                       initialCm: unit.structure.depthMm / 10,
-                      minCm: 18,
-                      maxCm: 140,
+                      minCm: 1,
+                      maxCm: 10000,
                       unitLabel: 'cm',
                       onApply: (cm) => {
                         commitUnit(updateUnitStructure(unit, { depthMm: cm * 10 }));
@@ -1322,6 +1342,8 @@ export function UnitBuilderV2({
       </div>}
 
       {/* 4. Bottom Tablet-First Compact Toolbar */}
+      {!embeddedModule&&!!unit.modules?.length&&<div className="flex gap-1 px-2 py-1 overflow-x-auto bg-white border-t shrink-0"><button className="ub-option" onClick={()=>setSelection(null)}>یونیت اصلی</button>{unit.modules.map(m=><button key={m.id} className={'ub-option '+(selection?.id===m.id?'ub-option-active':'')} onClick={()=>setSelection({kind:'module',id:m.id})}>{m.assembly.nameFa}</button>)}</div>}
+      {modulePicker&&<div className="flex gap-2 items-center flex-wrap px-2 py-2 bg-white border-t shrink-0"><span className="text-xs">اتصال به {selectedModule?.assembly.nameFa??unit.nameFa}</span><select className="ub-option" value={modulePreset} onChange={e=>setModulePreset(e.target.value)}>{[...createPresetUnits(),...library.filter(u=>!createPresetUnits().some(p=>p.id===u.id))].map(u=><option key={u.id} value={u.id}>{u.nameFa}</option>)}</select><select className="ub-option" value={joinSide} onChange={e=>setJoinSide(e.target.value as ModuleSide)}>{Object.entries(sideLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><button className="ub-option ub-option-active" onClick={()=>{const src=library.find(u=>u.id===modulePreset)??createPresetUnits().find(u=>u.id===modulePreset);if(src){const n=attachModule(unit,src,selectedModule?.id??ROOT_MODULE,joinSide);const id=n.modules?.at(-1)?.id;if(id)stage({unit:n,selection:{kind:'module',id},preview:[]});}setModulePicker(false);}}>اتصال</button><button className="ub-option" onClick={()=>setModulePicker(false)}>لغو</button></div>}
       <nav
         aria-label="نوار ابزار طراحی"
         className="ub-toolbar bg-white border-t border-slate-200 flex items-center gap-1 overflow-x-auto cad-scroll shrink-0"
@@ -1357,6 +1379,9 @@ export function UnitBuilderV2({
         {unit.category==='island'&&onSaveToBox&&initialUnit?.category==='island'&&<div className="flex gap-1 items-center shrink-0"><select className="ub-option" value={islandEdge} onChange={e=>setIslandEdge(e.target.value as IslandEdge)}><option value="back">پشت جزیره</option><option value="left">چپ</option><option value="right">راست</option></select>
           <input className="ub-option w-16" type="number" min="20" max="100" value={breakfastCm} aria-label="عمق میز صبحانه سانتی متر" onChange={e=>setBreakfastCm(Math.max(20,Math.min(100,Number(e.target.value)||30)))}/>
           {(['breakfast','waterfall','panel','open'] as const).map((kind,i)=><button key={kind} className={'ub-option '+(islandEdits.some(e=>e.edge===islandEdge&&e.kind===kind)?'ub-option-active':'')} onClick={()=>setIslandEdits(v=>[...v.filter(e=>e.edge!==islandEdge),{edge:islandEdge,kind,extensionCm:kind==='breakfast'?breakfastCm:undefined}])}>{['میز صبحانه','آبشاری','نمای پشت','باز'][i]}</button>)}</div>}
+        {activeTool==='fillet'&&<button className="ub-option" onClick={()=>setOutwardFillet(v=>!v)}>{outwardFillet?'قوس رو به بیرون':'قوس رو به داخل'}</button>}
+        {!embeddedModule&&<button className="ub-option" disabled={hasOperation} onClick={()=>setModulePicker(v=>!v)}>اتصال یونیت / دکور</button>}
+        {selectedModule&&<><button className="ub-option" onClick={()=>setEditingModule(selectedModule.id)}>ویرایش قطعه</button>{(['gapMm','offsetMm'] as const).map((f,i)=><label key={f} className="flex shrink-0 items-center gap-1 text-xs">{i?'جابجایی':'فاصله'} cm<input key={selectedModule.id+'_'+f+'_'+selectedModule[f]} type="number" className="ub-option w-20" defaultValue={selectedModule[f]/10} onBlur={e=>{const v=Number(e.target.value)*10;if(Number.isFinite(v)&&v!==selectedModule[f])commitUnit(updateModule(unit,selectedModule.id,{[f]:v}));}}/></label>)}<button className="ub-option" onClick={()=>stage({unit:detachModule(unit,selectedModule.id),selection:null,preview:[]})}>حذف قطعه</button></>}
         <button className="ub-option" disabled={hasOperation} onClick={()=>setSurfacePicker(true)}>پنل روی سطح</button>
         <span className="h-8 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
 

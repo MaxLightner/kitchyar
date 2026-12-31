@@ -3,7 +3,7 @@ import {buildResolvedUnitFront} from '../cad/scene3dBuilder';
 import {buildPresetProject} from '../cad/presets';
 import type {ProjectState} from '../cad/types';
 import {toKitchenFinish} from './materials';
-import { frameMiterGeometry } from './geometryFactory';
+import { frameMiterGeometry, panelProfileGeometry } from './geometryFactory';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -548,33 +548,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           mesh = new THREE.Mesh(archGeo, getPbrMat(g.materialId, false, true));
         } else if (g.miterPolygonXZ) {
           mesh=new THREE.Mesh(frameMiterGeometry(g,MM_TO_M)!,getPbrMat(g.materialId));
-        } else if ((g.slopeLeftDeltaMm ?? 0) > 0.5 || (g.slopeRightDeltaMm ?? 0) > 0.5) {
-          // Real dual-corner sloped geometry: parallelogram for top panel, trapezoid for back/divider
-          const slL = (g.slopeLeftDeltaMm ?? 0) * MM_TO_M;
-          const slR = (g.slopeRightDeltaMm ?? 0) * MM_TO_M;
-          const midD = (slL + slR) / 2;
-          const yOffL = midD - slL;
-          const yOffR = midD - slR;
-          const shape = new THREE.Shape();
-          if (g.role === 'top') {
-            shape.moveTo(-sx / 2, yOffL - sy / 2);
-            shape.lineTo(sx / 2, yOffR - sy / 2);
-            shape.lineTo(sx / 2, yOffR + sy / 2);
-            shape.lineTo(-sx / 2, yOffL + sy / 2);
-          } else {
-            // Trapezoid: flat bottom edge, sloped top edge (back panel / vertical divider)
-            shape.moveTo(-sx / 2, -sy / 2);
-            shape.lineTo(sx / 2, -sy / 2);
-            shape.lineTo(sx / 2, sy / 2 + yOffR);
-            shape.lineTo(-sx / 2, sy / 2 + yOffL);
-          }
-          shape.closePath();
-          const slopeGeo = new THREE.ExtrudeGeometry(shape, {
-            depth: sz,
-            bevelEnabled: false,
-          });
-          slopeGeo.translate(0, 0, -sz / 2);
-          mesh = new THREE.Mesh(slopeGeo, getPbrMat(g.materialId));
+        } else if (g.profileXY||(g.slopeLeftDeltaMm??0)>.5||(g.slopeRightDeltaMm??0)>.5) {
+          mesh=new THREE.Mesh(panelProfileGeometry(g,MM_TO_M)!,getPbrMat(g.materialId));
         } else {
           const boxGeo = new THREE.BoxGeometry(sx, sy, sz);
           const coverage=getPbrMat(g.materialId).userData.assetCoverage;
@@ -789,9 +764,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
 
     const moveCameraToPreset = (preset: ViewFace | 'iso') => {
       const s = resolvedRef.current.unit.structure;
-      const cy = s.heightMm * 0.5 * MM_TO_M;
-      const dist = Math.max(s.widthMm, s.heightMm, s.depthMm) * 0.00185 + 0.9;
-      _targetLook.set(0, cy, 0);
+      const gs=resolvedRef.current.geometries;
+      const minX=Math.min(0,...gs.map(g=>g.cx-g.sx/2)),maxX=Math.max(s.widthMm,...gs.map(g=>g.cx+g.sx/2)),minY=Math.min(0,...gs.map(g=>g.cy-g.sy/2)),maxY=Math.max(s.heightMm,...gs.map(g=>g.cy+g.sy/2));
+      const cy=(minY+maxY)/2*MM_TO_M,cx=((minX+maxX)/2-s.widthMm/2)*MM_TO_M;
+      const dist=Math.max(maxX-minX,maxY-minY,s.depthMm)*.00185+.9;
+      _targetLook.set(cx,cy,0);
 
       switch (preset) {
         case 'front':
@@ -814,6 +791,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           _targetPos.set(dist * 0.72, cy + dist * 0.36, dist * 0.92);
           break;
       }
+      _targetPos.x+=cx;
       transitionActive = true;
       requestRender();
     };

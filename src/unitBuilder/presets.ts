@@ -1,7 +1,7 @@
 import { UnitAssembly } from './types';
 
 export function createPresetUnits(): UnitAssembly[] {
-  return [
+  const presets:UnitAssembly[] = [
     {
       id: 'unit_wardrobe_120',
       nameFa: 'کمد لباس ۱۲۰×۲۲۰',
@@ -696,4 +696,11 @@ export function createPresetUnits(): UnitAssembly[] {
       },
     },
   ];
+  const base=presets.find(p=>p.category==='shelf')!;
+  const decor:UnitAssembly={...structuredClone(base),id:'preset_decor',category:'decor',nameFa:'دکور مستقل',neighbors:[]};
+  const panel:UnitAssembly={...structuredClone(base),id:'preset_panel',category:'panel',nameFa:'صفحه آزاد',neighbors:[],rootRegion:{id:'root_panel',labelFa:'صفحه',pieces:[]}};
+  Object.assign(panel.structure,{carcassEnabled:false,widthMm:600,heightMm:900,depthMm:16,hasPlinth:false,hasBackPanel:false,hasTopPanel:false,hasBottomPanel:false,extraPanels:[{id:'free_panel',labelFa:'صفحه آزاد',xMm:300,yMm:450,zMm:8,widthMm:600,heightMm:900,depthMm:16,materialId:base.structure.frontMaterialId,construction:'single'}]});
+  return [...presets,decor,panel];
+
 }
+
