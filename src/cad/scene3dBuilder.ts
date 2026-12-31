@@ -1801,8 +1801,9 @@ function buildBox3D(ctx: {
     mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:p.id};mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);interactables.push(mesh);
   };
   if(box.customAssembly){
-    const customGrp=buildAssemblyPreviewGroup(box.customAssembly,CM);
-    customGrp.position.set(bx+bw/2,bodyBottomY,0);
+    const customGrp=buildAssemblyPreviewGroup(box.customAssembly,CM,doorsHidden);
+    customGrp.position.set(bx+bw/2,by,0);
+    customGrp.scale.z=normalSign;
     customGrp.traverse(o=>{if((o as THREE.Mesh).isMesh){o.userData={...o.userData,kind:'box',wallId:wall.id,boxId:box.id};interactables.push(o as THREE.Object3D);}});
     grp.add(customGrp);
     return grp;
@@ -3822,3 +3823,4 @@ export function computeSelectionFocusTarget3D(
   focusBox.getSize(size);
   return { center, size };
 }
+

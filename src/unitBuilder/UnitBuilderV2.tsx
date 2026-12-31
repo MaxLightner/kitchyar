@@ -29,28 +29,30 @@ import {
   X,
 } from 'lucide-react';
 import {
-  addPieceToRegion,
   applyAlignS,
   applyBoxOrPanelDraw,
   calcMiterAngleDeg,
-  createShelfArray,
   deleteDividerAndMerge,
   dragUnitCornerSlope,
   findPieceWithRegion,
   findRegionByDividerId,
   getConstructionLabelFa,
   getJoineryLabelFa,
+  setRegionFrame,
   moveExtraPanel,
   removePieceById,
   resizeExtraPanelEdge,
   resolveUnit,
   roundMm,
-  splitRegion,
   updateDividerPosition,
   updatePiece,
   updateUnitStructure,
 } from './engine';
 import { getMaterial, SWATCH_MATERIAL_IDS } from './materials';
+import { FRAME_WIDTH_OPTIONS } from '../cad/constants';
+import { isRegionTool,logicalSelection,toolAllowed } from './toolPolicy';
+import { arrangeArray,arraySource,owningArray,placeRegionTool,unlinkArray,type EditResult,type FrameMode,type Point } from './editorCommands';
+import './UnitBuilderV2.css';
 import { createPresetUnits } from './presets';
 import {
   DrawMode,
@@ -107,21 +109,25 @@ function loadInitialUnits(): UnitAssembly[] {
 export interface UnitBuilderV2Props {
   initialUnit?: UnitAssembly;
   boxTitle?: string;
+  notice?: string;
   library?: UnitAssembly[];
   onSaveUnit?: (unit: UnitAssembly) => void;
   onSaveToBox?: (unit: UnitAssembly) => void;
   onPlaceInKitchen?: (unit: UnitAssembly) => void;
   onClose?: () => void;
+  onGenerateWardrobe?: (unit:UnitAssembly,settings:{mode:'mixed'|'shelves'|'long'|'short';shelfCount:number;drawerCount:number;drawerHeightCm:number;alternative:boolean})=>{unit?:UnitAssembly;message:string};
 }
 
 export function UnitBuilderV2({
   initialUnit,
   boxTitle,
+  notice,
   library: externalLibrary,
   onSaveUnit,
   onSaveToBox,
   onPlaceInKitchen,
   onClose,
+  onGenerateWardrobe,
 }: UnitBuilderV2Props = {}) {
   const [library, setLibrary] = useState<UnitAssembly[]>(() => {
     const base = externalLibrary && externalLibrary.length > 0 ? externalLibrary : loadInitialUnits();
@@ -158,7 +164,20 @@ export function UnitBuilderV2({
   const [drawMode, setDrawMode] = useState<DrawMode>('auto');
   const [drawConstruction, setDrawConstruction] = useState<ThickConstruction>('single');
   const [chainAnchor, setChainAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [arrayCount, setArrayCount] = useState(3);
+  const [arrayCount,setArrayCount]=useState(3);
+  const [arraySourceId,setArraySourceId]=useState<string|null>(null);
+  const [arrayStart,setArrayStart]=useState<Point|null>(null);
+  const [arrayEnd,setArrayEnd]=useState<Point|null>(null);
+  const [frameWidth,setFrameWidth]=useState<number>(5);
+  const [frameMode,setFrameMode]=useState<FrameMode>('edge');
+  const [drawerCount,setDrawerCount]=useState(3);
+  const [pendingEdit,setPendingEdit]=useState<EditResult|null>(null);
+  const [message,setMessage]=useState('');
+  const [autoMode,setAutoMode]=useState<'mixed'|'shelves'|'long'|'short'>('mixed');
+  const [autoShelves,setAutoShelves]=useState(5);
+  const [autoDrawers,setAutoDrawers]=useState(3);
+  const [autoOpen,setAutoOpen]=useState(false);
+  const [autoAlternative,setAutoAlternative]=useState(false);
   const [previewGeometries, setPreviewGeometries] = useState<GeometryBox3D[]>([]);
   const [alignSourceId, setAlignSourceId] = useState<string | null>(null);
   const [ruler, setRuler] = useState<RulerMeasurement | null>(null);
@@ -167,45 +186,59 @@ export function UnitBuilderV2({
   // Split pane state
   const [splitPct, setSplitPct] = useState(48);
   const [maximizedPane, setMaximizedPane] = useState<'none' | '2d' | '3d'>('none');
-  const [mobilePane, setMobilePane] = useState<'2d' | '3d'>('3d');
+  const [mobilePane, setMobilePane] = useState<'2d' | '3d'>('2d');
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const draggingSplitRef = useRef(false);
 
   const resolved = useMemo(() => resolveUnit(unit), [unit]);
 
-  // History-aware commit helper
-  const commitUnit = useCallback((next: UnitAssembly) => {
-    setUnit((prev) => {
-      setHistory((h) => [...h.slice(-39), prev]);
-      setFuture([]);
-      return next;
-    });
-    setSavedFlag(false);
-  }, []);
+  const unitRef=useRef(unit);
+  unitRef.current=unit;
+  const dragOriginal=useRef<UnitAssembly|null>(null);
+  const updateLive=useCallback((fn:(u:UnitAssembly)=>UnitAssembly)=>{
+    const next=fn(unitRef.current);
+    unitRef.current=next;setUnit(next);setSavedFlag(false);
+  },[]);
+  const commitUnit=useCallback((next:UnitAssembly)=>{
+    const prev=unitRef.current;
+    if(next===prev)return;
+    setHistory(h=>[...h.slice(-39),prev]);
+    setFuture([]);unitRef.current=next;setUnit(next);setSavedFlag(false);
+  },[]);
+  const beginGesture=useCallback(()=>{dragOriginal.current=unitRef.current;},[]);
+  const endGesture=useCallback((cancel:boolean)=>{
+    const old=dragOriginal.current;dragOriginal.current=null;
+    if(!old)return;
+    if(cancel){unitRef.current=old;setUnit(old);return;}
+    if(old!==unitRef.current){setHistory(h=>[...h.slice(-39),old]);setFuture([]);}
+  },[]);
+  const clearOperation=useCallback(()=>{
+    setPendingEdit(null);setPendingDraw(null);setChainAnchor(null);
+    setArrayStart(null);setArrayEnd(null);setArraySourceId(null);setMessage('');
+  },[]);
+  const handleUndo=useCallback(()=>{
+    clearOperation();
+    if(!history.length)return;
+    const prev=history[history.length-1],current=unitRef.current;
+    setHistory(history.slice(0,-1));setFuture(f=>[current,...f.slice(0,39)]);
+    unitRef.current=prev;setUnit(prev);setSelection(null);setSavedFlag(false);
+  },[history,clearOperation]);
+  const handleRedo=useCallback(()=>{
+    clearOperation();
+    if(!future.length)return;
+    const next=future[0],current=unitRef.current;
+    setFuture(future.slice(1));setHistory(h=>[...h.slice(-39),current]);
+    unitRef.current=next;setUnit(next);setSelection(null);setSavedFlag(false);
+  },[future,clearOperation]);
 
-  const handleUndo = useCallback(() => {
-    setHistory((h) => {
-      if (h.length === 0) return h;
-      const prev = h[h.length - 1];
-      setUnit((cur) => {
-        setFuture((f) => [cur, ...f.slice(0, 39)]);
-        return prev;
-      });
-      return h.slice(0, -1);
-    });
-  }, []);
-
-  const handleRedo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const next = f[0];
-      setUnit((cur) => {
-        setHistory((h) => [...h.slice(-39), cur]);
-        return next;
-      });
-      return f.slice(1);
-    });
-  }, []);
+  const arrayResult=useMemo(()=>activeTool==='array'&&arraySourceId&&arrayStart&&arrayEnd
+    ?arrangeArray(unit,arraySourceId,arrayStart,arrayEnd,arrayCount):null,[unit,activeTool,arraySourceId,arrayStart,arrayEnd,arrayCount]);
+  const confirmEdit=useCallback(()=>{
+    const proposed=pendingEdit??arrayResult;
+    if(!proposed||proposed.message)return;
+    commitUnit(proposed.unit);setSelection(proposed.selection);
+    clearOperation();setActiveTool('select');
+  },[pendingEdit,arrayResult,commitUnit,clearOperation]);
 
   const handleConfirmPendingDraw = useCallback(() => {
     if (!pendingDraw) return;
@@ -222,16 +255,17 @@ export function UnitBuilderV2({
   // Keyboard shortcuts (Undo/Redo, Escape, Enter to commit pending draw)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement||e.target instanceof HTMLTextAreaElement)return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
+      } else if(e.key==='Enter'&&(pendingEdit||arrayResult)){e.preventDefault();confirmEdit();
       } else if (e.key === 'Enter' && pendingDraw) {
         e.preventDefault();
         handleConfirmPendingDraw();
       } else if (e.key === 'Escape') {
-        setPendingDraw(null);
-        setChainAnchor(null);
+        clearOperation();
         setAlignSourceId(null);
         setActiveTool('select');
         setRuler(null);
@@ -241,14 +275,16 @@ export function UnitBuilderV2({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleUndo, handleRedo, pendingDraw, handleConfirmPendingDraw]);
+  }, [handleUndo, handleRedo, pendingDraw, handleConfirmPendingDraw,pendingEdit,arrayResult,confirmEdit,clearOperation]);
 
   // Switch preset unit
   const handleSelectUnitPreset = (id: string) => {
     const found = library.find((u) => u.id === id);
     if (!found) return;
+    if((pendingDraw||pendingEdit||arrayStart)&&!window.confirm('عملیات تأییدنشده لغو شود؟'))return;
+    clearOperation();setActiveTool('select');setAutoOpen(false);
     setActiveUnitId(id);
-    setUnit(JSON.parse(JSON.stringify(found)) as UnitAssembly);
+    const copy=structuredClone(found);unitRef.current=copy;setUnit(copy);
     setHistory([]);
     setFuture([]);
     setSelection(null);
@@ -280,104 +316,73 @@ export function UnitBuilderV2({
   const handleResetUnit = () => {
     const factory = createPresetUnits().find((u) => u.id === activeUnitId);
     if (!factory) return;
-    commitUnit(factory);
+    clearOperation();commitUnit(factory);
     setSelection(null);
     setPendingDraw(null);
     setRuler(null);
   };
 
-  // Live region action from active build tool
-  const handleRegionAction = (regionId: string, clickXmm: number, clickYmm: number) => {
-    const rb = resolved.regions.find((r) => r.id === regionId);
-    if (!rb) return;
-
-    if (activeTool === 'split_v') {
-      const ratio = (clickXmm - rb.x0) / Math.max(1, rb.widthMm);
-      const res = splitRegion(unit, regionId, 'vertical', ratio, true);
-      commitUnit(res.nextUnit);
-      if (res.newDividerId) setSelection({ kind: 'divider', id: res.newDividerId, regionId });
-      return;
-    }
-    if (activeTool === 'split_h') {
-      const ratio = (clickYmm - rb.y0) / Math.max(1, rb.heightMm);
-      const res = splitRegion(unit, regionId, 'horizontal', ratio, true);
-      commitUnit(res.nextUnit);
-      if (res.newDividerId) setSelection({ kind: 'divider', id: res.newDividerId, regionId });
-      return;
-    }
-
-    const pieceMap: Partial<Record<ToolId, PieceType>> = {
-      shelf: 'shelf',
-      thick_panel: 'thick_shelf',
-      door: rb.widthMm > 550 ? 'door_double' : 'door_single',
-      drawer: 'drawer_bank',
-      rod: 'hanging_rod',
-      light: 'led_strip',
-      arch_niche: 'arch_niche',
-    };
-    const pType = pieceMap[activeTool];
-    if (pType) {
-      const relY = pType === 'shelf' || pType === 'thick_shelf' ? roundMm(clickYmm - rb.y0) : undefined;
-      const res = addPieceToRegion(unit, regionId, pType, relY);
-      commitUnit(res.nextUnit);
-      if (res.pieceId) setSelection({ kind: 'piece', id: res.pieceId, regionId });
-    }
+  const stage=(edit:EditResult)=>{
+    if(edit.message){setMessage(edit.message);return;}
+    setMessage('');setPendingEdit(edit);
   };
-
-  const handleQuickAddInRegion = (regionId: string, type: PieceType | 'split_v' | 'split_h') => {
-    if (type === 'split_v' || type === 'split_h') {
-      const res = splitRegion(unit, regionId, type === 'split_v' ? 'vertical' : 'horizontal', 0.5, true);
-      commitUnit(res.nextUnit);
-      if (res.newDividerId) setSelection({ kind: 'divider', id: res.newDividerId, regionId });
-    } else {
-      const res = addPieceToRegion(unit, regionId, type);
-      commitUnit(res.nextUnit);
-      if (res.pieceId) setSelection({ kind: 'piece', id: res.pieceId, regionId });
-    }
+  const options={frameWidthMm:frameWidth*10,frameMode,drawerCount};
+  const handleRegionAction=(regionId:string,x:number,y:number)=>{
+    if(pendingEdit||pendingDraw)return;
+    stage(placeRegionTool(unit,regionId,activeTool,{x,y},options));
   };
-
-  const handleEraseTarget = (target: SelectionTarget) => {
-    if (!target) return;
-    if (target.kind === 'divider') {
-      const res = deleteDividerAndMerge(unit, target.id);
-      commitUnit(res.nextUnit);
-      setSelection(res.mergedRegionId ? { kind: 'region', id: res.mergedRegionId } : null);
-    } else if (target.kind === 'piece' || target.kind === 'extra') {
-      commitUnit(removePieceById(unit, target.id));
-      setSelection(null);
-    }
+  const handleQuickAddInRegion=(regionId:string,tool:ToolId)=>{
+    if(pendingEdit||pendingDraw||arrayStart)return;
+    const rb=resolved.regions.find(r=>r.id===regionId);
+    if(!rb)return;
+    setActiveTool(tool);
+    setViewFace('section');setMobilePane('2d');if(maximizedPane==='3d')setMaximizedPane('2d');
+    if(tool!=='thick_panel'&&tool!=='drawer')stage(placeRegionTool(unit,regionId,tool,{x:(rb.x0+rb.x1)/2,y:(rb.y0+rb.y1)/2},options));
   };
-
-  const handleSelectWithTool = (target: SelectionTarget) => {
-    if (activeTool === 'erase' && target) {
-      handleEraseTarget(target);
-      return;
-    }
-    if (activeTool === 'align_s') {
-      if (!target) {
-        setAlignSourceId(null);
-        return;
-      }
-      if (!alignSourceId && target.kind === 'piece') {
-        setAlignSourceId(target.id);
-        setSelection(target);
-        return;
-      }
-      if (alignSourceId && (target.kind === 'piece' || target.kind === 'divider')) {
-        const g = resolved.geometries.find((x) => x.logicalId === target.id);
-        if (g) {
-          commitUnit(applyAlignS(unit, alignSourceId, g.cy - g.sy / 2));
-        }
-        setAlignSourceId(null);
-        setActiveTool('select');
-        return;
+  const handleEraseTarget=(target:SelectionTarget)=>{
+    if(!target||pendingEdit)return;
+    const normalized=logicalSelection(unit,target.id,target);
+    if(normalized?.kind==='divider'){
+      const res=deleteDividerAndMerge(unlinkArray(unit,normalized.id),normalized.id);
+      if(!res.mergedRegionId){setMessage('ابتدا اجزا و تقسیمات وابسته را حذف یا آزاد کنید؛ حذف نباید باعث از بین رفتن طرح شود');return;}
+      stage({unit:res.nextUnit,selection:{kind:'region',id:res.mergedRegionId},preview:[]});
+    }else if(normalized?.kind==='piece'||normalized?.kind==='extra'){
+      const base=unlinkArray(unit,normalized.id);
+      stage({unit:removePieceById(base,normalized.id),selection:null,preview:[]});
+    }else setMessage('این قطعه بخشی از بدنه اصلی است');
+  };
+  const chooseArraySource=(id:string)=>{
+    const source=arraySource(unit,id);
+    if(!source){setMessage('طبقه، آویز، کشو، نور، جداکننده یا صفحه آزاد انتخاب کنید');return;}
+    setArraySourceId(source.sourceId);setMessage('');
+    setArrayStart(source.group?.start??null);setArrayEnd(source.group?.end??null);
+    if(source.group)setArrayCount(source.group.count);
+    setSelection(logicalSelection(unit,source.sourceId));
+  };
+  const handleArrayPoint=(pt:Point)=>{
+    if(!arraySourceId)return;
+    const source=arraySource(unit,arraySourceId);
+    if(!source)return;
+    const point=source.axis==='vertical'?{x:source.center.x,y:pt.y}:source.axis==='horizontal'?{x:pt.x,y:source.center.y}:pt;
+    if(!arrayStart||arrayEnd){setArrayStart(point);setArrayEnd(null);}
+    else setArrayEnd(point);
+    setMessage('');
+  };
+  const handleSelectWithTool=(target:SelectionTarget)=>{
+    if(pendingEdit||pendingDraw)return;
+    target=target?logicalSelection(unit,target.id,target):null;
+    if(activeTool==='erase'&&target){handleEraseTarget(target);return;}
+    if(activeTool==='align_s'){
+      if(!target){setAlignSourceId(null);return;}
+      if(!alignSourceId&&target.kind==='piece'){setAlignSourceId(target.id);setSelection(target);return;}
+      if(alignSourceId&&(target.kind==='piece'||target.kind==='divider')){
+        const g=resolved.geometries.find(x=>x.logicalId===target!.id);
+        if(g){const next=applyAlignS(unlinkArray(unit,alignSourceId),alignSourceId,g.cy-g.sy/2);stage({unit:next,selection:logicalSelection(next,alignSourceId),preview:resolveUnit(next).geometries.filter(x=>x.logicalId===alignSourceId)});}
+        setAlignSourceId(null);return;
       }
     }
-    if (activeTool === 'array' && target?.kind === 'piece') {
-      commitUnit(createShelfArray(unit, target.id, arrayCount));
-      setSelection(target);
-      return;
-    }
+    if(activeTool==='array'&&target&&!arraySourceId){chooseArraySource(target.id);return;}
+    if(activeTool==='array'&&arraySourceId){setMessage('نقطه شروع و پایان را در نمای دوبعدی بزنید');return;}
     setSelection(target);
   };
 
@@ -394,6 +399,7 @@ export function UnitBuilderV2({
   // Drag split bar handler
   const onSplitPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
     draggingSplitRef.current = true;
     const onMove = (ev: PointerEvent) => {
       if (!draggingSplitRef.current || !splitContainerRef.current) return;
@@ -406,9 +412,11 @@ export function UnitBuilderV2({
       draggingSplitRef.current = false;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel',onUp);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel',onUp);
   };
 
   // Derived selection details for Middle Dynamic Context Bar
@@ -436,16 +444,43 @@ export function UnitBuilderV2({
     { id: 'split_v', label: 'تقسیم V', icon: <Columns2 className="w-5 h-5" />, group: 2 },
     { id: 'split_h', label: 'تقسیم H', icon: <Rows2 className="w-5 h-5" />, group: 2 },
     { id: 'shelf', label: 'طبقه', icon: <Layers className="w-5 h-5" />, group: 2 },
-    { id: 'thick_panel', label: '۵cm', icon: <BoxSelect className="w-5 h-5" />, group: 2 },
+    { id: 'thick_panel', label: 'فریم', icon: <BoxSelect className="w-5 h-5" />, group: 2 },
     { id: 'door', label: 'درب', icon: <DoorClosed className="w-5 h-5" />, group: 2 },
     { id: 'drawer', label: 'کشو', icon: <LayoutGrid className="w-5 h-5" />, group: 2 },
     { id: 'rod', label: 'آویز', icon: <Shirt className="w-5 h-5" />, group: 2 },
     { id: 'light', label: 'نور', icon: <Lightbulb className="w-5 h-5" />, group: 2 },
-    { id: 'array', label: 'تکثیر', icon: <Copy className="w-5 h-5" />, group: 3 },
+    { id: 'array', label: 'Array', icon: <Copy className="w-5 h-5" />, group: 3 },
     { id: 'align_s', label: 'S', icon: <AlignHorizontalJustifyCenter className="w-5 h-5" />, group: 3 },
     { id: 'ruler', label: 'خط‌کش', icon: <Ruler className="w-5 h-5" />, group: 3 },
     { id: 'erase', label: 'پاک‌کن', icon: <Eraser className="w-5 h-5" />, group: 3 },
-  ];
+  ].filter(item=>toolAllowed(unit.category,item.id as ToolId)) as {id:ToolId;label:string;icon:React.ReactNode;group:number}[];
+
+  const activateTool=(id:ToolId)=>{
+    if(!toolAllowed(unit.category,id))return;
+    if(id===activeTool&&!pendingEdit&&!pendingDraw&&!arrayStart)return;
+    if(pendingEdit||pendingDraw||arrayResult){
+      const valid=pendingDraw||pendingEdit||!arrayResult?.message;
+      if(valid&&window.confirm('عملیات جاری تأیید شود؟ (لغو: کنار گذاشتن تغییرات)')){
+        if(pendingDraw)handleConfirmPendingDraw();else confirmEdit();
+      }
+    }
+    clearOperation();setActiveTool(id);setAutoOpen(false);
+    setAlignSourceId(null);setRuler(null);setRulerFirst(null);
+    if(isRegionTool(id)||['draw','array','ruler','move','align_s'].includes(id)){
+      setMobilePane('2d');if(maximizedPane==='3d')setMaximizedPane('2d');
+      setViewFace(id==='door'||id==='drawer'?'front':'section');
+    }
+    if(id==='array'&&selection&&arraySource(unit,selection.id))chooseArraySource(selection.id);
+  };
+  const canCommit=!!(pendingEdit||arrayResult&&!arrayResult.message);
+  const hasOperation=!!(pendingEdit||pendingDraw||arrayStart||arraySourceId);
+  const editPreview=pendingEdit?.preview??arrayResult?.preview??[];
+  const proposedUnit=pendingEdit?.unit??(!arrayResult?.message?arrayResult?.unit:undefined);
+  const displayResolved=useMemo(()=>proposedUnit?resolveUnit(proposedUnit):resolved,[proposedUnit,resolved]);
+  const activeGroup=owningArray(unit,selection?.id);
+  const changePiece=(id:string,patch:Parameters<typeof updatePiece>[2])=>{
+    commitUnit(updatePiece(unlinkArray(unit,id),id,patch));
+  };
 
   const renderBreadcrumb = () => {
     const parts: string[] = [unit.nameFa];
@@ -459,15 +494,15 @@ export function UnitBuilderV2({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-[120] h-screen w-screen flex flex-col bg-[#F4F5F6] text-[#17202A] overflow-hidden"
+      className="ub-shell fixed inset-0 z-[120] flex flex-col bg-[#F4F5F6] text-[#17202A] overflow-hidden"
       data-testid="unit-builder"
       data-parts-count={resolved.totalPartsCount}
       data-selected-id={selection?.id ?? ''}
     >
       {/* 1. Compact Top Header Bar */}
-      <header className="h-12 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+      <header className="ub-header bg-white border-b border-slate-200">
         {/* Preset Selector + Brand */}
-        <div className="flex items-center gap-2 min-w-0 shrink">
+        <div className="ub-header-group flex items-center gap-2">
           {onClose && (
             <button
               type="button"
@@ -483,6 +518,7 @@ export function UnitBuilderV2({
           {onSaveToBox && (
             <button
               type="button"
+              disabled={hasOperation}
               onClick={() => onSaveToBox(unit)}
               className="h-8 px-2.5 rounded-lg bg-[#0F6B6E] text-white text-xs font-bold hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -492,6 +528,7 @@ export function UnitBuilderV2({
           {onPlaceInKitchen && (
             <button
               type="button"
+              disabled={hasOperation}
               onClick={() => onPlaceInKitchen(unit)}
               className="h-8 px-2.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -514,7 +551,7 @@ export function UnitBuilderV2({
         </div>
 
         {/* Center Undo/Redo + Context Toggles (tablet/desktop) */}
-        <div className="hidden sm:flex items-center gap-1 shrink-0">
+        <div className="ub-header-group flex items-center gap-1">
           <button
             type="button"
             onClick={handleUndo}
@@ -569,7 +606,7 @@ export function UnitBuilderV2({
         </div>
 
         {/* Right Actions: Warning + Cut Master + Save */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="ub-header-group flex items-center gap-1.5">
           {warningCount > 0 && (
             <button
               type="button"
@@ -595,6 +632,7 @@ export function UnitBuilderV2({
 
           <button
             type="button"
+            disabled={hasOperation}
             onClick={handleSave}
             aria-label="ثبت در پروژه"
             className="h-9 px-3.5 rounded-lg bg-[#0F6B6E] hover:bg-[#0B5759] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
@@ -605,12 +643,14 @@ export function UnitBuilderV2({
         </div>
       </header>
 
+      {notice&&<div className="px-3 py-2 text-xs text-amber-900 bg-amber-50 border-b border-amber-200 shrink-0" role="alert">{notice}</div>}
+
       {/* Mobile View Switcher (< md only) */}
-      <div className="md:hidden flex items-center justify-between gap-2 px-2 py-1.5 bg-white border-b border-slate-200 shrink-0">
+      <div className="ub-pane-switch items-center justify-between gap-2 px-2 py-1.5 bg-white border-b border-slate-200 shrink-0">
         <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 flex-1">
           <button
             type="button"
-            onClick={() => setMobilePane('2d')}
+            onClick={() => {setMobilePane('2d');setMaximizedPane('none');}}
             className={`flex-1 h-8 rounded-md text-xs font-semibold cursor-pointer ${
               mobilePane === '2d' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
@@ -619,32 +659,12 @@ export function UnitBuilderV2({
           </button>
           <button
             type="button"
-            onClick={() => setMobilePane('3d')}
+            onClick={() => {setMobilePane('3d');setMaximizedPane('none');}}
             className={`flex-1 h-8 rounded-md text-xs font-semibold cursor-pointer ${
               mobilePane === '3d' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
             سه‌بعدی (3D)
-          </button>
-        </div>
-        <div className="flex sm:hidden items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={history.length === 0}
-            aria-label="واگرد"
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 disabled:opacity-35 cursor-pointer"
-          >
-            <Undo2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleRedo}
-            disabled={future.length === 0}
-            aria-label="بازانجام"
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 disabled:opacity-35 cursor-pointer"
-          >
-            <Redo2 className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -658,57 +678,49 @@ export function UnitBuilderV2({
         {/* 2D Pane */}
         <div
           dir="rtl"
-          className={`h-full min-w-0 ${
-            maximizedPane === '3d'
-              ? 'hidden'
-              : maximizedPane === '2d'
-                ? 'w-full'
-                : mobilePane === '2d'
-                  ? 'w-full md:w-auto'
-                  : 'hidden md:block'
-          }`}
-          style={
-            maximizedPane === 'none'
-              ? { flexBasis: `${splitPct}%`, flexShrink: 0 }
-              : undefined
-          }
+          className={`ub-pane ub-pane-2d ${maximizedPane==='3d'?'ub-forced-hidden':maximizedPane==='2d'?'ub-maximized':mobilePane==='2d'?'ub-mobile-active':''}`}
+          style={{'--ub-split':splitPct+'%'} as React.CSSProperties}
         >
           <Viewport2D
-            resolved={resolved}
+            resolved={displayResolved}
+            operationPending={!!pendingEdit}
             selection={selection}
             onSelect={handleSelectWithTool}
             activeTool={activeTool}
             drawMode={drawMode}
             drawConstruction={drawConstruction}
-            arrayPreviewCount={arrayCount}
+            editPreview={editPreview}
+            arrayPicking={!!arraySourceId}
+            arrayStart={arrayStart} arrayEnd={arrayEnd} onArrayPoint={handleArrayPoint}
+            onGestureStart={beginGesture} onGestureEnd={endGesture}
             pendingDraw={pendingDraw}
             onPendingDrawChange={setPendingDraw}
             onPreviewGeometriesChange={setPreviewGeometries}
             viewFace={viewFace}
             onChangeFace={(f) => {
+              if(isRegionTool(activeTool)||activeTool==='array'){if(f!=='front'&&f!=='section'){setMessage('برای این ابزار نمای روبرو یا برش را انتخاب کنید');return;}}
               setViewFace(f);
               setCameraPreset(f === 'section' ? 'front' : f);
               setCameraPresetTrigger((t) => t + 1);
             }}
             snapEnabled={snapEnabled}
-            onResizeUnit={(patch) => commitUnit(updateUnitStructure(unit, patch))}
+            onResizeUnit={patch=>updateLive(u=>updateUnitStructure(u,patch))}
             onSlopeCornerDrag={(corner, newTopYmm) =>
-              setUnit((u) => dragUnitCornerSlope(u, corner, newTopYmm))
+              updateLive((u) => dragUnitCornerSlope(u, corner, newTopYmm))
             }
-            onMoveDivider={(divId, posMm) => setUnit((u) => updateDividerPosition(u, divId, posMm, 'locked'))}
-            onMovePiece={(pieceId, offY) => setUnit((u) => updatePiece(u, pieceId, { offsetYmm: offY, offsetMode: 'locked' }))}
+            onMoveDivider={(divId, posMm) => updateLive((u) => updateDividerPosition(unlinkArray(u,divId), divId, posMm, 'locked'))}
+            onMovePiece={(pieceId, offY) => updateLive((u) => updatePiece(unlinkArray(u,pieceId), pieceId, { offsetYmm: offY, offsetMode: 'locked' }))}
             onMoveExtraPanel={(panelId, cxMm, cyMm) =>
-              setUnit((u) => moveExtraPanel(u, panelId, cxMm, cyMm))
+              updateLive((u) => moveExtraPanel(unlinkArray(u,panelId), panelId, cxMm, cyMm))
             }
             onResizeExtraPanel={(panelId, edge, coordMm) =>
-              setUnit((u) => resizeExtraPanelEdge(u, panelId, edge, coordMm))
+              updateLive((u) => resizeExtraPanelEdge(unlinkArray(u,panelId), panelId, edge, coordMm))
             }
             onRegionAction={handleRegionAction}
             onAlignSTarget={(targetYmm) => {
               if (alignSourceId) {
-                commitUnit(applyAlignS(unit, alignSourceId, targetYmm));
-                setAlignSourceId(null);
-                setActiveTool('select');
+                const next=applyAlignS(unlinkArray(unit,alignSourceId),alignSourceId,targetYmm);
+                stage({unit:next,selection:logicalSelection(next,alignSourceId),preview:resolveUnit(next).geometries.filter(g=>g.logicalId===alignSourceId)});setAlignSourceId(null);
               }
             }}
             alignSourceId={alignSourceId}
@@ -729,7 +741,7 @@ export function UnitBuilderV2({
             role="separator"
             aria-orientation="vertical"
             aria-label="تغییر نسبت نمایش دوبعدی و سه‌بعدی"
-            className="hidden md:flex w-2 h-full bg-slate-200 hover:bg-[#0F6B6E]/35 cursor-col-resize items-center justify-center shrink-0 transition-colors z-20"
+            className="ub-splitter touch-none w-3 h-full bg-slate-200 hover:bg-[#0F6B6E]/35 cursor-col-resize items-center justify-center shrink-0 transition-colors z-20"
           >
             <div className="w-0.5 h-8 rounded-full bg-slate-400" />
           </div>
@@ -738,19 +750,11 @@ export function UnitBuilderV2({
         {/* 3D Pane */}
         <div
           dir="rtl"
-          className={`h-full min-w-0 flex-1 ${
-            maximizedPane === '2d'
-              ? 'hidden'
-              : maximizedPane === '3d'
-                ? 'w-full'
-                : mobilePane === '3d'
-                  ? 'w-full md:w-auto'
-                  : 'hidden md:block'
-          }`}
+          className={`ub-pane ub-pane-3d ${maximizedPane==='2d'?'ub-forced-hidden':maximizedPane==='3d'?'ub-maximized':mobilePane==='3d'?'ub-mobile-active':''}`}
         >
           <Viewport3D
-            resolved={resolved}
-            previewGeometries={previewGeometries}
+            resolved={displayResolved}
+            previewGeometries={proposedUnit?[]:previewGeometries}
             selection={selection}
             onSelect={handleSelectWithTool}
             showNeighbors={showNeighbors}
@@ -770,7 +774,7 @@ export function UnitBuilderV2({
       {/* 3. Middle Dynamic Context Bar (Fixed height h-14 — ZERO viewport jump!) */}
       <section
         aria-label="تنظیمات انتخاب فعلی"
-        className="h-14 px-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 overflow-x-auto cad-scroll shrink-0"
+        className="ub-context h-14 px-3 bg-white border-t border-slate-200 flex items-center gap-3 overflow-x-auto cad-scroll shrink-0"
       >
         {/* Level-1 Operation Confirm/Cancel when persistent Draw Preview is active */}
         {pendingDraw ? (
@@ -856,27 +860,7 @@ export function UnitBuilderV2({
               ))}
             </div>
 
-            <div className="mr-auto flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingDraw(null);
-                  setChainAnchor(null);
-                }}
-                className="h-9 px-3 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-                <span>لغو</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmPendingDraw}
-                className="h-9 px-3.5 rounded-lg bg-[#0F6B6E] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <Check className="w-4 h-4" />
-                <span>تأیید</span>
-              </button>
-            </div>
+
           </div>
         ) : (
           <>
@@ -948,30 +932,37 @@ export function UnitBuilderV2({
               </div>
             )}
 
-            {/* Array count stepper when array tool is active */}
-            {activeTool === 'array' && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-xs text-slate-600">تعداد:</span>
-                <button
-                  type="button"
-                  onClick={() => setArrayCount((c) => Math.max(2, c - 1))}
-                  className="h-8 w-8 rounded-lg bg-slate-100 text-slate-800 font-bold cursor-pointer"
-                >
-                  −
-                </button>
-                <span className="font-mono tabular-nums text-xs font-bold w-5 text-center">{arrayCount}</span>
-                <button
-                  type="button"
-                  onClick={() => setArrayCount((c) => Math.min(10, c + 1))}
-                  className="h-8 w-8 rounded-lg bg-slate-100 text-slate-800 font-bold cursor-pointer"
-                >
-                  +
-                </button>
-              </div>
-            )}
-
+            {activeTool==='thick_panel'&&<div className="flex items-center gap-1 shrink-0">
+              <span className="text-xs font-semibold">عرض فریم</span>
+              {FRAME_WIDTH_OPTIONS.map(cm=><button key={cm} disabled={!!pendingEdit} type="button" onClick={()=>setFrameWidth(cm)} className={`ub-option ${frameWidth===cm?'ub-option-active':''}`}>{cm} cm</button>)}
+              <select aria-label="جهت فریم" value={frameMode} disabled={!!pendingEdit} onChange={e=>setFrameMode(e.target.value as FrameMode)} className="ub-option">
+                <option value="edge">نزدیک‌ترین لبه</option><option value="all">دور کامل</option>
+                <option value="left">چپ</option><option value="right">راست</option><option value="top">بالا</option><option value="bottom">پایین</option>
+              </select>
+            </div>}
+            {activeTool==='drawer'&&<div className="flex items-center gap-1 shrink-0">
+              <span className="text-xs">تعداد کشو</span>
+              {[1,2,3,4,5,6].map(cnt=><button type="button" key={cnt} disabled={!!pendingEdit} className={`ub-option ${drawerCount===cnt?'ub-option-active':''}`} onClick={()=>setDrawerCount(cnt)}>{cnt}</button>)}
+            </div>}
+            {activeTool==='array'&&<div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs font-semibold text-teal-800 whitespace-nowrap">{!arraySourceId?'۱. آبجکت را انتخاب کنید':!arrayStart?'۲. نقطه شروع را بزنید':!arrayEnd?'۳. نقطه پایان را بزنید':'۴. تعداد را تنظیم کنید و تأیید بزنید'}</span>
+              <label className="text-xs">تعداد</label>
+              <button type="button" className="ub-option" onClick={()=>setArrayCount(c=>Math.max(2,c-1))}>−</button>
+              <input aria-label="تعداد Array" type="number" min={2} max={30} value={arrayCount} onChange={e=>setArrayCount(Math.max(2,Math.min(30,Number(e.target.value)||2)))} className="ub-option w-16 text-center" dir="ltr"/>
+              <button type="button" className="ub-option" onClick={()=>setArrayCount(c=>Math.min(30,c+1))}>+</button>
+              {arraySourceId&&<button className="ub-option" onClick={()=>{setArrayStart(null);setArrayEnd(null);}}>انتخاب مجدد مسیر</button>}
+            </div>}
+            {onGenerateWardrobe&&(unit.category==='wardrobe'||unit.category==='tall')&&activeTool==='select'&&!pendingEdit&&<div className="flex items-center gap-1 shrink-0">
+              <button type="button" className="ub-option" onClick={()=>setAutoOpen(v=>!v)}>طراحی خودکار</button>
+              {autoOpen&&<>
+                <select aria-label="نوع طراحی" className="ub-option" value={autoMode} onChange={e=>setAutoMode(e.target.value as typeof autoMode)}><option value="mixed">ترکیبی</option><option value="shelves">طبقات</option>{unit.category==='wardrobe'&&<><option value="long">آویز بلند</option><option value="short">دو آویز</option></>}</select>
+                <label className="text-xs whitespace-nowrap">طبقه <input aria-label="تعداد طبقه" className="ub-option w-14" type="number" min={0} max={15} value={autoShelves} onChange={e=>setAutoShelves(Math.max(0,Math.min(15,Number(e.target.value)||0)))}/></label>
+                <label className="text-xs whitespace-nowrap">کشو <input aria-label="تعداد کشو" className="ub-option w-14" type="number" min={0} max={20} value={autoDrawers} onChange={e=>setAutoDrawers(Math.max(0,Math.min(20,Number(e.target.value)||0)))}/></label>
+                <button className="ub-option ub-option-active" onClick={()=>{const res=onGenerateWardrobe(unit,{mode:unit.category==='tall'?'shelves':autoMode,shelfCount:autoShelves,drawerCount:autoDrawers,drawerHeightCm:Math.max(20,autoDrawers*18),alternative:autoAlternative});if(res.unit){stage({unit:res.unit,selection:null,preview:resolveUnit(res.unit).geometries});setAutoAlternative(v=>!v);}else setMessage(res.message);}}>پیشنهاد طرح</button>
+              </>}
+            </div>}
             {/* Case A: Empty Region Selected -> Smart 1-Tap Placement */}
-            {selectedRegion && (
+            {selectedRegion?.isLeaf && activeTool==='select' && !pendingEdit && (
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-xs font-mono tabular-nums text-slate-500 ml-1" dir="ltr">
                   {Math.round(selectedRegion.widthMm / 10)}×{Math.round(selectedRegion.heightMm / 10)}×{Math.round(selectedRegion.depthMm / 10)} cm
@@ -979,16 +970,16 @@ export function UnitBuilderV2({
                 {(
                   [
                     { id: 'shelf', label: '+ طبقه' },
-                    { id: 'thick_shelf', label: '+ ۵cm' },
+                    { id: 'thick_panel', label: '+ فریم' },
                     { id: 'split_v', label: '+ تقسیم V' },
                     { id: 'split_h', label: '+ تقسیم H' },
-                    { id: 'drawer_bank', label: '+ کشو' },
-                    { id: 'door_double', label: '+ درب' },
-                    { id: 'hanging_rod', label: '+ آویز' },
-                    { id: 'led_strip', label: '+ نور' },
+                    { id: 'drawer', label: '+ کشو' },
+                    { id: 'door', label: '+ درب' },
+                    { id: 'rod', label: '+ آویز' },
+                    { id: 'light', label: '+ نور' },
                     { id: 'arch_niche', label: '+ قوس' },
                   ] as const
-                ).map((item) => (
+                ).filter(item=>toolAllowed(unit.category,item.id)).map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -1002,7 +993,7 @@ export function UnitBuilderV2({
             )}
 
             {/* Case B: Piece Selected (Shelf, Drawer, Door, Rod, Arch) */}
-            {selectedPieceEntry && (
+            {selectedPieceEntry && (activeTool==='select'||activeTool==='move') && !pendingEdit && (
               <div className="flex items-center gap-2 shrink-0">
                 {(selectedPieceEntry.piece.type === 'shelf' ||
                   selectedPieceEntry.piece.type === 'thick_shelf' ||
@@ -1019,7 +1010,7 @@ export function UnitBuilderV2({
                           unitLabel: 'cm',
                           onApply: (cm) => {
                             commitUnit(
-                              updatePiece(unit, selectedPieceEntry.piece.id, {
+                              updatePiece(unlinkArray(unit,selectedPieceEntry.piece.id), selectedPieceEntry.piece.id, {
                                 offsetYmm: roundMm(cm * 10),
                                 offsetMode: 'locked',
                               }),
@@ -1038,7 +1029,7 @@ export function UnitBuilderV2({
                       type="button"
                       onClick={() =>
                         commitUnit(
-                          updatePiece(unit, selectedPieceEntry.piece.id, {
+                          updatePiece(unlinkArray(unit,selectedPieceEntry.piece.id), selectedPieceEntry.piece.id, {
                             offsetMode: selectedPieceEntry.piece.offsetMode === 'locked' ? 'auto' : 'locked',
                           }),
                         )
@@ -1068,7 +1059,7 @@ export function UnitBuilderV2({
                         type="button"
                         onClick={() =>
                           commitUnit(
-                            updatePiece(unit, selectedPieceEntry.piece.id, {
+                            updatePiece(unlinkArray(unit,selectedPieceEntry.piece.id), selectedPieceEntry.piece.id, {
                               construction: c,
                             }),
                           )
@@ -1085,30 +1076,15 @@ export function UnitBuilderV2({
                   </div>
                 )}
 
-                {selectedPieceEntry.piece.type === 'drawer_bank' && (
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4].map((cnt) => (
-                      <button
-                        key={cnt}
-                        type="button"
-                        onClick={() =>
-                          commitUnit(
-                            updatePiece(unit, selectedPieceEntry.piece.id, {
-                              drawerCount: cnt,
-                            }),
-                          )
-                        }
-                        className={`h-8 w-8 rounded-lg text-xs font-mono font-semibold cursor-pointer ${
-                          (selectedPieceEntry.piece.drawerCount ?? 3) === cnt
-                            ? 'bg-[#0F6B6E] text-white'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {cnt}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {selectedPieceEntry.piece.type==='drawer_bank'&&<div className="flex items-center gap-1">
+                  {[1,2,3,4,5,6].map(cnt=><button key={cnt} className={`ub-option ${selectedPieceEntry.piece.drawerCount===cnt?'ub-option-active':''}`} onClick={()=>{
+                    const height=selectedPieceEntry.piece.heightMm;
+                    if(height<cnt*80+(cnt-1)*3){setMessage('ارتفاع برای این تعداد کشو کافی نیست');return;}
+                    changePiece(selectedPieceEntry.piece.id,{drawerCount:cnt});
+                  }}>{cnt}</button>)}
+                  <button className="ub-option" onClick={()=>setKeypad({title:'ارتفاع مجموع کشوها',initialCm:selectedPieceEntry.piece.heightMm/10,minCm:Math.ceil(((selectedPieceEntry.piece.drawerCount??3)*80+6)/10),maxCm:(resolved.regions.find(r=>r.id===selectedPieceEntry.region.id)?.heightMm??selectedPieceEntry.piece.heightMm)/10-0.6,unitLabel:'cm',onApply:cm=>{changePiece(selectedPieceEntry.piece.id,{heightMm:cm*10,heightMode:'locked'});setKeypad(null);}})}>{(selectedPieceEntry.piece.heightMm/10).toFixed(1)} cm</button>
+                </div>}
+                {selectedPieceEntry.piece.type.startsWith('door_')&&['door_single','door_double','door_glass'].map((kind,i)=><button key={kind} className={`ub-option ${selectedPieceEntry.piece.type===kind?'ub-option-active':''}`} onClick={()=>changePiece(selectedPieceEntry.piece.id,{type:kind as PieceType})}>{['تک‌لنگه','دولنگه','شیشه‌ای'][i]}</button>)}
 
                 {/* Material Swatches */}
                 <div className="flex items-center gap-1">
@@ -1122,7 +1098,7 @@ export function UnitBuilderV2({
                         title={m.nameFa}
                         aria-label={`متریال ${m.nameFa}`}
                         onClick={() =>
-                          commitUnit(updatePiece(unit, selectedPieceEntry.piece.id, { materialId: mid }))
+                          commitUnit(updatePiece(unlinkArray(unit,selectedPieceEntry.piece.id), selectedPieceEntry.piece.id, { materialId: mid }))
                         }
                         className={`w-6 h-6 rounded-full border cursor-pointer transition-transform ${
                           active ? 'border-[#0F6B6E] ring-2 ring-[#0F6B6E]/40 scale-110' : 'border-slate-300'
@@ -1133,16 +1109,9 @@ export function UnitBuilderV2({
                   })}
                 </div>
 
-                {(selectedPieceEntry.piece.type === 'shelf' ||
-                  selectedPieceEntry.piece.type === 'thick_shelf') && (
-                  <button
-                    type="button"
-                    onClick={() => commitUnit(createShelfArray(unit, selectedPieceEntry.piece.id, 4))}
-                    className="h-9 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap"
-                  >
-                    تکثیر ۴
-                  </button>
-                )}
+                {selectedPieceEntry.piece.type==='frame'&&FRAME_WIDTH_OPTIONS.map(cm=><button key={cm} className={`ub-option ${selectedPieceEntry.piece.frameWidthMm===cm*10?'ub-option-active':''}`} onClick={()=>{const rb=resolved.regions.find(r=>r.id===selectedPieceEntry.region.id);if(!rb)return;const res=setRegionFrame(unit,rb.id,[selectedPieceEntry.piece.frameSide??'left'],cm*10);if(res.pieceId)stage({unit:res.nextUnit,selection:{kind:'piece',id:res.pieceId,regionId:rb.id},preview:resolveUnit(res.nextUnit).geometries.filter(g=>g.logicalId===res.pieceId)});else setMessage('عرض فریم در این دهانه جا نمی‌شود');}}>{cm} cm</button>)}
+                {arraySource(unit,selection?.id)&&<button className="ub-option" onClick={()=>activateTool('array')}>{activeGroup?'ویرایش Array':'Array'}</button>}
+                {activeGroup&&<button className="ub-option" onClick={()=>commitUnit(unlinkArray(unit,selection!.id))}>آزاد کردن تکثیر</button>}
 
                 <button
                   type="button"
@@ -1156,7 +1125,7 @@ export function UnitBuilderV2({
             )}
 
             {/* Case C: Divider Selected */}
-            {selectedDividerHost?.split && (
+            {selectedDividerHost?.split && activeTool==='select' && !pendingEdit && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -1170,7 +1139,7 @@ export function UnitBuilderV2({
                       onApply: (cm) => {
                         commitUnit(
                           updateDividerPosition(
-                            unit,
+                            unlinkArray(unit, selectedDividerHost.split!.dividerId),
                             selectedDividerHost.split!.dividerId,
                             cm * 10,
                             'locked',
@@ -1186,6 +1155,8 @@ export function UnitBuilderV2({
                   {(selectedDividerHost.split.positionMm / 10).toFixed(1)} cm
                 </button>
 
+                {arraySource(unit,selection?.id)&&<button className="ub-option" onClick={()=>activateTool('array')}>{activeGroup?'ویرایش Array':'Array'}</button>}
+                {activeGroup&&<button className="ub-option" onClick={()=>commitUnit(unlinkArray(unit,selection!.id))}>آزاد کردن تکثیر</button>}
                 <button
                   type="button"
                   onClick={() => handleEraseTarget(selection)}
@@ -1197,12 +1168,14 @@ export function UnitBuilderV2({
             )}
 
             {/* Case D: Structural Panel Selected */}
-            {selectedPanelCut && (
+            {selectedPanelCut && activeTool==='select' && !pendingEdit && (
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-mono tabular-nums text-slate-600" dir="ltr">
                   {selectedPanelCut.lengthMm} × {selectedPanelCut.widthMm} × {selectedPanelCut.thicknessMm} mm
                 </span>
                 <span className="text-xs text-slate-500">· {selectedPanelCut.joineryNote}</span>
+                {selection?.kind==='extra'&&arraySource(unit,selection.id)&&<button className="ub-option" onClick={()=>activateTool('array')}>{activeGroup?'ویرایش Array':'Array'}</button>}
+                {selection?.kind==='extra'&&activeGroup&&<button className="ub-option" onClick={()=>commitUnit(unlinkArray(unit,selection.id))}>آزاد کردن تکثیر</button>}
                 {selection?.kind === 'extra' && (
                   <button
                     type="button"
@@ -1216,7 +1189,7 @@ export function UnitBuilderV2({
             )}
 
             {/* Case E: Default Unit Parameters */}
-            {!selectedRegion && !selectedPieceEntry && !selectedDividerHost && !selectedPanelCut && activeTool !== 'draw' && activeTool !== 'array' && (
+            {!selectedRegion && !selectedPieceEntry && !selectedDividerHost && !selectedPanelCut && activeTool==='select' && !pendingEdit && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -1362,10 +1335,19 @@ export function UnitBuilderV2({
         )}
       </section>
 
+      {(hasOperation||message||arrayResult?.message)&&<div className="ub-actionbar bg-white border-t border-slate-200 px-3 flex items-center gap-2 shrink-0" role="status">
+        <span className="text-xs text-slate-700 flex-1 min-w-0">{message||arrayResult?.message||(pendingEdit?'پیش‌نمایش آماده است':pendingDraw?'ترسیم آماده است':activeTool==='array'?'مسیر و تعداد را مشخص کنید':'')}</span>
+        {hasOperation&&<>
+          <button type="button" className="ub-option" onClick={()=>{clearOperation();setActiveTool('select');}}>لغو</button>
+          <button type="button" disabled={!canCommit&&!pendingDraw} className="ub-option ub-option-active disabled:opacity-40" onClick={pendingDraw?handleConfirmPendingDraw:confirmEdit}>تأیید</button>
+        </>}
+        {!hasOperation&&<button className="ub-option" onClick={()=>setMessage('')}>بستن</button>}
+      </div>}
+
       {/* 4. Bottom Tablet-First Compact Toolbar */}
       <nav
         aria-label="نوار ابزار طراحی"
-        className="h-[68px] px-2 bg-white border-t border-slate-200 flex items-center justify-start md:justify-center gap-1 overflow-x-auto cad-scroll shrink-0"
+        className="ub-toolbar bg-white border-t border-slate-200 flex items-center gap-1 overflow-x-auto cad-scroll shrink-0"
       >
         {toolbarItems.map((item, idx) => {
           const prevGroup = idx > 0 ? toolbarItems[idx - 1].group : item.group;
@@ -1377,32 +1359,7 @@ export function UnitBuilderV2({
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTool(item.id);
-                  if (item.id !== 'draw') {
-                    setChainAnchor(null);
-                    setPendingDraw(null);
-                  }
-                  if (item.id !== 'align_s') setAlignSourceId(null);
-                  if (item.id !== 'ruler') {
-                    setRuler(null);
-                    setRulerFirst(null);
-                  }
-                  if (
-                    item.id === 'draw' ||
-                    item.id === 'move' ||
-                    item.id === 'split_v' ||
-                    item.id === 'split_h' ||
-                    item.id === 'shelf' ||
-                    item.id === 'thick_panel' ||
-                    item.id === 'rod'
-                  ) {
-                    if (viewFace === 'front' && unit.rootRegion.split && item.id !== 'move') {
-                      setViewFace('section');
-                    }
-                    setMobilePane('2d');
-                  }
-                }}
+                onClick={()=>activateTool(item.id)}
                 aria-label={item.label}
                 aria-pressed={isActive}
                 className={`min-w-[54px] h-[52px] px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors shrink-0 cursor-pointer ${
@@ -1445,7 +1402,7 @@ export function UnitBuilderV2({
         resolved={resolved}
         selectedLogicalId={selection?.id ?? null}
         onSelectPart={(logicalId) => {
-          setSelection({ kind: 'panel', id: logicalId });
+          setSelection(logicalSelection(unit,logicalId,{kind:'panel',id:logicalId}));
           setCutMasterOpen(false);
         }}
         onClose={() => setCutMasterOpen(false)}
@@ -1468,3 +1425,4 @@ export function UnitBuilderV2({
 }
 
 export default UnitBuilderV2;
+

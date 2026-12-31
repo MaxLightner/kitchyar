@@ -1,3 +1,4 @@
+import { frameMiterGeometry } from './geometryFactory';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -529,6 +530,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           });
           archGeo.translate(0, 0, -sz / 2);
           mesh = new THREE.Mesh(archGeo, getPbrMat(g.materialId, false, true));
+        } else if (g.miterPolygonXZ) {
+          mesh=new THREE.Mesh(frameMiterGeometry(g,MM_TO_M)!,getPbrMat(g.materialId));
         } else if ((g.slopeLeftDeltaMm ?? 0) > 0.5 || (g.slopeRightDeltaMm ?? 0) > 0.5) {
           // Real dual-corner sloped geometry: parallelogram for top panel, trapezoid for back/divider
           const slL = (g.slopeLeftDeltaMm ?? 0) * MM_TO_M;
@@ -762,7 +765,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
           geo = new THREE.ExtrudeGeometry(shape, { depth: sz, bevelEnabled: false, curveSegments: 20 });
           geo.translate(0, 0, -sz / 2);
         } else {
-          geo = new THREE.BoxGeometry(sx, sy, sz);
+          geo = frameMiterGeometry(g,MM_TO_M)??new THREE.BoxGeometry(sx, sy, sz);
         }
 
         const m = new THREE.Mesh(geo, previewFillMat);
@@ -817,13 +820,22 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     const pointer = new THREE.Vector2();
     let downX = 0;
     let downY = 0;
+    let tapPointer:number|null=null;
+    const pointers=new Set<number>();
 
     const onPointerDown = (e: PointerEvent) => {
+      pointers.add(e.pointerId);
+      if(pointers.size!==1){tapPointer=null;return;}
+      tapPointer=e.pointerId;
       downX = e.clientX;
       downY = e.clientY;
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      const isTap=tapPointer===e.pointerId&&pointers.size===0;
+      tapPointer=null;
+      if(!isTap)return;
       const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (moved > 6) return; // User was orbiting camera, not tapping
 
@@ -868,7 +880,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    const onPointerCancel=(e:PointerEvent)=>{pointers.delete(e.pointerId);tapPointer=null;};
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel',onPointerCancel);
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -933,6 +947,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel',onPointerCancel);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       clearGroup(unitGroup);
@@ -1006,14 +1021,14 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
       )}
 
       {/* Minimal top-corner floating controls (solid rgba, NO backdrop-filter over WebGL!) */}
-      <div className="absolute top-2.5 right-2.5 flex items-center gap-1 z-10">
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-white/95 border border-slate-200/90 shadow-sm">
+      <div className="absolute top-2.5 right-2.5 left-14 flex justify-end items-center gap-1 z-10 pointer-events-none">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-white/95 border border-slate-200/90 shadow-sm max-w-full overflow-x-auto pointer-events-auto">
           {presets.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => onRequestPreset?.(p.id)}
-              className={`px-2.5 h-8 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2.5 h-10 shrink-0 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 cameraPreset === p.id
                   ? 'bg-[#0F6B6E] text-white'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -1040,3 +1055,4 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({
     </div>
   );
 };
+
