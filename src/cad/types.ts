@@ -248,6 +248,7 @@ export interface IslandEdgeSpec {kind:IslandEdgeKind;extensionCm?:number}
 export interface IslandSettings {groupId:string;overhangCm:number;waterfallLeft:boolean;waterfallRight:boolean;finished:boolean;attached?:{wallId:string;boxId:string;side:'left'|'right';mode?:'side'|'return'};secondary?:boolean;sideDecor?:boolean;edges?:Partial<Record<IslandEdge,IslandEdgeSpec>>;edgeModule?:{parentWallId:string;edge:IslandEdge};frontBackup?:{boxId:string;doors:DoorUnit[];handles:CabinetBox['handles'];shelves:CabinetBox['shelves'];unitDividers:number[];units?:CabinetUnit[];liveUnitLayout?:boolean;decor?:CabinetDecor}[]}
 export interface DecorObject {id:string;boxId:string;xCm:number;zCm:number;yCm:number;kind:DecorKind;assetId?:string;rotation?:number;mirrored?:boolean;surface:'countertop'|'shelf'|'floor';color:string}
 export interface CabinetBox {
+  workshopAssembly?: import("../components/workshop/cad/types").UnitAssembly;
   unitCompositions?: import("./unitComposition").UnitComposition[];
   decor?:CabinetDecor;
   id: string;
@@ -491,6 +492,7 @@ export interface ArCalibrationState {
 }
 
 export interface ProjectState {
+  workshopUnits?: import("../components/workshop/cad/types").UnitAssembly[];
   ceiling?: import("./ceiling").KitchenCeiling;
   kitchenRegion?: import("./kitchenRegion").KitchenRegion;
   walls: Wall[];

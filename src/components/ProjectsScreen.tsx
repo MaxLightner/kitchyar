@@ -10,6 +10,7 @@ interface ProjectsScreenProps {
   projects: SavedProjectRecord[];
   activeProjectId: string | null;
   onBackToWelcome: () => void;
+  onOpenPriceList:()=>void;
   onOpenProject: (id: string, mode: '2d' | '3d' | 'ar') => void;
   onCreateProject: (mode: '2d' | '3d' | 'ar', preset?: PresetMode) => void;
   onCreateRevision: (id: string) => void;
@@ -76,7 +77,7 @@ function PlanThumbnail({ record }: { record: SavedProjectRecord }) {
 }
 
 export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
-  projects, activeProjectId, onBackToWelcome, onOpenProject, onCreateProject,
+  projects, activeProjectId, onBackToWelcome, onOpenPriceList, onOpenProject, onCreateProject,
   onCreateRevision, onSettingsProject, onRenameProject, onDeleteProject, onExportProjectRecord, onImportProjectFile,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -141,7 +142,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
             className="h-10 px-3 rounded-lg border border-slate-300 text-sm font-bold inline-flex items-center gap-2">
             <ArrowRight className="w-4 h-4" /> صفحه اصلی
           </button>
-          <h1 className="text-base font-black">پروژه‌های من</h1>
+          <h1 className="text-base font-black">پروژه‌های من</h1><button type="button" data-testid="open-price-list" onClick={onOpenPriceList} className="h-11 px-5 rounded-lg bg-indigo-600 text-white text-base font-black">لیست قیمت</button>
         </div>
         <div className="flex items-center gap-2">
           <input ref={importRef} type="file" accept=".json" className="hidden" onChange={e=>{

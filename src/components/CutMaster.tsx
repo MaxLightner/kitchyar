@@ -1,6 +1,7 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {ArrowLeft,Copy,MousePointer2,Move,RotateCw,Trash2,Undo2,Redo2,Magnet,Download,Plus,Maximize2,ZoomIn,Scissors,Mic,MicOff,GripHorizontal,Pencil,Calculator,Lock,ArrowLeftRight,ChevronLeft,ChevronRight,LayoutGrid} from 'lucide-react';
 import {collectCutMasterParts} from '../cad/cutMasterIds';
+import {cutFingerprint,cutGroupId,cutStorageBase,cutLayoutStamp} from '../cad/projectCutReport';
 import type {ProjectState,SelectionMode} from '../cad/types';
 import {type CutLayout,type CutPiece,outside,legal,settle,snap,settleGroup,snapGroup,sheetClearances,validLayout,cutPdf,CUT_EDGES,CUT_OPERATIONS,type CutEdge,type CutOperation,operationTotals,cutRowId,cutRows,canonicalCutPiece,orientCutPiece,normalizeCutOperations,toggleCutOperation,rotateCutPiece,grooveFits,GROOVE_OFFSET_MM,GROOVE_WIDTH_MM,sheetOf,sheetCount,smartCutRows,alignGrain,stockGrain} from '../cad/cutMaster';
 import {solveWithPackingSolver} from '../cad/packingSolver';
@@ -124,21 +125,27 @@ function PiecePreview({piece,onResize,operation,onOperation,onGrain,offset,blade
 type Material={id:string;name:string};
 const defaultMaterials:Material[]=[{id:'default',name:'ورق MDF'},{id:'wood',name:'MDF طرح چوب'},{id:'gloss',name:'هایگلاس'},{id:'back',name:'فیبر پشتی'}];
 export function CutMaster({onClose,projectId,project,onProductionAdjustment}:{onClose:()=>void;projectId:string;project:ProjectState;onProductionAdjustment?:(next:ProjectState)=>void}){
- const base='kitchyar-cut-v1:'+projectId,materialKey=base+':materials';
+ const base=cutStorageBase(projectId),materialKey=base+':materials';
  const [materials,setMaterials]=useState<Material[]>(()=>{try{const v=JSON.parse(localStorage.getItem(materialKey)||'null');if(Array.isArray(v)&&v.length&&v.every(m=>typeof m.id==='string'&&typeof m.name==='string'))return v;}catch{}return defaultMaterials;});
  const [active,setActive]=useState(()=>{try{return localStorage.getItem(base+':active-material')||'default';}catch{return 'default';}});
  const [importVersion,setImportVersion]=useState(0);
+ const [refreshRequest,setRefreshRequest]=useState(0);
+ const lastRefresh=useRef(0);
  useEffect(()=>{
    const parts=collectCutMasterParts(project);
-   const fingerprint=JSON.stringify(parts.map(p=>[p.id,p.widthMm,p.heightMm,p.thicknessMm,p.grain,p.operations,p.grooves,p.miterAngle,p.profileMm]));
+   const fingerprint=cutFingerprint(parts);
    const signatureKey=base+':project-parts-v4';
-   try{if(localStorage.getItem(signatureKey)===fingerprint)return;}catch{}
+   const forced=lastRefresh.current!==refreshRequest;lastRefresh.current=refreshRequest;
+   try{if(!forced&&localStorage.getItem(signatureKey)===fingerprint)return;}catch{}
    const groups=new Map<string,typeof parts>();
-   for(const p of parts){const id='cad-'+p.materialSig+'-'+p.thicknessMm;const items=groups.get(id)||[];items.push(p);groups.set(id,items);}
-   const generated:Material[]=[];
+   for(const p of parts){const id=cutGroupId(p);const items=groups.get(id)||[];items.push(p);groups.set(id,items);}
+   const generated:Material[]=[];let saved=true;
    for(const [id,items] of groups){
      generated.push({id,name:items[0].materialSig+' / '+items[0].thicknessMm+' mm'});
-     const old=read(base+':'+id),layout:CutLayout={...old,pieces:[],hasGrain:items.some(p=>p.grain!=='none'),packingCertificate:undefined};
+     const old=read(base+':'+id),sourceFingerprint=cutFingerprint(items);
+     // Preserve optimized/manual layouts of unchanged material groups when another group changes.
+     if(!forced&&old.sourceFingerprint===sourceFingerprint&&old.pieces.length===items.length)continue;
+     const layout:CutLayout={...old,sourceFingerprint,pieces:[],hasGrain:items.some(p=>p.grain!=='none'),packingCertificate:undefined,smartLayoutStamp:undefined};
      const rowIds=new Map<string,number>();
      for(const [i,p] of items.entries()){
        const key=[p.widthMm,p.heightMm,p.grain,p.category,JSON.stringify(p.operations),JSON.stringify(p.grooves),p.miterAngle,JSON.stringify(p.profileMm)].join(':');
@@ -146,18 +153,18 @@ export function CutMaster({onClose,projectId,project,onProductionAdjustment}:{on
        const piece:CutPiece={id:i+1,rowId,x:0,y:0,w:p.widthMm,h:p.heightMm,grain:p.grain==='none'?undefined:p.grain,sourcePartId:p.id,label:p.label,operations:p.operations,grooves:p.grooves,miterAngle:p.miterAngle,materialSig:p.materialSig,thicknessMm:p.thicknessMm,profileMm:p.profileMm};
        layout.pieces.push(placeNewPiece(piece,layout));
      }
-     try{localStorage.setItem(base+':'+id,JSON.stringify(layout));}catch{}
+     try{localStorage.setItem(base+':'+id,JSON.stringify(layout));}catch{saved=false;}
    }
    setMaterials(prev=>[...generated,...prev.filter(m=>!m.id.startsWith('cad-'))]);
    if(generated.length)setActive(generated[0].id);
    setImportVersion(v=>v+1);
-   try{localStorage.setItem(signatureKey,fingerprint);}catch{}
- },[project,base]);
+   try{if(saved)localStorage.setItem(signatureKey,fingerprint);}catch{}
+ },[project,base,refreshRequest]);
   const selected=materials.find(m=>m.id===active)||materials[0];
  useEffect(()=>{try{localStorage.setItem(materialKey,JSON.stringify(materials));localStorage.setItem(base+':active-material',selected.id);}catch{}},[materials,selected.id,materialKey,base]);
  const addMaterial=()=>{const name=window.prompt('نام جنس ورق جدید')?.trim();if(!name)return;const id='m-'+crypto.randomUUID();setMaterials(v=>[...v,{id,name}]);setActive(id);};
  const renameMaterial=()=>{const name=window.prompt('نام جنس ورق',selected.name)?.trim();if(name)setMaterials(v=>v.map(m=>m.id===selected.id?{...m,name}:m));};
- return <CutMaterialEditor key={selected.id+":"+importVersion} storageKey={selected.id==='default'?base:base+':'+selected.id} onClose={onClose} material={selected} materials={materials} onMaterial={setActive} onAddMaterial={addMaterial} onRenameMaterial={renameMaterial} onOptimize={onProductionAdjustment&&selected.id.startsWith('cad-')?(layout)=>{
+ return <CutMaterialEditor key={selected.id+":"+importVersion} storageKey={selected.id==='default'?base:base+':'+selected.id} onClose={onClose} onRefreshParts={()=>{if(window.confirm('محاسبه مجدد، چیدمان گروه‌های متریال پروژه را بازسازی می‌کند. ادامه می‌دهید؟')){localStorage.removeItem(base+':project-parts-v4');setRefreshRequest(v=>v+1);}}} material={selected} materials={materials} onMaterial={setActive} onAddMaterial={addMaterial} onRenameMaterial={renameMaterial} onOptimize={onProductionAdjustment&&selected.id.startsWith('cad-')?(layout)=>{
    const result=findProductionAdjustment(project,layout,selected.id);
    if(!result)return 'در محدودهٔ مجاز، کاهش تعداد ورق پیدا نشد.';
    const explanation=result.description+'؛ '+(Number.isFinite(result.before)?result.before+' ← '+result.after+' ورق':'قابل برش در '+result.after+' ورق')+'؛ تغییر فقط در قطعات تولیدی است. استحکام و اتصالات را قبل از تأیید بررسی کنید.';
@@ -165,7 +172,7 @@ export function CutMaster({onClose,projectId,project,onProductionAdjustment}:{on
    return 'تغییر اعمال نشد.';
  }:undefined}/>;
 }
-function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onAddMaterial,onRenameMaterial,onOptimize}:{onClose:()=>void;storageKey:string;material:Material;materials:Material[];onMaterial:(id:string)=>void;onAddMaterial:()=>void;onRenameMaterial:()=>void;onOptimize?:(layout:CutLayout)=>string}){
+function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onAddMaterial,onRenameMaterial,onOptimize,onRefreshParts}:{onClose:()=>void;onRefreshParts:()=>void;storageKey:string;material:Material;materials:Material[];onMaterial:(id:string)=>void;onAddMaterial:()=>void;onRenameMaterial:()=>void;onOptimize?:(layout:CutLayout)=>string}){
  const key=storageKey;
  const [l,setL]=useState(()=>read(key)),[undo,setUndo]=useState<CutLayout[]>([]),[redo,setRedo]=useState<CutLayout[]>([]);
  const [ids,setIds]=useState<number[]>([]),[mode,setMode]=useState<SelectionMode>('single'),[tool,setTool]=useState<'select'|'move'|'copy'>('select'),[snapping,setSnapping]=useState(true);
@@ -208,7 +215,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
  const touches=useRef(new Map<number,Pt>()),pinch=useRef<{d:number;z:number}|null>(null);
  const picked=l.pieces.filter(p=>ids.includes(p.id)),selected=picked.length===1?picked[0]:picked.length&&picked.every(p=>cutRowId(p)===cutRowId(picked[0]))?picked[0]:undefined;
  const selectRow=(id:number)=>{const parts=l.pieces.filter(p=>cutRowId(p)===id);setIds(parts.map(p=>p.id));if(parts.length&&!parts.some(p=>sheetOf(p)===currentPage))goPage(sheetOf(parts[0]));};
- const commit=(next:CutLayout,keepCertificate=false)=>{setUndo(u=>[...u.slice(-79),l]);setRedo([]);setL(keepCertificate?next:{...next,packingCertificate:undefined});};
+ const commit=(next:CutLayout,keepCertificate=false)=>{setUndo(u=>[...u.slice(-79),l]);setRedo([]);setL(keepCertificate?{...next,smartLayoutStamp:cutLayoutStamp(next)}:{...next,packingCertificate:undefined,smartLayoutStamp:undefined});};
  const replace=(ps:CutPiece[])=>{
    const map=new Map(ps.map(p=>[p.id,p])),changed=new Map<number,CutPiece>();
    for(const p of ps){const old=l.pieces.find(q=>q.id===p.id);if(old&&(p.w!==old.w||p.h!==old.h||JSON.stringify(p.operations)!==JSON.stringify(old.operations)||p.grain!==old.grain))changed.set(cutRowId(p),canonicalCutPiece(p));}
@@ -340,7 +347,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
  const deleteButton=(key:string,label:string,action:()=>void)=> <button type="button" data-delete-key={key} aria-label={armedDelete===key?'تأیید '+label:label} title={armedDelete===key?'برای حذف دوباره کلیک کنید':label} className={'inline-flex h-10 w-10 items-center justify-center rounded transition '+(armedDelete===key?'bg-red-600 text-white':'text-red-600 hover:bg-red-100')} onClick={e=>{e.stopPropagation();confirmDelete(key,action);}}><Trash2 size={armedDelete===key?30:20}/></button>;
  const changeGroove=(field:'grooveOffset'|'grooveWidth',v:string)=>{const n=Number(latin(v));if(Number.isFinite(n)&&n>0&&n<=1000)commit({...l,[field]:n});};
  return <section className="absolute inset-0 z-[80] bg-slate-50 flex flex-col text-slate-800" data-testid="cut-master" dir="rtl">
- <header className="flex flex-wrap items-center gap-1 px-2 py-1 bg-white border-b border-slate-200 shrink-0"><button className={btn} onClick={onClose}><ArrowLeft size={18}/> بازگشت</button><span className="inline-flex items-center gap-2 font-bold text-sm shrink-0 px-2"><Scissors size={19} className="text-indigo-600"/> Cut Master</span><button className={btn} onClick={undoOne} disabled={!undo.length} title="بازگشت"><Undo2 size={18}/></button><button className={btn} onClick={redoOne} disabled={!redo.length} title="تکرار"><Redo2 size={18}/></button><button className={btn+' ms-auto'} disabled={!!ghost||!validLayout(l)} onClick={exportPdf}><Download size={18}/> PDF</button><div ref={calcBox} className="relative shrink-0">
+ <header className="flex flex-wrap items-center gap-1 px-2 py-1 bg-white border-b border-slate-200 shrink-0"><button className={btn} onClick={onClose}><ArrowLeft size={18}/> بازگشت</button><span className="inline-flex items-center gap-2 font-bold text-sm shrink-0 px-2"><Scissors size={19} className="text-indigo-600"/> Cut Master</span><button className={btn} onClick={onRefreshParts} disabled={arranging}><Calculator size={17}/> محاسبه مجدد قطعات</button><button className={btn} onClick={undoOne} disabled={!undo.length} title="بازگشت"><Undo2 size={18}/></button><button className={btn} onClick={redoOne} disabled={!redo.length} title="تکرار"><Redo2 size={18}/></button><button className={btn+' ms-auto'} disabled={!!ghost||!validLayout(l)} onClick={exportPdf}><Download size={18}/> PDF</button><div ref={calcBox} className="relative shrink-0">
  <button type="button" className={rail(calcOpen)} aria-label="ماشین حساب صوتی" title="ماشین حساب صوتی" onClick={()=>{if(calcOpen){stopVoice();setCalcOpen(false);}else{setCalcOpen(true);setCalcResult(null);startVoice({field:'calculator'});}}}><Calculator size={19}/></button>
  {calcOpen&&<div dir="rtl" className="absolute left-0 top-full mt-1 z-[100] min-w-[190px] rounded-lg border border-slate-300 bg-white p-3 text-center shadow-xl" role="dialog" aria-label="ماشین حساب صوتی">
   <button type="button" title="محاسبه صوتی دوباره" className="mx-auto mb-1 inline-flex items-center justify-center rounded p-1 text-indigo-700" onClick={()=>startVoice({field:'calculator'})}><Mic size={19} className={listening?'animate-pulse text-red-600':''}/></button>
@@ -408,7 +415,7 @@ function CutMaterialEditor({onClose,storageKey,material,materials,onMaterial,onA
      </div>
      <div className="flex flex-wrap items-center gap-1 text-sm"><span>{count} ورق · بهره‌وری {Math.round(utilization*100)}٪</span><label>حاشیه <input aria-label="حاشیه ورق" className="w-12 rounded border text-center h-8" inputMode="numeric" key={l.trim??0} defaultValue={l.trim??0} onBlur={e=>commit({...l,trim:num(e.target.value,0)})}/> mm</label><button className={btn} onClick={runArrange} disabled={arranging||!l.pieces.length}><LayoutGrid size={16}/> چیدمان خودکار</button></div>
      {arrangeMessage&&<div role="status" className="text-sm text-slate-700">{arrangeMessage}</div>}
-     {l.packingCertificate&&<div className="text-xs text-emerald-700">موتور PackingSolver · درخت برش ثبت شد</div>}
+     {l.packingCertificate&&l.smartLayoutStamp===cutLayoutStamp(l)?<div className="text-xs text-emerald-700">موتور PackingSolver · درخت برش ثبت شد</div>:l.pieces.length>0&&<div role="status" className="text-xs font-bold text-amber-700">چیدمان هوشمند این متریال هنوز انجام نشده؛ تعداد ورق موقت است.</div>}
      {voiceMessage&&!calcOpen&&<div role="status" className="text-sm text-red-700 shrink-0 truncate" title={voiceMessage}>{voiceMessage}</div>}
      <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
        <div className="sticky top-0 z-10 bg-white">

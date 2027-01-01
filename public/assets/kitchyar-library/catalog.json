@@ -1,0 +1,4878 @@
+{
+  "schema_version": "1.0.0",
+  "package_name": "KitchyAR-Asset-Library",
+  "target_stack": [
+    "React",
+    "TypeScript",
+    "Three.js",
+    "WebAR"
+  ],
+  "units": {
+    "models": "meters",
+    "dimensions_metadata": "millimeters",
+    "texture_coverage": "meters"
+  },
+  "summary": {
+    "mdf_count": 40,
+    "backsplash_count": 25,
+    "countertop_count": 15,
+    "handle_glb_count": 26,
+    "handle_total_entries": 27,
+    "handle_finishes_count": 7
+  },
+  "handle_finishes": [
+    {
+      "id": "matte_black",
+      "name_fa": "مشکی مات",
+      "name_en": "Matte Black",
+      "hex": "#1c1d20",
+      "rgb": [
+        0.11,
+        0.114,
+        0.125
+      ],
+      "metalness": 0.35,
+      "roughness": 0.72,
+      "coating": "پودری الکترواستاتیک مات"
+    },
+    {
+      "id": "brushed_steel",
+      "name_fa": "استیل برس‌خورده",
+      "name_en": "Brushed Stainless Steel",
+      "hex": "#c4c8ce",
+      "rgb": [
+        0.77,
+        0.785,
+        0.81
+      ],
+      "metalness": 0.92,
+      "roughness": 0.32,
+      "coating": "استیل خش‌دار (ساتن)"
+    },
+    {
+      "id": "polished_chrome",
+      "name_fa": "کروم براق",
+      "name_en": "Polished Chrome",
+      "hex": "#e4e8ee",
+      "rgb": [
+        0.895,
+        0.91,
+        0.935
+      ],
+      "metalness": 1.0,
+      "roughness": 0.06,
+      "coating": "آبکاری کروم آینه‌ای"
+    },
+    {
+      "id": "matte_gold",
+      "name_fa": "طلایی مات",
+      "name_en": "Matte Gold",
+      "hex": "#d4af5a",
+      "rgb": [
+        0.83,
+        0.686,
+        0.353
+      ],
+      "metalness": 0.9,
+      "roughness": 0.34,
+      "coating": "آنادایز / PVD طلایی مات"
+    },
+    {
+      "id": "brass",
+      "name_fa": "برنجی",
+      "name_en": "Satin Brass",
+      "hex": "#b89342",
+      "rgb": [
+        0.72,
+        0.576,
+        0.26
+      ],
+      "metalness": 0.94,
+      "roughness": 0.24,
+      "coating": "برنج برس‌خورده لاک‌خورده"
+    },
+    {
+      "id": "rose_gold",
+      "name_fa": "رزگلد",
+      "name_en": "Rose Gold",
+      "hex": "#d89b88",
+      "rgb": [
+        0.847,
+        0.608,
+        0.533
+      ],
+      "metalness": 0.92,
+      "roughness": 0.22,
+      "coating": "PVD رزگلد"
+    },
+    {
+      "id": "matte_white",
+      "name_fa": "سفید مات",
+      "name_en": "Matte White",
+      "hex": "#f2f2ef",
+      "rgb": [
+        0.95,
+        0.95,
+        0.937
+      ],
+      "metalness": 0.05,
+      "roughness": 0.58,
+      "coating": "رنگ کوره‌ای سفید مات"
+    }
+  ],
+  "assets": {
+    "mdf": [
+      {
+        "id": "mdf_oak_01",
+        "type": "mdf",
+        "name_fa": "بلوط جنگلی ۹۹۲۱",
+        "name_en": "Woodland Oak 9921",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "9921",
+        "code_status": "verified_catalog",
+        "category": "wood_oak",
+        "category_fa": "چوب بلوط",
+        "substrate_and_coating": "MDF ملامینه بافت‌دار",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.68,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_oak_01.webp",
+          "normal": "textures/mdf/mdf_oak_01_normal.webp",
+          "roughness": "textures/mdf/mdf_oak_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_oak_01.webp"
+        },
+        "file_size_kb": 18.1,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_oak_02",
+        "type": "mdf",
+        "name_fa": "بلوط طبیعی ۳۹۷",
+        "name_en": "Natural Oak 397",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "397",
+        "code_status": "verified_catalog",
+        "category": "wood_oak",
+        "category_fa": "چوب بلوط",
+        "substrate_and_coating": "MDF روکش PVC / ملامینه",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.58,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_oak_02.webp",
+          "normal": "textures/mdf/mdf_oak_02_normal.webp",
+          "roughness": "textures/mdf/mdf_oak_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_oak_02.webp"
+        },
+        "file_size_kb": 16.9,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_oak_03",
+        "type": "mdf",
+        "name_fa": "بلوط عسلی",
+        "name_en": "Honey Oak",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "312-S",
+        "code_status": "representative_series",
+        "category": "wood_oak",
+        "category_fa": "چوب بلوط",
+        "substrate_and_coating": "MDF ملامینه برجسته",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.66,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_oak_03.webp",
+          "normal": "textures/mdf/mdf_oak_03_normal.webp",
+          "roughness": "textures/mdf/mdf_oak_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_oak_03.webp"
+        },
+        "file_size_kb": 17.5,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_oak_04",
+        "type": "mdf",
+        "name_fa": "بلوط دودی",
+        "name_en": "Smoked Oak",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-1405",
+        "code_status": "representative_series",
+        "category": "wood_oak",
+        "category_fa": "چوب بلوط",
+        "substrate_and_coating": "MDF ملامینه سینکرونایز",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.7,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_oak_04.webp",
+          "normal": "textures/mdf/mdf_oak_04_normal.webp",
+          "roughness": "textures/mdf/mdf_oak_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_oak_04.webp"
+        },
+        "file_size_kb": 15.0,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_walnut_01",
+        "type": "mdf",
+        "name_fa": "گردویی روشن لیون ۳۳۱۱",
+        "name_en": "Light Lyon Walnut 3311",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "3311",
+        "code_status": "verified_catalog",
+        "category": "wood_walnut",
+        "category_fa": "چوب گردو",
+        "substrate_and_coating": "MDF ملامینه بافت‌دار",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.65,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_walnut_01.webp",
+          "normal": "textures/mdf/mdf_walnut_01_normal.webp",
+          "roughness": "textures/mdf/mdf_walnut_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_walnut_01.webp"
+        },
+        "file_size_kb": 16.8,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_walnut_02",
+        "type": "mdf",
+        "name_fa": "گردویی تیره کلاسیک",
+        "name_en": "Classic Dark Walnut",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "418-S",
+        "code_status": "representative_series",
+        "category": "wood_walnut",
+        "category_fa": "چوب گردو",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.64,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_walnut_02.webp",
+          "normal": "textures/mdf/mdf_walnut_02_normal.webp",
+          "roughness": "textures/mdf/mdf_walnut_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_walnut_02.webp"
+        },
+        "file_size_kb": 14.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_walnut_03",
+        "type": "mdf",
+        "name_fa": "گردو آمریکایی",
+        "name_en": "American Walnut",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-1502",
+        "code_status": "representative_series",
+        "category": "wood_walnut",
+        "category_fa": "چوب گردو",
+        "substrate_and_coating": "MDF روکش ملامینه برجسته",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.54,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_walnut_03.webp",
+          "normal": "textures/mdf/mdf_walnut_03_normal.webp",
+          "roughness": "textures/mdf/mdf_walnut_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_walnut_03.webp"
+        },
+        "file_size_kb": 17.3,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_walnut_04",
+        "type": "mdf",
+        "name_fa": "گردویی گرم مدرن",
+        "name_en": "Warm Modern Walnut",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "384-S",
+        "code_status": "representative_series",
+        "category": "wood_walnut",
+        "category_fa": "چوب گردو",
+        "substrate_and_coating": "MDF ملامینه نیمه‌مات",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.56,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_walnut_04.webp",
+          "normal": "textures/mdf/mdf_walnut_04_normal.webp",
+          "roughness": "textures/mdf/mdf_walnut_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_walnut_04.webp"
+        },
+        "file_size_kb": 17.1,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_lightwood_01",
+        "type": "mdf",
+        "name_fa": "ون نوردیک روشن",
+        "name_en": "Nordic Light Ash",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "3012-S",
+        "code_status": "representative_series",
+        "category": "wood_light",
+        "category_fa": "چوب روشن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.67,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_lightwood_01.webp",
+          "normal": "textures/mdf/mdf_lightwood_01_normal.webp",
+          "roughness": "textures/mdf/mdf_lightwood_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_lightwood_01.webp"
+        },
+        "file_size_kb": 14.3,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_lightwood_02",
+        "type": "mdf",
+        "name_fa": "راش طبیعی",
+        "name_en": "Natural Beech",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "209-S",
+        "code_status": "representative_series",
+        "category": "wood_light",
+        "category_fa": "چوب روشن",
+        "substrate_and_coating": "MDF ملامینه",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.55,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_lightwood_02.webp",
+          "normal": "textures/mdf/mdf_lightwood_02_normal.webp",
+          "roughness": "textures/mdf/mdf_lightwood_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_lightwood_02.webp"
+        },
+        "file_size_kb": 14.3,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_lightwood_03",
+        "type": "mdf",
+        "name_fa": "افرا روشن",
+        "name_en": "Light Maple",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-1104",
+        "code_status": "representative_series",
+        "category": "wood_light",
+        "category_fa": "چوب روشن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.62,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_lightwood_03.webp",
+          "normal": "textures/mdf/mdf_lightwood_03_normal.webp",
+          "roughness": "textures/mdf/mdf_lightwood_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_lightwood_03.webp"
+        },
+        "file_size_kb": 13.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_lightwood_04",
+        "type": "mdf",
+        "name_fa": "توس اسکاندیناوی",
+        "name_en": "Scandinavian Birch",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "362-S",
+        "code_status": "representative_series",
+        "category": "wood_light",
+        "category_fa": "چوب روشن",
+        "substrate_and_coating": "MDF ملامینه بافت نرم",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.66,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_lightwood_04.webp",
+          "normal": "textures/mdf/mdf_lightwood_04_normal.webp",
+          "roughness": "textures/mdf/mdf_lightwood_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_lightwood_04.webp"
+        },
+        "file_size_kb": 13.3,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_darkwood_01",
+        "type": "mdf",
+        "name_fa": "ونگه کلاسیک",
+        "name_en": "Classic Wenge",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "3905-S",
+        "code_status": "representative_series",
+        "category": "wood_dark",
+        "category_fa": "چوب تیره",
+        "substrate_and_coating": "MDF ملامینه بافت‌دار",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.66,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_darkwood_01.webp",
+          "normal": "textures/mdf/mdf_darkwood_01_normal.webp",
+          "roughness": "textures/mdf/mdf_darkwood_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_darkwood_01.webp"
+        },
+        "file_size_kb": 10.9,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_darkwood_02",
+        "type": "mdf",
+        "name_fa": "بلوط اسپرسو",
+        "name_en": "Espresso Oak",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "480-S",
+        "code_status": "representative_series",
+        "category": "wood_dark",
+        "category_fa": "چوب تیره",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.68,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_darkwood_02.webp",
+          "normal": "textures/mdf/mdf_darkwood_02_normal.webp",
+          "roughness": "textures/mdf/mdf_darkwood_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_darkwood_02.webp"
+        },
+        "file_size_kb": 12.9,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_darkwood_03",
+        "type": "mdf",
+        "name_fa": "ساج تیره",
+        "name_en": "Dark Teak",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-1608",
+        "code_status": "representative_series",
+        "category": "wood_dark",
+        "category_fa": "چوب تیره",
+        "substrate_and_coating": "MDF ملامینه نیمه‌براق",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.52,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_darkwood_03.webp",
+          "normal": "textures/mdf/mdf_darkwood_03_normal.webp",
+          "roughness": "textures/mdf/mdf_darkwood_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_darkwood_03.webp"
+        },
+        "file_size_kb": 13.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_darkwood_04",
+        "type": "mdf",
+        "name_fa": "نارون ذغالی",
+        "name_en": "Charcoal Elm",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "399-S",
+        "code_status": "representative_series",
+        "category": "wood_dark",
+        "category_fa": "چوب تیره",
+        "substrate_and_coating": "MDF ملامینه سوپرمات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.72,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "vertical",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_darkwood_04.webp",
+          "normal": "textures/mdf/mdf_darkwood_04_normal.webp",
+          "roughness": "textures/mdf/mdf_darkwood_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_darkwood_04.webp"
+        },
+        "file_size_kb": 9.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_stone_01",
+        "type": "mdf",
+        "name_fa": "آنتراسیت طرح سنگ ۱۱۲۹",
+        "name_en": "Anthracite Stone 1129",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "1129",
+        "code_status": "verified_catalog",
+        "category": "stone",
+        "category_fa": "طرح سنگ",
+        "substrate_and_coating": "MDF ملامینه بافت سنگ",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.55,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "diagonal",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_stone_01.webp",
+          "normal": "textures/mdf/mdf_stone_01_normal.webp",
+          "roughness": "textures/mdf/mdf_stone_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_stone_01.webp"
+        },
+        "file_size_kb": 12.4,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_stone_02",
+        "type": "mdf",
+        "name_fa": "پیترا گری ۷۳۴",
+        "name_en": "Pietra Grey 734",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "734",
+        "code_status": "verified_catalog",
+        "category": "stone",
+        "category_fa": "طرح سنگ",
+        "substrate_and_coating": "MDF روکش PVC مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.6,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "diagonal",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_stone_02.webp",
+          "normal": "textures/mdf/mdf_stone_02_normal.webp",
+          "roughness": "textures/mdf/mdf_stone_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_stone_02.webp"
+        },
+        "file_size_kb": 17.4,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_stone_03",
+        "type": "mdf",
+        "name_fa": "تراورتن بژ",
+        "name_en": "Travertine Beige",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "612-S",
+        "code_status": "representative_series",
+        "category": "stone",
+        "category_fa": "طرح سنگ",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.64,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "horizontal",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_stone_03.webp",
+          "normal": "textures/mdf/mdf_stone_03_normal.webp",
+          "roughness": "textures/mdf/mdf_stone_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_stone_03.webp"
+        },
+        "file_size_kb": 12.2,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_stone_04",
+        "type": "mdf",
+        "name_fa": "مرمر کارارا مات",
+        "name_en": "Matte Carrara Stone",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-2201",
+        "code_status": "representative_series",
+        "category": "stone",
+        "category_fa": "طرح سنگ",
+        "substrate_and_coating": "MDF ملامینه نیمه‌مات",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.45,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "diagonal",
+        "directional": true,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_stone_04.webp",
+          "normal": "textures/mdf/mdf_stone_04_normal.webp",
+          "roughness": "textures/mdf/mdf_stone_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_stone_04.webp"
+        },
+        "file_size_kb": 17.3,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_concrete_01",
+        "type": "mdf",
+        "name_fa": "طوسی طرح بتن ۹۹۳۶",
+        "name_en": "Grey Concrete 9936",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "9936",
+        "code_status": "verified_catalog",
+        "category": "concrete",
+        "category_fa": "طرح بتن",
+        "substrate_and_coating": "MDF ملامینه بافت بتن",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.78,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_concrete_01.webp",
+          "normal": "textures/mdf/mdf_concrete_01_normal.webp",
+          "roughness": "textures/mdf/mdf_concrete_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_concrete_01.webp"
+        },
+        "file_size_kb": 9.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_concrete_02",
+        "type": "mdf",
+        "name_fa": "بتن روشن مدرن",
+        "name_en": "Modern Light Concrete",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "728-S",
+        "code_status": "representative_series",
+        "category": "concrete",
+        "category_fa": "طرح بتن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.76,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_concrete_02.webp",
+          "normal": "textures/mdf/mdf_concrete_02_normal.webp",
+          "roughness": "textures/mdf/mdf_concrete_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_concrete_02.webp"
+        },
+        "file_size_kb": 8.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_concrete_03",
+        "type": "mdf",
+        "name_fa": "سیمان صنعتی",
+        "name_en": "Industrial Cement",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "645-S",
+        "code_status": "representative_series",
+        "category": "concrete",
+        "category_fa": "طرح بتن",
+        "substrate_and_coating": "MDF ملامینه بافت‌دار",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.8,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_concrete_03.webp",
+          "normal": "textures/mdf/mdf_concrete_03_normal.webp",
+          "roughness": "textures/mdf/mdf_concrete_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_concrete_03.webp"
+        },
+        "file_size_kb": 10.0,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_concrete_04",
+        "type": "mdf",
+        "name_fa": "بتن تیره لافت",
+        "name_en": "Dark Loft Concrete",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-2304",
+        "code_status": "representative_series",
+        "category": "concrete",
+        "category_fa": "طرح بتن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.79,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_concrete_04.webp",
+          "normal": "textures/mdf/mdf_concrete_04_normal.webp",
+          "roughness": "textures/mdf/mdf_concrete_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_concrete_04.webp"
+        },
+        "file_size_kb": 7.4,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_gloss_01",
+        "type": "mdf",
+        "name_fa": "سفید هایگلاس ۷۰۱",
+        "name_en": "High Gloss White 701",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "701",
+        "code_status": "verified_catalog",
+        "category": "high_gloss",
+        "category_fa": "هایگلاس",
+        "substrate_and_coating": "MDF هایگلاس اکریلیک/PVC",
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.08,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_gloss_01.webp",
+          "normal": "textures/mdf/mdf_gloss_01_normal.webp",
+          "roughness": "textures/mdf/mdf_gloss_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_gloss_01.webp"
+        },
+        "file_size_kb": 2.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_gloss_02",
+        "type": "mdf",
+        "name_fa": "کرم هایگلاس ۶۰۱",
+        "name_en": "High Gloss Cream 601",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "601",
+        "code_status": "verified_catalog",
+        "category": "high_gloss",
+        "category_fa": "هایگلاس",
+        "substrate_and_coating": "MDF هایگلاس PVC",
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.09,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_gloss_02.webp",
+          "normal": "textures/mdf/mdf_gloss_02_normal.webp",
+          "roughness": "textures/mdf/mdf_gloss_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_gloss_02.webp"
+        },
+        "file_size_kb": 2.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_gloss_03",
+        "type": "mdf",
+        "name_fa": "کشمیر هایگلاس",
+        "name_en": "High Gloss Cashmere",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "805-G",
+        "code_status": "representative_series",
+        "category": "high_gloss",
+        "category_fa": "هایگلاس",
+        "substrate_and_coating": "MDF هایگلاس براق",
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.09,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_gloss_03.webp",
+          "normal": "textures/mdf/mdf_gloss_03_normal.webp",
+          "roughness": "textures/mdf/mdf_gloss_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_gloss_03.webp"
+        },
+        "file_size_kb": 2.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_gloss_04",
+        "type": "mdf",
+        "name_fa": "آنتراسیت هایگلاس ۶۳۴",
+        "name_en": "High Gloss Anthracite 634",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "634",
+        "code_status": "verified_catalog",
+        "category": "high_gloss",
+        "category_fa": "هایگلاس",
+        "substrate_and_coating": "MDF هایگلاس PVC",
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.08,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_gloss_04.webp",
+          "normal": "textures/mdf/mdf_gloss_04_normal.webp",
+          "roughness": "textures/mdf/mdf_gloss_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_gloss_04.webp"
+        },
+        "file_size_kb": 2.8,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_supermat_01",
+        "type": "mdf",
+        "name_fa": "خاکستری روشن سوپرمات ۳۰۰۱",
+        "name_en": "Supermat Light Grey 3001",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "3001",
+        "code_status": "verified_catalog",
+        "category": "supermat",
+        "category_fa": "سوپرمات",
+        "substrate_and_coating": "MDF سوپرمات Soft-Touch",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.85,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_supermat_01.webp",
+          "normal": "textures/mdf/mdf_supermat_01_normal.webp",
+          "roughness": "textures/mdf/mdf_supermat_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_supermat_01.webp"
+        },
+        "file_size_kb": 3.7,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_supermat_02",
+        "type": "mdf",
+        "name_fa": "گرافیت سوپرمات ۳۰۰۸",
+        "name_en": "Supermat Graphite 3008",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "3008",
+        "code_status": "verified_catalog",
+        "category": "supermat",
+        "category_fa": "سوپرمات",
+        "substrate_and_coating": "MDF سوپرمات Soft-Touch",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.86,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_supermat_02.webp",
+          "normal": "textures/mdf/mdf_supermat_02_normal.webp",
+          "roughness": "textures/mdf/mdf_supermat_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_supermat_02.webp"
+        },
+        "file_size_kb": 4.4,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_supermat_03",
+        "type": "mdf",
+        "name_fa": "سبز مریم‌گلی سوپرمات",
+        "name_en": "Supermat Sage Green",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "SM-104",
+        "code_status": "representative_series",
+        "category": "supermat",
+        "category_fa": "سوپرمات",
+        "substrate_and_coating": "MDF سوپرمات ضدلک",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.85,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_supermat_03.webp",
+          "normal": "textures/mdf/mdf_supermat_03_normal.webp",
+          "roughness": "textures/mdf/mdf_supermat_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_supermat_03.webp"
+        },
+        "file_size_kb": 4.4,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_supermat_04",
+        "type": "mdf",
+        "name_fa": "سرمه‌ای سوپرمات",
+        "name_en": "Supermat Navy Blue",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "SM-209",
+        "code_status": "representative_series",
+        "category": "supermat",
+        "category_fa": "سوپرمات",
+        "substrate_and_coating": "MDF سوپرمات Soft-Touch",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.86,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_supermat_04.webp",
+          "normal": "textures/mdf/mdf_supermat_04_normal.webp",
+          "roughness": "textures/mdf/mdf_supermat_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_supermat_04.webp"
+        },
+        "file_size_kb": 4.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_white_01",
+        "type": "mdf",
+        "name_fa": "سفید برفی مات",
+        "name_en": "Matte Polar White",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "101",
+        "code_status": "verified_catalog",
+        "category": "white_offwhite",
+        "category_fa": "سفید و استخوانی",
+        "substrate_and_coating": "MDF ملامینه صابونی",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.6,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_white_01.webp",
+          "normal": "textures/mdf/mdf_white_01_normal.webp",
+          "roughness": "textures/mdf/mdf_white_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_white_01.webp"
+        },
+        "file_size_kb": 5.9,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_white_02",
+        "type": "mdf",
+        "name_fa": "عاجی گرم",
+        "name_en": "Warm Ivory",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "105-S",
+        "code_status": "representative_series",
+        "category": "white_offwhite",
+        "category_fa": "سفید و استخوانی",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.62,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_white_02.webp",
+          "normal": "textures/mdf/mdf_white_02_normal.webp",
+          "roughness": "textures/mdf/mdf_white_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_white_02.webp"
+        },
+        "file_size_kb": 6.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_white_03",
+        "type": "mdf",
+        "name_fa": "استخوانی آلاباستر",
+        "name_en": "Alabaster Bone",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-108",
+        "code_status": "representative_series",
+        "category": "white_offwhite",
+        "category_fa": "سفید و استخوانی",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.63,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_white_03.webp",
+          "normal": "textures/mdf/mdf_white_03_normal.webp",
+          "roughness": "textures/mdf/mdf_white_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_white_03.webp"
+        },
+        "file_size_kb": 5.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_white_04",
+        "type": "mdf",
+        "name_fa": "سفید مرواریدی ابریشمی",
+        "name_en": "Silk Pearl White",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "702-S",
+        "code_status": "representative_series",
+        "category": "white_offwhite",
+        "category_fa": "سفید و استخوانی",
+        "substrate_and_coating": "MDF روکش PVC نیمه‌مات",
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.42,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_white_04.webp",
+          "normal": "textures/mdf/mdf_white_04_normal.webp",
+          "roughness": "textures/mdf/mdf_white_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_white_04.webp"
+        },
+        "file_size_kb": 6.1,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_solid_01",
+        "type": "mdf",
+        "name_fa": "سبز زیتونی مات",
+        "name_en": "Matte Olive Green",
+        "brand": "AGT",
+        "brand_ref_id": "agt",
+        "product_code": "731-S",
+        "code_status": "representative_series",
+        "category": "modern_solid",
+        "category_fa": "رنگ‌های ساده مدرن",
+        "substrate_and_coating": "MDF روکش PVC مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.72,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_solid_01.webp",
+          "normal": "textures/mdf/mdf_solid_01_normal.webp",
+          "roughness": "textures/mdf/mdf_solid_01_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_solid_01.webp"
+        },
+        "file_size_kb": 5.3,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_solid_02",
+        "type": "mdf",
+        "name_fa": "تراکوتا سفالی مات",
+        "name_en": "Matte Terracotta",
+        "brand": "پاک‌چوب (Pakchoob)",
+        "brand_ref_id": "pakchoob",
+        "product_code": "512-S",
+        "code_status": "representative_series",
+        "category": "modern_solid",
+        "category_fa": "رنگ‌های ساده مدرن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.7,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_solid_02.webp",
+          "normal": "textures/mdf/mdf_solid_02_normal.webp",
+          "roughness": "textures/mdf/mdf_solid_02_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_solid_02.webp"
+        },
+        "file_size_kb": 6.6,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_solid_03",
+        "type": "mdf",
+        "name_fa": "آبی نفتی اسلیت",
+        "name_en": "Matte Slate Blue",
+        "brand": "ایزوفام (Isofaam)",
+        "brand_ref_id": "isofaam",
+        "product_code": "530-S",
+        "code_status": "representative_series",
+        "category": "modern_solid",
+        "category_fa": "رنگ‌های ساده مدرن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.7,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_solid_03.webp",
+          "normal": "textures/mdf/mdf_solid_03_normal.webp",
+          "roughness": "textures/mdf/mdf_solid_03_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_solid_03.webp"
+        },
+        "file_size_kb": 5.2,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      },
+      {
+        "id": "mdf_solid_04",
+        "type": "mdf",
+        "name_fa": "بژ خاکستری مدرن (تاپ)",
+        "name_en": "Matte Warm Taupe",
+        "brand": "آرتا (Arta)",
+        "brand_ref_id": "arta",
+        "product_code": "AR-545",
+        "code_status": "representative_series",
+        "category": "modern_solid",
+        "category_fa": "رنگ‌های ساده مدرن",
+        "substrate_and_coating": "MDF ملامینه مات",
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.71,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "grain_direction": "none",
+        "directional": false,
+        "physical_dimensions_m": {
+          "width": 1.22,
+          "height": 1.22
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/mdf/mdf_solid_04.webp",
+          "normal": "textures/mdf/mdf_solid_04_normal.webp",
+          "roughness": "textures/mdf/mdf_solid_04_roughness.webp",
+          "thumbnail": "thumbnails/mdf/mdf_solid_04.webp"
+        },
+        "file_size_kb": 5.4,
+        "license": "CC0-1.0 (Procedural PBR approximation inspired by Iranian market catalog; safe for commercial distribution in KitchyAR)"
+      }
+    ],
+    "backsplash": [
+      {
+        "id": "bs_subway_01",
+        "type": "backsplash",
+        "name_fa": "کاشی مترویی سفید براق",
+        "name_en": "Glossy White Subway",
+        "category": "subway",
+        "category_fa": "کاشی مترویی",
+        "tile_dimensions_mm": {
+          "width": 150,
+          "height": 75
+        },
+        "grout_width_mm": 2.5,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.14,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_subway_01.webp",
+          "normal": "textures/backsplash/bs_subway_01_normal.webp",
+          "roughness": "textures/backsplash/bs_subway_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_subway_01.webp"
+        },
+        "file_size_kb": 9.5,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_subway_02",
+        "type": "backsplash",
+        "name_fa": "کاشی مترویی سبز مریم‌گلی مات",
+        "name_en": "Matte Sage Green Subway",
+        "category": "subway",
+        "category_fa": "کاشی مترویی",
+        "tile_dimensions_mm": {
+          "width": 300,
+          "height": 75
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.62,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_subway_02.webp",
+          "normal": "textures/backsplash/bs_subway_02_normal.webp",
+          "roughness": "textures/backsplash/bs_subway_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_subway_02.webp"
+        },
+        "file_size_kb": 9.4,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_subway_03",
+        "type": "backsplash",
+        "name_fa": "کاشی مترویی ذغالی پخ‌دار",
+        "name_en": "Beveled Charcoal Subway",
+        "category": "subway",
+        "category_fa": "کاشی مترویی",
+        "tile_dimensions_mm": {
+          "width": 200,
+          "height": 100
+        },
+        "grout_width_mm": 2.5,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.34,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_subway_03.webp",
+          "normal": "textures/backsplash/bs_subway_03_normal.webp",
+          "roughness": "textures/backsplash/bs_subway_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_subway_03.webp"
+        },
+        "file_size_kb": 7.9,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_rect_01",
+        "type": "backsplash",
+        "name_fa": "کاشی مستطیلی بژ گرم آجری",
+        "name_en": "Warm Beige Brick Tile",
+        "category": "rectangular",
+        "category_fa": "کاشی مستطیلی",
+        "tile_dimensions_mm": {
+          "width": 300,
+          "height": 100
+        },
+        "grout_width_mm": 2.5,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.65,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_rect_01.webp",
+          "normal": "textures/backsplash/bs_rect_01_normal.webp",
+          "roughness": "textures/backsplash/bs_rect_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_rect_01.webp"
+        },
+        "file_size_kb": 15.3,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_rect_02",
+        "type": "backsplash",
+        "name_fa": "کاشی مستطیلی کرم عمودی مدرن",
+        "name_en": "Vertical Stacked Cream Tile",
+        "category": "rectangular",
+        "category_fa": "کاشی مستطیلی",
+        "tile_dimensions_mm": {
+          "width": 75,
+          "height": 300
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.18,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_rect_02.webp",
+          "normal": "textures/backsplash/bs_rect_02_normal.webp",
+          "roughness": "textures/backsplash/bs_rect_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_rect_02.webp"
+        },
+        "file_size_kb": 8.8,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_rect_03",
+        "type": "backsplash",
+        "name_fa": "کاشی مستطیلی طوسی روشن مات",
+        "name_en": "Light Grey Matte Rectangle",
+        "category": "rectangular",
+        "category_fa": "کاشی مستطیلی",
+        "tile_dimensions_mm": {
+          "width": 300,
+          "height": 100
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.68,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_rect_03.webp",
+          "normal": "textures/backsplash/bs_rect_03_normal.webp",
+          "roughness": "textures/backsplash/bs_rect_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_rect_03.webp"
+        },
+        "file_size_kb": 7.1,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_square_01",
+        "type": "backsplash",
+        "name_fa": "کاشی مربعی زلیج سفید براق",
+        "name_en": "Glossy White Zellige Square",
+        "category": "square",
+        "category_fa": "کاشی مربعی",
+        "tile_dimensions_mm": {
+          "width": 100,
+          "height": 100
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.16,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_square_01.webp",
+          "normal": "textures/backsplash/bs_square_01_normal.webp",
+          "roughness": "textures/backsplash/bs_square_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_square_01.webp"
+        },
+        "file_size_kb": 9.3,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_square_02",
+        "type": "backsplash",
+        "name_fa": "کاشی مربعی تراکوتا مات",
+        "name_en": "Matte Terracotta Square",
+        "category": "square",
+        "category_fa": "کاشی مربعی",
+        "tile_dimensions_mm": {
+          "width": 150,
+          "height": 150
+        },
+        "grout_width_mm": 3.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.74,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_square_02.webp",
+          "normal": "textures/backsplash/bs_square_02_normal.webp",
+          "roughness": "textures/backsplash/bs_square_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_square_02.webp"
+        },
+        "file_size_kb": 15.6,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_square_03",
+        "type": "backsplash",
+        "name_fa": "کاشی مربعی آبی پاستلی سرامیکی",
+        "name_en": "Soft Blue Ceramic Square",
+        "category": "square",
+        "category_fa": "کاشی مربعی",
+        "tile_dimensions_mm": {
+          "width": 150,
+          "height": 150
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.28,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_square_03.webp",
+          "normal": "textures/backsplash/bs_square_03_normal.webp",
+          "roughness": "textures/backsplash/bs_square_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_square_03.webp"
+        },
+        "file_size_kb": 8.9,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_hex_01",
+        "type": "backsplash",
+        "name_fa": "کاشی شش‌ضلعی سفید مات",
+        "name_en": "Matte White Hexagon",
+        "category": "hexagon",
+        "category_fa": "کاشی شش‌ضلعی",
+        "tile_dimensions_mm": {
+          "width": 100,
+          "height": 100
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.62,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_hex_01.webp",
+          "normal": "textures/backsplash/bs_hex_01_normal.webp",
+          "roughness": "textures/backsplash/bs_hex_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_hex_01.webp"
+        },
+        "file_size_kb": 19.5,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_hex_02",
+        "type": "backsplash",
+        "name_fa": "کاشی شش‌ضلعی طرح مرمر کارارا",
+        "name_en": "Carrara Marble Hexagon",
+        "category": "hexagon",
+        "category_fa": "کاشی شش‌ضلعی",
+        "tile_dimensions_mm": {
+          "width": 120,
+          "height": 120
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.25,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_hex_02.webp",
+          "normal": "textures/backsplash/bs_hex_02_normal.webp",
+          "roughness": "textures/backsplash/bs_hex_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_hex_02.webp"
+        },
+        "file_size_kb": 20.6,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_hex_03",
+        "type": "backsplash",
+        "name_fa": "کاشی شش‌ضلعی مشکی مات",
+        "name_en": "Matte Black Hexagon",
+        "category": "hexagon",
+        "category_fa": "کاشی شش‌ضلعی",
+        "tile_dimensions_mm": {
+          "width": 100,
+          "height": 100
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.7,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_hex_03.webp",
+          "normal": "textures/backsplash/bs_hex_03_normal.webp",
+          "roughness": "textures/backsplash/bs_hex_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_hex_03.webp"
+        },
+        "file_size_kb": 22.4,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_marble_01",
+        "type": "backsplash",
+        "name_fa": "کاشی طرح مرمر کالاکاتا گلد براق",
+        "name_en": "Calacatta Gold Gloss Marble Tile",
+        "category": "marble_tile",
+        "category_fa": "کاشی طرح مرمر",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.12,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_marble_01.webp",
+          "normal": "textures/backsplash/bs_marble_01_normal.webp",
+          "roughness": "textures/backsplash/bs_marble_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_marble_01.webp"
+        },
+        "file_size_kb": 15.3,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_marble_02",
+        "type": "backsplash",
+        "name_fa": "کاشی طرح مرمر پیترا گری ساتن",
+        "name_en": "Pietra Grey Satin Marble Tile",
+        "category": "marble_tile",
+        "category_fa": "کاشی طرح مرمر",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.36,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_marble_02.webp",
+          "normal": "textures/backsplash/bs_marble_02_normal.webp",
+          "roughness": "textures/backsplash/bs_marble_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_marble_02.webp"
+        },
+        "file_size_kb": 17.0,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_marble_03",
+        "type": "backsplash",
+        "name_fa": "کاشی طرح مرمر استاتواریو سفید",
+        "name_en": "Statuario White Marble Tile",
+        "category": "marble_tile",
+        "category_fa": "کاشی طرح مرمر",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.14,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_marble_03.webp",
+          "normal": "textures/backsplash/bs_marble_03_normal.webp",
+          "roughness": "textures/backsplash/bs_marble_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_marble_03.webp"
+        },
+        "file_size_kb": 15.5,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_stone_01",
+        "type": "backsplash",
+        "name_fa": "کاشی طرح سنگ تراورتن کرم",
+        "name_en": "Cream Travertine Stone Tile",
+        "category": "stone_tile",
+        "category_fa": "کاشی طرح سنگ",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.72,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_stone_01.webp",
+          "normal": "textures/backsplash/bs_stone_01_normal.webp",
+          "roughness": "textures/backsplash/bs_stone_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_stone_01.webp"
+        },
+        "file_size_kb": 16.7,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_stone_02",
+        "type": "backsplash",
+        "name_fa": "کاشی طرح سنگ اسلیت ذغالی",
+        "name_en": "Charcoal Slate Stone Tile",
+        "category": "stone_tile",
+        "category_fa": "کاشی طرح سنگ",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.78,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_stone_02.webp",
+          "normal": "textures/backsplash/bs_stone_02_normal.webp",
+          "roughness": "textures/backsplash/bs_stone_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_stone_02.webp"
+        },
+        "file_size_kb": 12.7,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_mosaic_01",
+        "type": "backsplash",
+        "name_fa": "کاشی موزاییکی شیشه‌ای سفید و طوسی",
+        "name_en": "White-Grey Glass Mosaic",
+        "category": "mosaic",
+        "category_fa": "کاشی موزاییکی",
+        "tile_dimensions_mm": {
+          "width": 25,
+          "height": 25
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.3,
+          "height": 0.3
+        },
+        "texture_repeat_per_meter": {
+          "u": 3.333,
+          "v": 3.333
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.1,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_mosaic_01.webp",
+          "normal": "textures/backsplash/bs_mosaic_01_normal.webp",
+          "roughness": "textures/backsplash/bs_mosaic_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_mosaic_01.webp"
+        },
+        "file_size_kb": 17.1,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_mosaic_02",
+        "type": "backsplash",
+        "name_fa": "کاشی موزاییکی سکه‌ای (پنی) سفید",
+        "name_en": "White Penny Round Mosaic",
+        "category": "mosaic",
+        "category_fa": "کاشی موزاییکی",
+        "tile_dimensions_mm": {
+          "width": 20,
+          "height": 20
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.3,
+          "height": 0.3
+        },
+        "texture_repeat_per_meter": {
+          "u": 3.333,
+          "v": 3.333
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.15,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_mosaic_02.webp",
+          "normal": "textures/backsplash/bs_mosaic_02_normal.webp",
+          "roughness": "textures/backsplash/bs_mosaic_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_mosaic_02.webp"
+        },
+        "file_size_kb": 31.1,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_mosaic_03",
+        "type": "backsplash",
+        "name_fa": "کاشی موزاییکی کیت‌کت عاجی",
+        "name_en": "Ivory Kit-Kat Finger Mosaic",
+        "category": "mosaic",
+        "category_fa": "کاشی موزاییکی",
+        "tile_dimensions_mm": {
+          "width": 20,
+          "height": 145
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 0.3,
+          "height": 0.3
+        },
+        "texture_repeat_per_meter": {
+          "u": 3.333,
+          "v": 3.333
+        },
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.28,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_mosaic_03.webp",
+          "normal": "textures/backsplash/bs_mosaic_03_normal.webp",
+          "roughness": "textures/backsplash/bs_mosaic_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_mosaic_03.webp"
+        },
+        "file_size_kb": 10.0,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_3d_01",
+        "type": "backsplash",
+        "name_fa": "کاشی برجسته شیاردار سفید مات",
+        "name_en": "Fluted Ribbed Matte White 3D Tile",
+        "category": "textured_3d",
+        "category_fa": "کاشی برجسته",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.64,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_3d_01.webp",
+          "normal": "textures/backsplash/bs_3d_01_normal.webp",
+          "roughness": "textures/backsplash/bs_3d_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_3d_01.webp"
+        },
+        "file_size_kb": 10.9,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_3d_02",
+        "type": "backsplash",
+        "name_fa": "کاشی برجسته موج‌دار کرم",
+        "name_en": "Geometric Wave Cream 3D Tile",
+        "category": "textured_3d",
+        "category_fa": "کاشی برجسته",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.35,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_3d_02.webp",
+          "normal": "textures/backsplash/bs_3d_02_normal.webp",
+          "roughness": "textures/backsplash/bs_3d_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_3d_02.webp"
+        },
+        "file_size_kb": 9.0,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_modern_01",
+        "type": "backsplash",
+        "name_fa": "کاشی مدرن گریژ گرم مات",
+        "name_en": "Modern Warm Greige Matte",
+        "category": "modern_matte_gloss",
+        "category_fa": "کاشی مدرن مات و براق",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.7,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_modern_01.webp",
+          "normal": "textures/backsplash/bs_modern_01_normal.webp",
+          "roughness": "textures/backsplash/bs_modern_01_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_modern_01.webp"
+        },
+        "file_size_kb": 6.1,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_modern_02",
+        "type": "backsplash",
+        "name_fa": "کاشی مدرن مرواریدی براق",
+        "name_en": "Modern Glossy Pearl Ivory",
+        "category": "modern_matte_gloss",
+        "category_fa": "کاشی مدرن مات و براق",
+        "tile_dimensions_mm": {
+          "width": 600,
+          "height": 300
+        },
+        "grout_width_mm": 1.5,
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "texture_repeat_per_meter": {
+          "u": 0.833,
+          "v": 0.833
+        },
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.12,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_modern_02.webp",
+          "normal": "textures/backsplash/bs_modern_02_normal.webp",
+          "roughness": "textures/backsplash/bs_modern_02_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_modern_02.webp"
+        },
+        "file_size_kb": 6.5,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "bs_modern_03",
+        "type": "backsplash",
+        "name_fa": "کاشی مدرن سبز زیتونی مات",
+        "name_en": "Modern Matte Olive Ceramic",
+        "category": "modern_matte_gloss",
+        "category_fa": "کاشی مدرن مات و براق",
+        "tile_dimensions_mm": {
+          "width": 300,
+          "height": 150
+        },
+        "grout_width_mm": 2.0,
+        "physical_dimensions_m": {
+          "width": 0.6,
+          "height": 0.6
+        },
+        "texture_repeat_per_meter": {
+          "u": 1.667,
+          "v": 1.667
+        },
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.66,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "orthographic_no_perspective": true,
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/backsplash/bs_modern_03.webp",
+          "normal": "textures/backsplash/bs_modern_03_normal.webp",
+          "roughness": "textures/backsplash/bs_modern_03_roughness.webp",
+          "thumbnail": "thumbnails/backsplash/bs_modern_03.webp"
+        },
+        "file_size_kb": 7.9,
+        "license": "CC0-1.0 (Procedural orthographic PBR tile texture for KitchyAR commercial use)"
+      }
+    ],
+    "countertop": [
+      {
+        "id": "ct_quartz_01",
+        "type": "countertop",
+        "name_fa": "کوارتز سفید دانه‌دار درخشان",
+        "name_en": "Sparkle Pure White Quartz",
+        "category": "quartz",
+        "category_fa": "کوارتز",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.16,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_quartz_01.webp",
+          "normal": "textures/countertop/ct_quartz_01_normal.webp",
+          "roughness": "textures/countertop/ct_quartz_01_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_quartz_01.webp"
+        },
+        "file_size_kb": 30.7,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_quartz_02",
+        "type": "countertop",
+        "name_fa": "کوارتز کالاکاتا رگه‌دار",
+        "name_en": "Calacatta Veined Quartz",
+        "category": "quartz",
+        "category_fa": "کوارتز",
+        "physical_dimensions_m": {
+          "width": 1.5,
+          "height": 1.5
+        },
+        "pattern_direction": "diagonal",
+        "directional": true,
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.15,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_quartz_02.webp",
+          "normal": "textures/countertop/ct_quartz_02_normal.webp",
+          "roughness": "textures/countertop/ct_quartz_02_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_quartz_02.webp"
+        },
+        "file_size_kb": 30.9,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_quartz_03",
+        "type": "countertop",
+        "name_fa": "کوارتز گریژ گرم ریزدانه",
+        "name_en": "Warm Greige Fine Quartz",
+        "category": "quartz",
+        "category_fa": "کوارتز",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.24,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_quartz_03.webp",
+          "normal": "textures/countertop/ct_quartz_03_normal.webp",
+          "roughness": "textures/countertop/ct_quartz_03_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_quartz_03.webp"
+        },
+        "file_size_kb": 34.9,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_stone_01",
+        "type": "countertop",
+        "name_fa": "گرانیت مشکی نطنز",
+        "name_en": "Natanz Black Granite",
+        "category": "natural_stone",
+        "category_fa": "سنگ طبیعی",
+        "physical_dimensions_m": {
+          "width": 1.0,
+          "height": 1.0
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.18,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_stone_01.webp",
+          "normal": "textures/countertop/ct_stone_01_normal.webp",
+          "roughness": "textures/countertop/ct_stone_01_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_stone_01.webp"
+        },
+        "file_size_kb": 67.3,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_stone_02",
+        "type": "countertop",
+        "name_fa": "سنگ تراورتن کرم ایرانی",
+        "name_en": "Persian Cream Travertine",
+        "category": "natural_stone",
+        "category_fa": "سنگ طبیعی",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "horizontal",
+        "directional": true,
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.38,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_stone_02.webp",
+          "normal": "textures/countertop/ct_stone_02_normal.webp",
+          "roughness": "textures/countertop/ct_stone_02_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_stone_02.webp"
+        },
+        "file_size_kb": 11.6,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_stone_03",
+        "type": "countertop",
+        "name_fa": "سنگ بازالت تیره هوند",
+        "name_en": "Honed Dark Basalt",
+        "category": "natural_stone",
+        "category_fa": "سنگ طبیعی",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.62,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_stone_03.webp",
+          "normal": "textures/countertop/ct_stone_03_normal.webp",
+          "roughness": "textures/countertop/ct_stone_03_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_stone_03.webp"
+        },
+        "file_size_kb": 56.0,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_marble_01",
+        "type": "countertop",
+        "name_fa": "مرمریت دهبید کرم",
+        "name_en": "Dehbid Cream Marble",
+        "category": "marble",
+        "category_fa": "طرح مرمر",
+        "physical_dimensions_m": {
+          "width": 1.5,
+          "height": 1.5
+        },
+        "pattern_direction": "diagonal",
+        "directional": true,
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.14,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_marble_01.webp",
+          "normal": "textures/countertop/ct_marble_01_normal.webp",
+          "roughness": "textures/countertop/ct_marble_01_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_marble_01.webp"
+        },
+        "file_size_kb": 11.8,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_marble_02",
+        "type": "countertop",
+        "name_fa": "مرمر کارارا سفید هوند",
+        "name_en": "Honed White Carrara Marble",
+        "category": "marble",
+        "category_fa": "طرح مرمر",
+        "physical_dimensions_m": {
+          "width": 1.5,
+          "height": 1.5
+        },
+        "pattern_direction": "diagonal",
+        "directional": true,
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.34,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_marble_02.webp",
+          "normal": "textures/countertop/ct_marble_02_normal.webp",
+          "roughness": "textures/countertop/ct_marble_02_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_marble_02.webp"
+        },
+        "file_size_kb": 16.4,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_marble_03",
+        "type": "countertop",
+        "name_fa": "مرمر مشکی رگه‌طلایی مارکینا",
+        "name_en": "Nero Marquina Black-Gold Marble",
+        "category": "marble",
+        "category_fa": "طرح مرمر",
+        "physical_dimensions_m": {
+          "width": 1.5,
+          "height": 1.5
+        },
+        "pattern_direction": "diagonal",
+        "directional": true,
+        "finish": "gloss",
+        "pbr": {
+          "roughness": 0.14,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_marble_03.webp",
+          "normal": "textures/countertop/ct_marble_03_normal.webp",
+          "roughness": "textures/countertop/ct_marble_03_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_marble_03.webp"
+        },
+        "file_size_kb": 29.3,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_wood_01",
+        "type": "countertop",
+        "name_fa": "صفحه چوب طبیعی بلوط (بوچربلاک)",
+        "name_en": "Natural Oak Butcher Block",
+        "category": "wood_top",
+        "category_fa": "طرح چوب",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 0.65
+        },
+        "pattern_direction": "horizontal",
+        "directional": true,
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.46,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_wood_01.webp",
+          "normal": "textures/countertop/ct_wood_01_normal.webp",
+          "roughness": "textures/countertop/ct_wood_01_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_wood_01.webp"
+        },
+        "file_size_kb": 14.6,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_wood_02",
+        "type": "countertop",
+        "name_fa": "صفحه چوب گردو روغن‌کاری‌شده",
+        "name_en": "Oiled American Walnut Slab",
+        "category": "wood_top",
+        "category_fa": "طرح چوب",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 0.65
+        },
+        "pattern_direction": "horizontal",
+        "directional": true,
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.42,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_wood_02.webp",
+          "normal": "textures/countertop/ct_wood_02_normal.webp",
+          "roughness": "textures/countertop/ct_wood_02_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_wood_02.webp"
+        },
+        "file_size_kb": 15.0,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_solid_01",
+        "type": "countertop",
+        "name_fa": "صفحه کورین سفید یخی",
+        "name_en": "Glacier White Solid Surface",
+        "category": "light_dark_solid",
+        "category_fa": "صفحات تیره و روشن",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "semi_gloss",
+        "pbr": {
+          "roughness": 0.3,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_solid_01.webp",
+          "normal": "textures/countertop/ct_solid_01_normal.webp",
+          "roughness": "textures/countertop/ct_solid_01_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_solid_01.webp"
+        },
+        "file_size_kb": 10.8,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_solid_02",
+        "type": "countertop",
+        "name_fa": "صفحه HPL مشکی مات ابسیدین",
+        "name_en": "Matte Obsidian Compact HPL",
+        "category": "light_dark_solid",
+        "category_fa": "صفحات تیره و روشن",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.72,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_solid_02.webp",
+          "normal": "textures/countertop/ct_solid_02_normal.webp",
+          "roughness": "textures/countertop/ct_solid_02_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_solid_02.webp"
+        },
+        "file_size_kb": 2.9,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_concrete_01",
+        "type": "countertop",
+        "name_fa": "صفحه بتن ریخته‌گری طوسی روشن",
+        "name_en": "Poured Light Grey Concrete Top",
+        "category": "concrete_top",
+        "category_fa": "صفحات طرح بتن",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.7,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_concrete_01.webp",
+          "normal": "textures/countertop/ct_concrete_01_normal.webp",
+          "roughness": "textures/countertop/ct_concrete_01_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_concrete_01.webp"
+        },
+        "file_size_kb": 5.3,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      },
+      {
+        "id": "ct_concrete_02",
+        "type": "countertop",
+        "name_fa": "صفحه میکروسمنت ذغالی",
+        "name_en": "Charcoal Microcement Top",
+        "category": "concrete_top",
+        "category_fa": "صفحات طرح بتن",
+        "physical_dimensions_m": {
+          "width": 1.2,
+          "height": 1.2
+        },
+        "pattern_direction": "none",
+        "directional": false,
+        "finish": "matte",
+        "pbr": {
+          "roughness": 0.68,
+          "metalness": 0.0,
+          "color_space": "sRGB"
+        },
+        "seamless": true,
+        "resolution": [
+          1024,
+          1024
+        ],
+        "files": {
+          "albedo": "textures/countertop/ct_concrete_02.webp",
+          "normal": "textures/countertop/ct_concrete_02_normal.webp",
+          "roughness": "textures/countertop/ct_concrete_02_roughness.webp",
+          "thumbnail": "thumbnails/countertop/ct_concrete_02.webp"
+        },
+        "file_size_kb": 4.8,
+        "license": "CC0-1.0 (Procedural PBR countertop texture for KitchyAR commercial use)"
+      }
+    ],
+    "handles": [
+      {
+        "id": "hdl_bar_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره میله‌ای ساده استوانه‌ای ۱۲۸",
+        "name_en": "Simple Cylindrical Bar Pull 128mm",
+        "category": "bar_simple",
+        "category_fa": "دستگیره میله‌ای ساده",
+        "dimensions_mm": {
+          "length_mm": 180,
+          "width_mm": 12,
+          "height_mm": 12,
+          "depth_mm": 34
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "فولاد ضدزنگ / آلومینیوم",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          192,
+          224,
+          320
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 208,
+        "file_size_kb": 23.1,
+        "files": {
+          "glb": "handles/hdl_bar_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_bar_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_bar_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره میله‌ای ساده مربعی ۱۶۰",
+        "name_en": "Simple Square Bar Pull 160mm",
+        "category": "bar_simple",
+        "category_fa": "دستگیره میله‌ای ساده",
+        "dimensions_mm": {
+          "length_mm": 210,
+          "width_mm": 12,
+          "height_mm": 12,
+          "depth_mm": 34
+        },
+        "screw_center_to_center_mm": 160,
+        "mounting_points_mm": [
+          {
+            "x": -80,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 80,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلومینیوم آنادایز / زاماک",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          192,
+          256,
+          320
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 36,
+        "file_size_kb": 4.9,
+        "files": {
+          "glb": "handles/hdl_bar_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_bar_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_bar_03",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره میله‌ای باریک مدرن ۱۲۸",
+        "name_en": "Slim Modern Bar Pull 128mm",
+        "category": "bar_simple",
+        "category_fa": "دستگیره میله‌ای ساده",
+        "dimensions_mm": {
+          "length_mm": 156,
+          "width_mm": 10,
+          "height_mm": 10,
+          "depth_mm": 30
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "استیل ۳۰۴",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          192
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 208,
+        "file_size_kb": 23.1,
+        "files": {
+          "glb": "handles/hdl_bar_03.glb",
+          "thumbnail": "thumbnails/handles/hdl_bar_03.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_long_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره میله‌ای بلند ۳۲۰",
+        "name_en": "Long Appliance Bar Pull 320mm",
+        "category": "bar_long",
+        "category_fa": "دستگیره میله‌ای بلند",
+        "dimensions_mm": {
+          "length_mm": 380,
+          "width_mm": 14,
+          "height_mm": 14,
+          "depth_mm": 36
+        },
+        "screw_center_to_center_mm": 320,
+        "mounting_points_mm": [
+          {
+            "x": -160,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 160,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "استیل ضدزنگ",
+        "standard_lengths_mm": [
+          256,
+          320,
+          416,
+          480
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 208,
+        "file_size_kb": 23.1,
+        "files": {
+          "glb": "handles/hdl_long_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_long_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_long_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره میله‌ای بلند کمدی ۴۸۰",
+        "name_en": "Extra-Long Pantry Bar Pull 480mm",
+        "category": "bar_long",
+        "category_fa": "دستگیره میله‌ای بلند",
+        "dimensions_mm": {
+          "length_mm": 540,
+          "width_mm": 14,
+          "height_mm": 14,
+          "depth_mm": 38
+        },
+        "screw_center_to_center_mm": 480,
+        "mounting_points_mm": [
+          {
+            "x": -240,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 240,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلومینیوم سنگین",
+        "standard_lengths_mm": [
+          320,
+          480,
+          640,
+          960
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 36,
+        "file_size_kb": 4.9,
+        "files": {
+          "glb": "handles/hdl_long_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_long_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_arch_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره قوسی کلاسیک نرم ۱۲۸",
+        "name_en": "Classic Smooth Arch Pull 128mm",
+        "category": "arch",
+        "category_fa": "دستگیره قوسی",
+        "dimensions_mm": {
+          "length_mm": 142,
+          "width_mm": 14,
+          "height_mm": 14,
+          "depth_mm": 30
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "زاماک آبکاری‌شده",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          192
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 700,
+        "file_size_kb": 75.0,
+        "files": {
+          "glb": "handles/hdl_arch_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_arch_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_arch_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره قوسی مدرن تخت ۱۶۰",
+        "name_en": "Modern Flat-Top Bow Pull 160mm",
+        "category": "arch",
+        "category_fa": "دستگیره قوسی",
+        "dimensions_mm": {
+          "length_mm": 176,
+          "width_mm": 15,
+          "height_mm": 15,
+          "depth_mm": 32
+        },
+        "screw_center_to_center_mm": 160,
+        "mounting_points_mm": [
+          {
+            "x": -80,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 80,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلیاژ زاماک / برنج",
+        "standard_lengths_mm": [
+          128,
+          160,
+          192,
+          224
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 700,
+        "file_size_kb": 75.0,
+        "files": {
+          "glb": "handles/hdl_arch_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_arch_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_flat_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره خطی تخت مینیمال ۱۶۰",
+        "name_en": "Minimalist Flat Bridge Pull 160mm",
+        "category": "flat_linear",
+        "category_fa": "دستگیره خطی تخت",
+        "dimensions_mm": {
+          "length_mm": 176,
+          "width_mm": 14,
+          "height_mm": 14,
+          "depth_mm": 28
+        },
+        "screw_center_to_center_mm": 160,
+        "mounting_points_mm": [
+          {
+            "x": -80,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 80,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلومینیوم اکسترود",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          192,
+          320
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 36,
+        "file_size_kb": 4.9,
+        "files": {
+          "glb": "handles/hdl_flat_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_flat_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_flat_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره خطی تخت پخ‌دار ۱۹۲",
+        "name_en": "Chamfered Flat Linear Pull 192mm",
+        "category": "flat_linear",
+        "category_fa": "دستگیره خطی تخت",
+        "dimensions_mm": {
+          "length_mm": 208,
+          "width_mm": 16,
+          "height_mm": 16,
+          "depth_mm": 30
+        },
+        "screw_center_to_center_mm": 192,
+        "mounting_points_mm": [
+          {
+            "x": -96,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 96,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلیاژ آلومینیوم / زاماک",
+        "standard_lengths_mm": [
+          128,
+          160,
+          192,
+          256,
+          320
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 44,
+        "file_size_kb": 5.8,
+        "files": {
+          "glb": "handles/hdl_flat_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_flat_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_flat_03",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره خطی تخت پهن معماری ۱۲۸",
+        "name_en": "Wide Architectural Strap Pull 128mm",
+        "category": "flat_linear",
+        "category_fa": "دستگیره خطی تخت",
+        "dimensions_mm": {
+          "length_mm": 144,
+          "width_mm": 22,
+          "height_mm": 22,
+          "depth_mm": 26
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "فولاد / برنج",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          224
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 36,
+        "file_size_kb": 4.9,
+        "files": {
+          "glb": "handles/hdl_flat_03.glb",
+          "thumbnail": "thumbnails/handles/hdl_flat_03.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_cyl_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره استوانه‌ای آج‌دار ۱۶۰",
+        "name_en": "Barrel Cylindrical Pull 160mm",
+        "category": "cylindrical",
+        "category_fa": "دستگیره استوانه‌ای",
+        "dimensions_mm": {
+          "length_mm": 196,
+          "width_mm": 16,
+          "height_mm": 16,
+          "depth_mm": 36
+        },
+        "screw_center_to_center_mm": 160,
+        "mounting_points_mm": [
+          {
+            "x": -80,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 80,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "برنج تراش‌خورده / آلومینیوم",
+        "standard_lengths_mm": [
+          128,
+          160,
+          192,
+          320
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 328,
+        "file_size_kb": 35.7,
+        "files": {
+          "glb": "handles/hdl_cyl_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_cyl_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_cyl_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره استوانه‌ای پله‌دار ۱۲۸",
+        "name_en": "Stepped Cylinder Pull 128mm",
+        "category": "cylindrical",
+        "category_fa": "دستگیره استوانه‌ای",
+        "dimensions_mm": {
+          "length_mm": 164,
+          "width_mm": 15,
+          "height_mm": 15,
+          "depth_mm": 34
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "زاماک / برنج",
+        "standard_lengths_mm": [
+          96,
+          128,
+          160,
+          192
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 408,
+        "file_size_kb": 44.2,
+        "files": {
+          "glb": "handles/hdl_cyl_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_cyl_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_mush_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره قارچی کلاسیک ۳۲",
+        "name_en": "Classic Dome Mushroom Knob 32mm",
+        "category": "mushroom",
+        "category_fa": "دستگیره قارچی",
+        "dimensions_mm": {
+          "length_mm": 32,
+          "width_mm": 32,
+          "height_mm": 32,
+          "depth_mm": 26
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "زاماک / برنج",
+        "standard_lengths_mm": [
+          28,
+          32,
+          38
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 336,
+        "file_size_kb": 36.6,
+        "files": {
+          "glb": "handles/hdl_mush_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_mush_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_mush_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره قارچی مدرن نرم ۳۸",
+        "name_en": "Soft-Curve Mushroom Knob 38mm",
+        "category": "mushroom",
+        "category_fa": "دستگیره قارچی",
+        "dimensions_mm": {
+          "length_mm": 38,
+          "width_mm": 38,
+          "height_mm": 38,
+          "depth_mm": 28
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلومینیوم / زاماک",
+        "standard_lengths_mm": [
+          32,
+          38
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 392,
+        "file_size_kb": 42.5,
+        "files": {
+          "glb": "handles/hdl_mush_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_mush_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_rknob_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره دکمه‌ای گرد دیسکی ۳۰",
+        "name_en": "Flat Disc Round Knob 30mm",
+        "category": "round_knob",
+        "category_fa": "دستگیره دکمه‌ای گرد",
+        "dimensions_mm": {
+          "length_mm": 30,
+          "width_mm": 30,
+          "height_mm": 30,
+          "depth_mm": 24
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "برنج / استیل",
+        "standard_lengths_mm": [
+          25,
+          30,
+          35
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 280,
+        "file_size_kb": 30.7,
+        "files": {
+          "glb": "handles/hdl_rknob_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_rknob_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_rknob_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره دکمه‌ای گرد مخروطی ۲۸",
+        "name_en": "Conical Tapered Round Knob 28mm",
+        "category": "round_knob",
+        "category_fa": "دستگیره دکمه‌ای گرد",
+        "dimensions_mm": {
+          "length_mm": 28,
+          "width_mm": 28,
+          "height_mm": 28,
+          "depth_mm": 25
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلومینیوم تراش‌خورده",
+        "standard_lengths_mm": [
+          24,
+          28,
+          32
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 224,
+        "file_size_kb": 24.8,
+        "files": {
+          "glb": "handles/hdl_rknob_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_rknob_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_sknob_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره دکمه‌ای مربعی مینیمال ۳۰",
+        "name_en": "Minimal Square Knob 30mm",
+        "category": "square_knob",
+        "category_fa": "دستگیره دکمه‌ای مربعی",
+        "dimensions_mm": {
+          "length_mm": 30,
+          "width_mm": 30,
+          "height_mm": 30,
+          "depth_mm": 24
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "آلیاژ زاماک",
+        "standard_lengths_mm": [
+          25,
+          30,
+          35
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 24,
+        "file_size_kb": 3.7,
+        "files": {
+          "glb": "handles/hdl_sknob_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_sknob_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_sknob_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره دکمه‌ای مربعی پخ‌دار ۳۴",
+        "name_en": "Beveled Square Knob 34mm",
+        "category": "square_knob",
+        "category_fa": "دستگیره دکمه‌ای مربعی",
+        "dimensions_mm": {
+          "length_mm": 34,
+          "width_mm": 34,
+          "height_mm": 34,
+          "depth_mm": 25
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "surface",
+        "material_description": "زاماک / برنج",
+        "standard_lengths_mm": [
+          30,
+          34,
+          38
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 24,
+        "file_size_kb": 3.7,
+        "files": {
+          "glb": "handles/hdl_sknob_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_sknob_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_edge_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره لبه‌ای L ساده ۱۶۰",
+        "name_en": "Top-Edge L-Lip Pull 160mm",
+        "category": "edge_pull",
+        "category_fa": "دستگیره لبه‌ای",
+        "dimensions_mm": {
+          "length_mm": 160,
+          "width_mm": 20,
+          "height_mm": 20,
+          "depth_mm": 40
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": -10
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": -10
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "edge",
+        "material_description": "آلومینیوم آنادایز",
+        "standard_lengths_mm": [
+          80,
+          120,
+          160,
+          200,
+          300,
+          500
+        ],
+        "scalable_along_x": true,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 20,
+        "file_size_kb": 3.3,
+        "files": {
+          "glb": "handles/hdl_edge_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_edge_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_edge_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره لبه‌ای خمیده ۱۲۰",
+        "name_en": "Curved Finger-Tab Edge Pull 120mm",
+        "category": "edge_pull",
+        "category_fa": "دستگیره لبه‌ای",
+        "dimensions_mm": {
+          "length_mm": 120,
+          "width_mm": 22,
+          "height_mm": 22,
+          "depth_mm": 38
+        },
+        "screw_center_to_center_mm": 96,
+        "mounting_points_mm": [
+          {
+            "x": -48,
+            "y": 0,
+            "z": -10
+          },
+          {
+            "x": 48,
+            "y": 0,
+            "z": -10
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "edge",
+        "material_description": "آلومینیوم آنادایز",
+        "standard_lengths_mm": [
+          80,
+          120,
+          160,
+          240
+        ],
+        "scalable_along_x": true,
+        "recessed_cutout_mm": null,
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 28,
+        "file_size_kb": 4.1,
+        "files": {
+          "glb": "handles/hdl_edge_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_edge_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_rec_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره توکار مستطیلی فلاش ۱۶۰",
+        "name_en": "Flush Rectangular Recessed Pull 160mm",
+        "category": "recessed",
+        "category_fa": "دستگیره توکار",
+        "dimensions_mm": {
+          "length_mm": 160,
+          "width_mm": 40,
+          "height_mm": 40,
+          "depth_mm": 16
+        },
+        "screw_center_to_center_mm": 128,
+        "mounting_points_mm": [
+          {
+            "x": -64,
+            "y": 0,
+            "z": -12
+          },
+          {
+            "x": 64,
+            "y": 0,
+            "z": -12
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "recessed",
+        "material_description": "زاماک / آلومینیوم",
+        "standard_lengths_mm": [
+          120,
+          160,
+          192,
+          250
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": {
+          "cutout_length_mm": 150,
+          "cutout_height_mm": 30,
+          "cutout_depth_mm": 14,
+          "corner_radius_mm": 2
+        },
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 108,
+        "file_size_kb": 12.6,
+        "files": {
+          "glb": "handles/hdl_rec_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_rec_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_rec_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "دستگیره توکار پاکتی ۱۲۰",
+        "name_en": "Pocket Recessed Pull 120mm",
+        "category": "recessed",
+        "category_fa": "دستگیره توکار",
+        "dimensions_mm": {
+          "length_mm": 120,
+          "width_mm": 38,
+          "height_mm": 38,
+          "depth_mm": 15
+        },
+        "screw_center_to_center_mm": 96,
+        "mounting_points_mm": [
+          {
+            "x": -48,
+            "y": 0,
+            "z": -11
+          },
+          {
+            "x": 48,
+            "y": 0,
+            "z": -11
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "recessed",
+        "material_description": "آلومینیوم",
+        "standard_lengths_mm": [
+          96,
+          120,
+          160
+        ],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": {
+          "cutout_length_mm": 110,
+          "cutout_height_mm": 28,
+          "cutout_depth_mm": 13,
+          "corner_radius_mm": 4
+        },
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 120,
+        "file_size_kb": 13.8,
+        "files": {
+          "glb": "handles/hdl_rec_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_rec_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_prof_f_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "پروفیل مخفی F استاندارد ۳۰۰ (قابل کشش)",
+        "name_en": "Hidden F-Profile Aluminum 300mm (Scalable X)",
+        "category": "profile_f",
+        "category_fa": "پروفیل مخفی F",
+        "dimensions_mm": {
+          "length_mm": 300,
+          "width_mm": 34,
+          "height_mm": 34,
+          "depth_mm": 22
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": -120,
+            "y": 0,
+            "z": -8
+          },
+          {
+            "x": 120,
+            "y": 0,
+            "z": -8
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "profile",
+        "material_description": "آلومینیوم اکسترود ۶۰۶۳",
+        "standard_lengths_mm": [
+          300,
+          450,
+          600,
+          900,
+          3000
+        ],
+        "scalable_along_x": true,
+        "recessed_cutout_mm": {
+          "slot_depth_mm": 18,
+          "panel_thickness_mm": 16
+        },
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 44,
+        "file_size_kb": 5.8,
+        "files": {
+          "glb": "handles/hdl_prof_f_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_prof_f_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_prof_f_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "پروفیل مخفی F سنگین ۶۰۰ (قابل کشش)",
+        "name_en": "Heavy-Duty F-Profile 600mm (Scalable X)",
+        "category": "profile_f",
+        "category_fa": "پروفیل مخفی F",
+        "dimensions_mm": {
+          "length_mm": 600,
+          "width_mm": 38,
+          "height_mm": 38,
+          "depth_mm": 24
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": -250,
+            "y": 0,
+            "z": -8
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "z": -8
+          },
+          {
+            "x": 250,
+            "y": 0,
+            "z": -8
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "profile",
+        "material_description": "آلومینیوم اکسترود سنگین",
+        "standard_lengths_mm": [
+          450,
+          600,
+          800,
+          900,
+          1200,
+          3000
+        ],
+        "scalable_along_x": true,
+        "recessed_cutout_mm": {
+          "slot_depth_mm": 19,
+          "panel_thickness_mm": 18
+        },
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 44,
+        "file_size_kb": 5.8,
+        "files": {
+          "glb": "handles/hdl_prof_f_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_prof_f_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_prof_lin_01",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "پروفیل مخفی خطی گولا C (قابل کشش)",
+        "name_en": "Linear Hidden Gola C-Profile 600mm (Scalable X)",
+        "category": "profile_linear",
+        "category_fa": "پروفیل‌های مخفی خطی",
+        "dimensions_mm": {
+          "length_mm": 600,
+          "width_mm": 73,
+          "height_mm": 73,
+          "depth_mm": 26
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": -280,
+            "y": 0,
+            "z": -26
+          },
+          {
+            "x": 280,
+            "y": 0,
+            "z": -26
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": false
+        },
+        "mount_type": "profile",
+        "material_description": "آلومینیوم آنادایز گولا",
+        "standard_lengths_mm": [
+          600,
+          800,
+          900,
+          1200,
+          3000,
+          4000
+        ],
+        "scalable_along_x": true,
+        "recessed_cutout_mm": {
+          "carcass_notch_height_mm": 73,
+          "carcass_notch_depth_mm": 26
+        },
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 28,
+        "file_size_kb": 4.1,
+        "files": {
+          "glb": "handles/hdl_prof_lin_01.glb",
+          "thumbnail": "thumbnails/handles/hdl_prof_lin_01.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_prof_lin_02",
+        "type": "handle",
+        "is_handleless": false,
+        "name_fa": "پروفیل مخفی خطی گولا L زیرصفحه (قابل کشش)",
+        "name_en": "Linear Hidden Gola L-Profile 600mm (Scalable X)",
+        "category": "profile_linear",
+        "category_fa": "پروفیل‌های مخفی خطی",
+        "dimensions_mm": {
+          "length_mm": 600,
+          "width_mm": 57,
+          "height_mm": 57,
+          "depth_mm": 26
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [
+          {
+            "x": -280,
+            "y": 0,
+            "z": -26
+          },
+          {
+            "x": 280,
+            "y": 0,
+            "z": -26
+          }
+        ],
+        "orientations": {
+          "horizontal": true,
+          "vertical": false
+        },
+        "mount_type": "profile",
+        "material_description": "آلومینیوم آنادایز گولا",
+        "standard_lengths_mm": [
+          600,
+          800,
+          900,
+          1200,
+          3000,
+          4000
+        ],
+        "scalable_along_x": true,
+        "recessed_cutout_mm": {
+          "carcass_notch_height_mm": 57,
+          "carcass_notch_depth_mm": 26
+        },
+        "coordinate_system": {
+          "units": "meters",
+          "x_axis": "length",
+          "y_axis": "up",
+          "z_axis": "outward_from_door_face",
+          "mounting_plane": "Z=0",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        "material_slot": "HandleFinishSlot",
+        "supports_independent_finishes": true,
+        "triangle_count": 20,
+        "file_size_kb": 3.3,
+        "files": {
+          "glb": "handles/hdl_prof_lin_02.glb",
+          "thumbnail": "thumbnails/handles/hdl_prof_lin_02.webp"
+        },
+        "reference_url": "https://www.digikala.com/search/category-cabinet-handle/",
+        "license": "CC0-1.0 (Original parametric 3D GLB mesh created for KitchyAR commercial use)"
+      },
+      {
+        "id": "hdl_push_to_open",
+        "type": "handle",
+        "is_handleless": true,
+        "name_fa": "بدون دستگیره (تاچ / Push-to-Open)",
+        "name_en": "Handleless (Push-to-Open / Tip-On)",
+        "category": "handleless",
+        "category_fa": "بدون دستگیره",
+        "dimensions_mm": {
+          "length_mm": 0,
+          "width_mm": 0,
+          "height_mm": 0,
+          "depth_mm": 0
+        },
+        "screw_center_to_center_mm": 0,
+        "mounting_points_mm": [],
+        "orientations": {
+          "horizontal": true,
+          "vertical": true
+        },
+        "mount_type": "none",
+        "material_description": "مکانیزم فنری/مگنتی داخلی (بدون قطعه ظاهری روی نمای درب)",
+        "standard_lengths_mm": [],
+        "scalable_along_x": false,
+        "recessed_cutout_mm": null,
+        "material_slot": null,
+        "supports_independent_finishes": false,
+        "triangle_count": 0,
+        "file_size_kb": 0,
+        "files": {
+          "glb": null,
+          "thumbnail": "thumbnails/handles/hdl_push_to_open.webp"
+        },
+        "notes": "Do not render any 3D handle geometry on the cabinet door face when this option is selected.",
+        "reference_url": "https://www.blum.com/",
+        "license": "CC0-1.0"
+      }
+    ]
+  }
+}

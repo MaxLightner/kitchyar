@@ -2,7 +2,8 @@ import {applyCornerDetail,applyDecorDetail,selectedBox,selectedCorner,type Detai
 import {createPeninsula,createTallSideDecor,editIsland,editIslandEdge,islandPrimary,edgeOf} from '../cad/islandLayout';
 import type {IslandEdge,IslandEdgeKind} from '../cad/types';
 import {useEffect,useState} from 'react';
-import {decorateKitchen,transformDecor} from '../cad/decorObjects';
+import {decorateKitchen,transformDecor,copyDecor,replaceDecor} from '../cad/decorObjects';
+import {decorVariants} from '../cad/decorCatalog';
 import type {ProjectState} from '../cad/types';
 export type DetailTab='corner'|'decor'|'island'|'accessories';
 export function DetailControls({project,tab,onTab,onClose,onApply,onDrawIsland,selectedEdge,onEdge}:{project:ProjectState;tab:DetailTab;onTab:(t:DetailTab)=>void;onClose:()=>void;onApply:(fn:(p:ProjectState)=>DetailResult)=>void;onDrawIsland:()=>void;selectedEdge?:IslandEdge;onEdge?:(edge:IslandEdge)=>void}){
@@ -62,7 +63,7 @@ export function DetailControls({project,tab,onTab,onClose,onApply,onDrawIsland,s
         {!o.attached&&([['left','←'],['right','→'],['up','↑'],['down','↓']] as const).map(([a,l])=><span key={a}>{btn(l,apply(p=>editIsland(p,a)))}</span>)}
       </>}
     </>}
-    {tab==='accessories'&&<>{btn('چیدمان خودکار',apply(p=>decorateKitchen(p)))}{btn('پاک‌کردن تزئینات',apply(p=>decorateKitchen(p,true)),!project.decorObjects?.length)}{project.decorObjects?.filter(o=>o.id===project.selectedDecorId&&o.surface==='countertop').map((o,i)=><div key={o.id} className='flex flex-wrap items-center gap-1 rounded border p-1 text-xs'><span className='font-bold'>دکور انتخاب‌شده</span>{(['left','right','front','back','rotate','mirror'] as const).map((a,j)=><button key={a} type='button' aria-label={['چپ','راست','جلو','عقب','چرخش','آینه'][j]} className='border rounded px-2 py-1' onClick={apply(p=>transformDecor(p,o.id,a))}>{['←','→','↓','↑','↻','⇋'][j]}</button>)}</div>)}</>}
+    {tab==='accessories'&&<>{btn('چیدمان خودکار',()=>{if(!project.decorObjects?.length||window.confirm('چیدمان جدید جایگزین دکورهای فعلی می‌شود. ادامه می‌دهید؟'))onApply(p=>decorateKitchen(p));})}{btn('پاک‌کردن تزئینات',apply(p=>decorateKitchen(p,true)),!project.decorObjects?.length)}{project.decorObjects?.filter(o=>o.id===project.selectedDecorId).map((o,i)=><div key={o.id} className='flex flex-wrap items-center gap-1 rounded border p-1 text-xs'><span className='font-bold'>دکور انتخاب‌شده</span><button className='border rounded px-2 py-1' onClick={apply(p=>copyDecor(p,o.id))}>کپی</button><select aria-label='تعویض مدل دکور' className='border rounded px-2 py-1' value={o.assetId??''} onChange={e=>onApply(p=>replaceDecor(p,o.id,e.target.value))}>{decorVariants(o.kind,o.surface).map(m=><option key={m.id} value={m.id}>{m.id}</option>)}</select>{(['left','right','front','back','rotate','mirror'] as const).map((a,j)=><button key={a} type='button' aria-label={['چپ','راست','جلو','عقب','چرخش','آینه'][j]} className='border rounded px-2 py-1' onClick={apply(p=>transformDecor(p,o.id,a))}>{['←','→','↓','↑','↻','⇋'][j]}</button>)}</div>)}</>}
     </div>
   </div>
  </div>;

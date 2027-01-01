@@ -1,3 +1,5 @@
+import {resolveUnit} from '../components/workshop/cad/engine';
+import {workshopFinish} from './workshopBridge';
 import {islandBoardParts} from './islandLayout';
 import {effectiveCatalogMdfMaterial} from './catalogMdf';
 import {assetMaterial} from './assetLibrary';
@@ -129,6 +131,31 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
 
   for (const wall of project.walls) {
     for (const box of wall.boxes) {
+      if(box.workshopAssembly){
+        const roleToCategory:Partial<Record<import('../components/workshop/cad/types').PartRole,CutPartCategory>>={
+          left_side:'UNIT_SIDE',right_side:'UNIT_SIDE',top:'UNIT_TOP',bottom:'UNIT_BOTTOM',back:'UNIT_BACK',
+          plinth:'PLINTH',divider:'UNIT_DIVIDER',shelf:'SHELF',door:'DOOR',drawer_front:'DRAWER_FRONT',drawer_box:'DRAWER_BODY',
+        };
+        const assembly=resolveUnit(box.workshopAssembly);
+        for(const part of assembly.cutParts){
+          if(part.isConceptual||part.lengthMm<=0||part.widthMm<=0||part.thicknessMm<=0)continue;
+          const finish=workshopFinish(part.materialId);
+          const materialSig=part.materialId==='back_hdf'?`back-hdf-${part.thicknessMm}mm_white`:
+            finish?buildMaterialSignature(project,{...box,finish,texture:'smooth',color:undefined}):'workshop_'+part.materialId;
+          const category=roleToCategory[part.role]??'UNIT_BRACE';
+          const mitre=part.joineryNote.match(/فارسی\s+(\d+(?:\.\d+)?)°/);
+          for(let index=0;index<part.qty;index++){
+            parts.push({
+              id:makeCutPartId({category,wallId:wall.id,boxId:box.id,subId:part.id+'_'+index,materialSig}),
+              category,wallId:wall.id,boxId:box.id,sourceItemId:part.logicalId,unitId:box.workshopAssembly.id,
+              widthMm:part.lengthMm,heightMm:part.widthMm,thicknessMm:part.thicknessMm,materialSig,
+              grain:part.grain==='none'?'none':part.grain==='length'?'horizontal':'vertical',
+              operations:{band:part.edgeBanding},miterAngle:mitre?Number(mitre[1]):undefined,label:part.labelFa,
+            });
+          }
+        }
+        continue;
+      }
       const boxMat = buildMaterialSignature(project, box);
       const backMat = buildMaterialSignature(project, box, undefined, true);
       const bodyHeightCm = Math.max(14, box.height - (box.plinth ?? 0) - (box.countertopCm ?? 0));

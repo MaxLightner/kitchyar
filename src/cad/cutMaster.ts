@@ -5,7 +5,7 @@ export type CutOperation=typeof CUT_OPERATIONS[number];
 export type EdgeOperations=Partial<Record<CutOperation,Partial<Record<CutEdge,boolean>>>>;
 export type CutGroove = {edge:CutEdge;offsetMm:number;widthMm:number;depthMm:number;lengthMm:number;face?:'near'|'far'};
 export type CutPiece = {id:number; sourcePartId?:string; label?:string; x:number; y:number; w:number; h:number; rowId?:number; rowRotation?:number; sheet?:number; grain?:'horizontal'|'vertical'; operations?:EdgeOperations; grooves?:CutGroove[]; materialSig?:string; thicknessMm?:number; miterAngle?:number;profileMm?:[number,number][]};
-export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number; packingCertificate?:string};
+export type CutLayout = {width:number; height:number; kerf:number; pieces:CutPiece[]; grooveOffset?:number; grooveWidth?:number; sheetCount?:number; sheetGrain?:'horizontal'|'vertical'; hasGrain?:boolean; trim?:number; packingCertificate?:string; smartLayoutStamp?:string; sourceFingerprint?:string};
 export const GROOVE_OFFSET_MM=16;
 export const GROOVE_WIDTH_MM=3;
 export function edgeLength(p:CutPiece,edge:CutEdge){return edge==='top'||edge==='bottom'?p.w:p.h;}

@@ -197,9 +197,13 @@ import { SideInspector } from './components/SideInspector';
 import { StyleGalleryModal } from './components/StyleGalleryModal';
 import { ToolGuideHost } from './components/CursorToolPreview';
 import { TopBar, ViewMode } from './components/TopBar';
-import { UnitBuilder } from './components/UnitBuilder';
+import WorkshopApp from './components/workshop/WorkshopApp';
+import {canPlaceWorkshopUnit, saveWorkshopUnit, workshopUnits} from './cad/workshopBridge';
+import './components/workshop/workshop.css';
 import { applyUnitDesign, type UnitDesignAction } from './cad/wardrobeDesign';
 import { CutMaster } from './components/CutMaster';
+const Documents=React.lazy(()=>import('./components/Documents').then(m=>({default:m.Documents})));
+const PriceList=React.lazy(()=>import('./components/PriceList').then(m=>({default:m.PriceList})));
 import { resizeUnitDividerWithDoorsSync } from './cad/doorRules';
 import { WelcomeScreen } from './components/WelcomeScreen';
 
@@ -383,8 +387,9 @@ export default function App() {
   });
   const [styleGalleryOpen, setStyleGalleryOpen] = useState(false);
   const [applyAll, setApplyAll] = useState(false);
-  const [cornerTier,setCornerTier]=useState<'base'|'wall'|'tall'>('base');
-  const [workshop, setWorkshop] = useState<'units' | 'corner' | 'cut' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
+  const [workshop, setWorkshop] = useState<'units' | 'cut' | 'documents' | null>(()=>sessionStorage.getItem('kitchyar-resume-cut') === '1'?'cut':null);
+  const [priceListOpen,setPriceListOpen]=useState(false);
+  const [returnToDocuments,setReturnToDocuments]=useState(false);
   const [cornerLengths, setCornerLengths] = useState<CornerLengthsDraft | null>(null);
   useEffect(()=>{sessionStorage.removeItem('kitchyar-resume-cut');},[]);
   const { project, committedProject, hasDraft, hasPendingDraft, canUndo, canRedo, confirmDraft, cancelDraft, commitCalibration, getCommittedProject, setProject, commitState, resetHistory, travelHistory, getProject, completeWallDraft } = useProjectHistory(initialProject);
@@ -3667,11 +3672,12 @@ export default function App() {
   if (screen === 'projects') {
     const managed=projects.find(p=>p.id===managedSettingsId);
     return (
-      <>{newProjectModal}{revisionModal}<ProjectsScreen
+      <>{newProjectModal}{revisionModal}{priceListOpen&&<React.Suspense fallback={<div className='fixed inset-0 z-[95] bg-white/90 flex items-center justify-center'>بارگذاری لیست قیمت…</div>}><PriceList projects={projects.map(r=>r.state)} projectIds={projects.map(r=>r.id)} onClose={()=>setPriceListOpen(false)}/></React.Suspense>}<ProjectsScreen
         arAvailable={arAvailable}
         projects={projects}
         activeProjectId={activeProjectId}
         onBackToWelcome={() => setScreen('welcome')}
+        onOpenPriceList={()=>setPriceListOpen(true)}
         onOpenProject={(id, mode) => {
           const found = projects.find((p) => p.id === id);
           if (found) handleLoadRecordIntoEditor(found, mode);
@@ -3824,7 +3830,9 @@ export default function App() {
       <div className="flex shrink-0 flex-col z-30" inert={dialogOpen}>
       <TopBar
         onOpenUnitBuilder={() => requestTransition(()=>{ setApplyAll(false); setWorkshop('units'); })}
-        onOpenCutMaster={() => requestTransition(()=>setWorkshop('cut'))}
+        onOpenCutMaster={() => requestTransition(()=>{setReturnToDocuments(false);setWorkshop('cut');})}
+        onOpenSmartDecor={()=>{if(!project.walls.length){showToast('ابتدا محیط آشپزخانه را طراحی کنید');return;}requestTransition(()=>{setTool('select');setDetailTab('accessories');});}}
+        onOpenDocuments={()=>requestTransition(()=>setWorkshop('documents'))}
         canUndo={canUndo}
         canRedo={canRedo}
         viewMode={viewMode}
@@ -5208,27 +5216,25 @@ export default function App() {
           </div>
         </div>
       )}
-      {(workshop === 'units'||workshop==='corner') && <UnitBuilder initialCorner={workshop==='corner'} initialCornerTier={cornerTier} project={project} onClose={() => requestTransition(()=>setWorkshop(null))} onSave={confirmDraft} hasDraft={hasDraft} canUndo={canUndo} canRedo={canRedo}
-        onEditCorner={editCornerLengths} historyStep={dir=>travelHistory(dir,normalizeProject)}
-        onCustomize={(action,base)=>{
-          const source=base??getProject();
-          const r=applyUnitDesign(source,action);
-          if(r.ok&&!commitState(r.next,true,source))return {ok:false,message:'تغییر با ساختار فعلی پروژه سازگار نیست'};
-          return {ok:r.ok,message:r.message,boxId:r.next.activeBoxId??undefined};
-        }} onEdit={(wallId,boxId,field,cm,oldSeam) => {
-        if (!Number.isFinite(cm)) return;
-        if (field === 'width' || field === 'height' || field === 'elevY') { editCabinetDimension(wallId,boxId,field,cm,true); return; }
-        commitState(prev => {
-          const next = cloneProject(prev); const wall = next.walls.find(w=>w.id===wallId); const box=wall?.boxes.find(b=>b.id===boxId);
-          if(!wall||!box||box.type==='fridge')return prev;
-          if(field==='seam'&&oldSeam!==undefined){const blocked=getCornerBlockedZonesForWall(wall,next.walls,next.cornerOwners);const result=resizeUnitDividerWithDoorsSync(box,oldSeam,cm,blocked);if(!result?.ok)return prev;}
-          else if(field==='depth'){box.depth=Math.max(15,Math.min(120,Math.round(cm*10)/10));if(box.linkedToBoxId){const fridge=wall.boxes.find(b=>b.id===box.linkedToBoxId);if(fridge)fridge.overFridgeDepthMode=box.depth===fridge.depth?'flush':'60';}}
-          else if(field==='plinth'&&box.type==='base'){box.plinth=Math.max(0,Math.min(20,box.height-box.countertopCm-25,cm));clampBoxInternalsAfterResize(box);}
-          else return prev;
-          return next;
-        },true);
-      }}/>}
-      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={committedProject} onClose={()=>setWorkshop(null)} onProductionAdjustment={next=>{commitState(next,true,getProject());confirmDraft();}}/>}
+      {workshop==='units'&&<div data-testid="unit-builder" className="absolute inset-0 z-[85]"><WorkshopApp units={workshopUnits(project)}
+        initialId={project.activeBoxId&&project.walls.some(w=>w.boxes.some(b=>b.id===project.activeBoxId&&b.workshopAssembly))?'project-box:'+project.activeBoxId:undefined}
+        onClose={()=>setWorkshop(null)}
+        canPlace={unit=>canPlaceWorkshopUnit(project,unit)}
+        onSave={unit=>{
+          const previous=getProject(),result=saveWorkshopUnit(previous,unit);
+          if(!result.next)return result.issue;
+          if(!commitState(result.next,true,previous))return 'تغییر مجموعه با پروژه سازگار نیست.';
+          confirmDraft();
+        }}
+        onPlace={unit=>{
+          const previous=getProject(),result=saveWorkshopUnit(previous,unit,true);
+          if(!result.next)return result.issue;
+          if(!commitState(result.next,true,previous))return 'مجموعه در این نقطه قابل نصب نیست.';
+          confirmDraft();
+          return workshopUnits(result.next).find(item=>item.id==='project-box:'+result.next?.activeBoxId);
+        }}/></div>}
+      {workshop === 'cut' && <CutMaster key={activeProjectId} projectId={activeProjectId||'local'} project={committedProject} onClose={()=>{setWorkshop(returnToDocuments?'documents':null);setReturnToDocuments(false);}} onProductionAdjustment={next=>{commitState(next,true,getProject());confirmDraft();}}/>}
+      {workshop==='documents'&&<React.Suspense fallback={<div className='absolute inset-0 z-[90] bg-white flex items-center justify-center'>بارگذاری مستندات…</div>}><Documents key={activeProjectId} project={committedProject} projectId={activeProjectId||'local'} record={activeProjectRecord??undefined} projects={projects.map(r=>r.id===activeProjectId?committedProject:r.state)} projectIds={projects.map(r=>r.id)} onClose={()=>setWorkshop(null)} onCut={()=>{setReturnToDocuments(true);setWorkshop('cut');}}/></React.Suspense>}
       {storageFailure && (
         <div role="alert" className="fixed bottom-24 left-3 right-3 z-[100] mx-auto max-w-xl rounded-xl border border-red-400 bg-red-950 p-3 text-sm text-white shadow-lg" dir="rtl">
           <p>{storageFailure}</p>

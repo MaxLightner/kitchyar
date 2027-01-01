@@ -1,0 +1,3 @@
+[data-testid="kitchyar-unit-builder"] .cad-scroll {scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+[data-testid="kitchyar-unit-builder"] .cad-scroll::-webkit-scrollbar {height:4px;width:4px}
+[data-testid="kitchyar-unit-builder"] .cad-scroll::-webkit-scrollbar-thumb {background:#cbd5e1;border-radius:9999px}

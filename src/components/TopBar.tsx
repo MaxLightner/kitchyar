@@ -12,6 +12,8 @@ import {
   Scissors,
   Download,
   FilePlus2,
+  FileText,
+  Armchair,
   FolderOpen,
   FlipHorizontal2,
   House,
@@ -48,6 +50,8 @@ interface TopBarProps {
   onOpenProjects?: () => void;
   onOpenUnitBuilder?: () => void;
   onOpenCutMaster?: () => void;
+  onOpenSmartDecor?:()=>void;
+  onOpenDocuments?:()=>void;
   onOpenWelcome?: () => void;
   onToggleFullscreen?: () => void;
   isFullscreen?: boolean;
@@ -104,6 +108,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenProjects,
   onOpenUnitBuilder,
   onOpenCutMaster,
+  onOpenSmartDecor,
+  onOpenDocuments,
   onOpenWelcome,
   onToggleFullscreen,
   isFullscreen = false,
@@ -191,8 +197,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
 
           <button type="button" onClick={downloadDiagnostics} title="دریافت گزارش خطا" aria-label="دریافت گزارش خطا" className={iconBtn}><Download className="w-4 h-4" /></button>
-          {onOpenUnitBuilder && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenUnitBuilder} title="بررسی یونیت‌ها" data-testid="open-unit-builder"><Box size={16}/> یونیت بیلدر</button>}
-          {onOpenCutMaster && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenCutMaster} title="چیدمان نیمه‌دستی برش" data-testid="open-cut-master"><Scissors size={16}/> کات مستر</button>}
           {/* استایل، طراحی هوشمند و تنظیمات */}
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5 shrink-0">
             {onOpenStyles && (
@@ -222,6 +226,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>طراحی هوشمند</span>
               </button>
             )}
+            {onOpenSmartDecor && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenSmartDecor} data-testid="smart-decor-btn"><Armchair size={16}/> دکور هوشمند</button>}
+          {onOpenUnitBuilder && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenUnitBuilder} title="بررسی یونیت‌ها" data-testid="open-unit-builder"><Box size={16}/> یونیت بیلدر</button>}
+          {onOpenCutMaster && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenCutMaster} title="چیدمان نیمه‌دستی برش" data-testid="open-cut-master"><Scissors size={16}/> کات مستر</button>}
+
+            {onOpenDocuments && <button type="button" className={iconBtn+' !w-auto px-2 gap-1 text-xs font-bold'} onClick={onOpenDocuments} data-testid="open-documents"><FileText size={16}/> مستندات</button>}
+
 
 
           </div>

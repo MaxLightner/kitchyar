@@ -496,7 +496,7 @@ export function synchronizeLiveUnitLayouts(previous:ProjectState,next:ProjectSta
     const equipment=(b:CabinetBox,w:Wall)=>JSON.stringify(w.appliances.filter(a=>isUpper(b)?a.kind==='gas'||a.kind==='sink'||a.boxId===b.id:a.boxId===b.id).map(a=>[a.id,a.kind,a.offsetX,a.width,a.sinkModel,a.hoodKind,a.elevY]));
     const design=(b:CabinetBox)=>JSON.stringify([b.unitDividers,b.doors,b.shelves,b.equipmentUnitAllowances,b.unitEditRevision,b.wardrobePlan,b.wardrobeRods,b.constructionMode,b.maxHingedDoorCm]);
     for(const box of wall.boxes){
-      if(box.type==='fridge')continue;
+      if(box.type==='fridge'||box.workshopAssembly)continue;
       if(box.decor){box.liveUnitLayout=false;box.units=resolveCabinetUnits(box,wall,zones);box.unitDividers=[];box.shelves=[];continue;}
       if(box.cornerAssembly||box.cornerAssemblyOwnerId){box.units=resolveCabinetUnits(box,wall,zones);continue;}
       const before=prior?.boxes.find(b=>b.id===box.id);

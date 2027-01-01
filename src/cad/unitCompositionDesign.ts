@@ -189,6 +189,7 @@ export function composedDisplayShelves(project: ProjectState, wall: Wall, box: C
 export function invalidUnitCompositionChange(before: ProjectState, after: ProjectState) {
   const prior = new Map(before.walls.flatMap(w => w.boxes.map(b => [b.id, b] as const)));
   for (const wall of after.walls) for (const box of wall.boxes) {
+    if(box.workshopAssembly)continue;
     const layouts = box.unitCompositions?.filter(c => c.layout.split);
     if (!layouts?.length) continue;
     const previous = prior.get(box.id);

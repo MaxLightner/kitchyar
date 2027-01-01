@@ -121,14 +121,15 @@ export function transformDecor(project:ProjectState,id:string,action:'left'|'rig
    if(!host||wall.appliances.some(a=>(a.kind==='sink'||a.kind==='gas')&&x-hw<a.offsetX+a.width+5&&x+hw>a.offsetX-5))return {ok:false,next:project,message:'این محل روی صفحه آزاد نیست'};
    for(const q of next.decorObjects??[]){if(q.id===id||q.surface!=='countertop')continue;const qb=wall.boxes.find(k=>k.id===q.boxId),qm=resolveDecorModel(q.kind,q.assetId);if(!qb||!qm)continue;if(Math.abs(x-qb.offsetX-q.xCm)<hw+qm.w/2&&Math.abs(o.zCm-q.zCm)<hd+qm.d/2)return {ok:false,next:project,message:'با دکور دیگر تداخل دارد'};}
    o.boxId=host.id;o.xCm=x-host.offsetX;
- }else if(action!=='rotate')return {ok:false,next:project,message:'جابجایی مستقیم فعلاً برای دکور روی صفحه است'};
+ }else {const pos=decorWorld(next,id);if(!pos)return {ok:false,next:project,message:'دکور پیدا نشد'};const r=moveOtherDecor(next,id,pos.x,pos.y);return r.ok?r:{...r,next:project};}
  return okDetail(next,'دکور جابه‌جا شد');
 }
 
 /** Translate a countertop pointer to a supported, collision-free cabinet-local position. */
 export function moveDecorToWorld(project:ProjectState,id:string,x:number,y:number){
  const o=project.decorObjects?.find(q=>q.id===id),oldBox=project.walls.flatMap(w=>w.boxes).find(b=>b.id===o?.boxId);
- if(!o||!oldBox||o.surface!=='countertop')return {ok:false,next:project,message:'دکور روی صفحه انتخاب کنید'};
+ if(!o||!oldBox)return {ok:false,next:project,message:'دکور پیدا نشد'};
+ if(o.surface!=='countertop')return moveOtherDecor(project,id,x,y);
  const m=resolveDecorModel(o.kind,o.assetId);if(!m)return {ok:false,next:project,message:'مدل دکور پیدا نشد'};
  const rotated=Math.abs(Math.sin(o.rotation??0))>.5,hw=(rotated?m.d:m.w)/2,hd=(rotated?m.w:m.d)/2;
  for(const w of project.walls){
@@ -142,4 +143,43 @@ export function moveDecorToWorld(project:ProjectState,id:string,x:number,y:numbe
    }
  }
  return {ok:false,next:project,message:'روی یک قسمت آزاد صفحه قرار دهید'};
+}
+
+/** Validate all supporting surfaces for direct drag and keyboard transform. */
+function moveOtherDecor(project:ProjectState,id:string,x:number,y:number){
+ const o=project.decorObjects?.find(q=>q.id===id),host=project.walls.find(w=>w.boxes.some(b=>b.id===o?.boxId)),b=host?.boxes.find(q=>q.id===o?.boxId),m=o&&resolveDecorModel(o.kind,o.assetId);
+ if(!o||!host||!b||!m)return {ok:false,next:project,message:'دکور پیدا نشد'};
+ const v=getWallVectors(host),dx=x-host.x1Cm,dy=y-host.y1Cm,along=dx*v.tx+dy*v.ty,depth=dx*v.nx+dy*v.ny;
+ const swapped=Math.abs(Math.sin(o.rotation??0))>.5,hw=(swapped?m.d:m.w)/2,hd=(swapped?m.w:m.d)/2;
+ if(o.surface==='shelf'){
+   const openings=composedDisplayShelves(project,host,b)??Array.from({length:b.decor?.shelves??0},(_,i)=>{const h=(b.height-b.plinth-b.countertopCm)/((b.decor?.shelves??0)+1);return {left:4,right:b.width-4,bottom:h*(i+1)+1.6,top:h*(i+2)+1.6,back:0,front:b.depth};});
+   const local=along-b.offsetX;
+   if(!openings.some(s=>Math.abs(o.yCm-s.bottom)<2&&local-hw>=s.left&&local+hw<=s.right&&depth-hd>=s.back&&depth+hd<=s.front&&o.yCm+m.h<=s.top))return {ok:false,next:project,message:'داخل محدوده طبقه قرار دهید'};
+   if((project.decorObjects??[]).some(q=>{if(q.id===id||q.boxId!==b.id||q.surface!=='shelf'||Math.abs(q.yCm-o.yCm)>2)return false;const qm=resolveDecorModel(q.kind,q.assetId);return !!qm&&Math.abs(local-q.xCm)<hw+qm.w/2&&Math.abs(depth-q.zCm)<hd+qm.d/2;}))return {ok:false,next:project,message:'با دکور دیگر تداخل دارد'};
+ }else{
+   const poly=deriveFloorPolygon(project.walls),inside=(px:number,py:number)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>py)!==(b.y>py)&&px<(b.x-a.x)*(py-a.y)/(b.y-a.y)+a.x)c=!c;}return c;};
+   const r=Math.max(hw,hd);
+   if(poly.length>=3&&[[-r,-r],[r,-r],[-r,r],[r,r]].some(([X,Y])=>!inside(x+X,y+Y)))return {ok:false,next:project,message:'دکور باید داخل فضای کف باشد'};
+   if(project.walls.some(w=>{const t=getWallVectors(w),dx=x-w.x1Cm,dy=y-w.y1Cm,a=dx*t.tx+dy*t.ty,z=dx*t.nx+dy*t.ny;return w.boxes.some(q=>!['wall','wall-deep'].includes(q.type)&&a+r>q.offsetX&&a-r<q.offsetX+q.width&&z+r>0&&z-r<q.depth);}))return {ok:false,next:project,message:'با کابینت تداخل دارد'};
+   if((project.columns??[]).some(c=>Math.abs(c.xCm-x)<c.widthCm/2+r&&Math.abs(c.yCm-y)<c.depthCm/2+r)||(project.diningSets??[]).some(c=>Math.hypot(c.xCm-x,c.yCm-y)<r+40))return {ok:false,next:project,message:'با المان کف تداخل دارد'};
+   if((project.decorObjects??[]).some(q=>{if(q.id===id||q.surface!=='floor')return false;const w=project.walls.find(w=>w.boxes.some(b=>b.id===q.boxId)),b=w?.boxes.find(b=>b.id===q.boxId),qm=resolveDecorModel(q.kind,q.assetId);if(!w||!b||!qm)return false;const v=getWallVectors(w),X=w.x1Cm+v.tx*(b.offsetX+q.xCm)+v.nx*q.zCm,Y=w.y1Cm+v.ty*(b.offsetX+q.xCm)+v.ny*q.zCm;return Math.hypot(X-x,Y-y)<r+Math.max(qm.w,qm.d)/2;}))return {ok:false,next:project,message:'با دکور کف تداخل دارد'};
+ }
+ const next=structuredClone(project),target=next.decorObjects!.find(q=>q.id===id)!;target.xCm=along-b.offsetX;target.zCm=depth;next.selectedDecorId=id;return okDetail(next,'دکور جابه‌جا شد');
+}
+function decorWorld(project:ProjectState,id:string){
+ const o=project.decorObjects?.find(q=>q.id===id),w=project.walls.find(w=>w.boxes.some(b=>b.id===o?.boxId)),b=w?.boxes.find(b=>b.id===o?.boxId);if(!o||!w||!b)return null;
+ const v=getWallVectors(w);return {x:w.x1Cm+v.tx*(b.offsetX+o.xCm)+v.nx*o.zCm,y:w.y1Cm+v.ty*(b.offsetX+o.xCm)+v.ny*o.zCm,v};
+}
+export function copyDecor(project:ProjectState,id:string){
+ const o=project.decorObjects?.find(q=>q.id===id),p=decorWorld(project,id);if(!o||!p)return {ok:false,next:project,message:'دکور پیدا نشد'};
+ const m=resolveDecorModel(o.kind,o.assetId);if(!m)return {ok:false,next:project,message:'مدل دکور پیدا نشد'};
+ const next=structuredClone(project),copy={...o,id:uid('decor')};next.decorObjects!.push(copy);
+ for(const [x,z] of [[m.w+5,0],[-m.w-5,0],[0,m.d+5],[0,-m.d-5]]){const r=moveDecorToWorld(next,copy.id,p.x+p.v.tx*x+p.v.nx*z,p.y+p.v.ty*x+p.v.ny*z);if(r.ok)return r;}
+ return {ok:false,next:project,message:'فضای کافی برای کپی دکور وجود ندارد'};
+}
+export function replaceDecor(project:ProjectState,id:string,assetId:string){
+ const o=project.decorObjects?.find(q=>q.id===id),p=decorWorld(project,id);if(!o||!p)return {ok:false,next:project,message:'دکور پیدا نشد'};
+ const m=decorVariants(o.kind,o.surface).find(m=>m.id===assetId);if(!m)return {ok:false,next:project,message:'این مدل مناسب سطح انتخاب‌شده نیست'};
+ const next=structuredClone(project),target=next.decorObjects!.find(q=>q.id===id)!;target.assetId=assetId;
+ const r=moveDecorToWorld(next,id,p.x,p.y);return r.ok?r:{...r,next:project};
 }

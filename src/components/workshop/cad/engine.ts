@@ -1,0 +1,2183 @@
+import { getMaterial } from './materials';
+import {
+  BoxStructure,
+  CarcassPart,
+  DrawMode,
+  EdgeBanding,
+  ExtraPanel,
+  GeometryBox3D,
+  HardwareItem,
+  JoineryMode,
+  ManufacturingWarning,
+  MaterialId,
+  ParamMode,
+  PendingDrawOperation,
+  PieceInstance,
+  PieceType,
+  RegionNode,
+  ResolvedRegionBounds,
+  ResolvedUnit,
+  SnapGuide,
+  ThickConstruction,
+  ToolId,
+  UnitAssembly,
+} from './types';
+
+let idCounter = 1;
+export function nextId(prefix = 'p'): string {
+  idCounter += 1;
+  return `${prefix}_${Date.now().toString(36)}_${idCounter}`;
+}
+
+export function roundMm(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+export function cloneUnit(unit: UnitAssembly): UnitAssembly {
+  return JSON.parse(JSON.stringify(unit)) as UnitAssembly;
+}
+
+export function calcMiterAngleDeg(runMm: number, riseMm: number): number {
+  if (runMm <= 0 || Math.abs(riseMm) < 0.1) return 45;
+  const slopeDeg = (Math.atan2(Math.abs(riseMm), runMm) * 180) / Math.PI;
+  return roundMm((90 - slopeDeg) / 2);
+}
+
+export function getJoineryLabelFa(joinery: JoineryMode): string {
+  switch (joinery) {
+    case 'on_top':
+      return 'روی بدنه';
+    case 'between':
+      return 'بین بدنه';
+    case 'miter':
+      return 'فارسی‌بر';
+  }
+}
+
+export function getConstructionLabelFa(c: ThickConstruction): string {
+  switch (c) {
+    case 'single':
+      return 'ساده';
+    case 'double':
+      return 'دوبل';
+    case 'thick_box_5cm':
+      return '۵cm مرکب';
+  }
+}
+
+const DEFAULT_EDGE_ALL: EdgeBanding = { top: true, bottom: true, left: true, right: true };
+const EDGE_FRONT_ONLY: EdgeBanding = { top: true, bottom: false, left: false, right: false };
+const EDGE_NONE: EdgeBanding = { top: false, bottom: false, left: false, right: false };
+
+interface RecipeContext {
+  unit: UnitAssembly;
+  regions: ResolvedRegionBounds[];
+  geometries: GeometryBox3D[];
+  cutParts: CarcassPart[];
+  hardwareMap: Map<string, HardwareItem>;
+  warnings: ManufacturingWarning[];
+}
+
+function addHardware(ctx: RecipeContext, id: string, nameFa: string, qty: number, unitFa: string) {
+  const existing = ctx.hardwareMap.get(id);
+  if (existing) {
+    existing.qty += qty;
+  } else {
+    ctx.hardwareMap.set(id, { id, nameFa, qty, unitFa });
+  }
+}
+
+/**
+ * Generates real physical GeometryBox3D AND CarcassPart entries for a horizontal panel
+ * using single, double, or real multi-part 5cm thick-front box recipe (NEVER a fake solid 5cm sheet).
+ */
+function emitHorizontalPanelRecipe(
+  ctx: RecipeContext,
+  opts: {
+    logicalId: string;
+    breadcrumb: string[];
+    labelFa: string;
+    role: 'shelf' | 'top' | 'bottom';
+    x0: number;
+    x1: number;
+    yBottom: number;
+    z0: number;
+    z1: number;
+    thicknessMm: number;
+    construction: ThickConstruction;
+    materialId: MaterialId;
+    joineryNote: string;
+    edgeFrontOnly?: boolean;
+  },
+) {
+  const widthMm = roundMm(opts.x1 - opts.x0);
+  const depthMm = roundMm(opts.z1 - opts.z0);
+  const cx = (opts.x0 + opts.x1) / 2;
+  const cz = (opts.z0 + opts.z1) / 2;
+  const mat = getMaterial(opts.materialId);
+  const edge = opts.edgeFrontOnly ? EDGE_FRONT_ONLY : DEFAULT_EDGE_ALL;
+
+  if (widthMm <= 20 || depthMm <= 20) {
+    ctx.warnings.push({
+      id: `tiny_${opts.logicalId}`,
+      severity: 'error',
+      targetId: opts.logicalId,
+      shortFa: `ابعاد نامعتبر ${opts.labelFa}`,
+      solutionFa: 'فضای میزبان را بزرگ‌تر کنید',
+    });
+    return;
+  }
+
+  if (opts.construction === 'thick_box_5cm') {
+    const faceHeight = 50;
+    const skinT = 16;
+    const coreH = faceHeight - skinT * 2; // 18mm internal batten core
+    const battenDepth = 40;
+    const battenCount = Math.max(2, Math.floor(widthMm / 450) + 1);
+
+    // Top skin
+    ctx.geometries.push({
+      meshId: `${opts.logicalId}_top`,
+      logicalId: opts.logicalId,
+      breadcrumb: opts.breadcrumb,
+      role: 'thick_skin',
+      labelFa: `${opts.labelFa} (رویه)`,
+      cx,
+      cy: opts.yBottom + skinT + coreH + skinT / 2,
+      cz,
+      sx: widthMm,
+      sy: skinT,
+      sz: depthMm,
+      materialId: opts.materialId,
+      grainAxis: 'x',
+    });
+    // Bottom skin
+    ctx.geometries.push({
+      meshId: `${opts.logicalId}_bot`,
+      logicalId: opts.logicalId,
+      breadcrumb: opts.breadcrumb,
+      role: 'thick_skin',
+      labelFa: `${opts.labelFa} (زیره)`,
+      cx,
+      cy: opts.yBottom + skinT / 2,
+      cz,
+      sx: widthMm,
+      sy: skinT,
+      sz: depthMm,
+      materialId: opts.materialId,
+      grainAxis: 'x',
+    });
+    // Front 50mm fascia strip (mitered)
+    ctx.geometries.push({
+      meshId: `${opts.logicalId}_front`,
+      logicalId: opts.logicalId,
+      breadcrumb: opts.breadcrumb,
+      role: 'thick_strip',
+      labelFa: `${opts.labelFa} (تسمه جلو)`,
+      cx,
+      cy: opts.yBottom + faceHeight / 2,
+      cz: opts.z1 - skinT / 2,
+      sx: widthMm,
+      sy: faceHeight,
+      sz: skinT,
+      materialId: opts.materialId,
+      grainAxis: 'x',
+    });
+    // Internal core battens (visualized in exploded view)
+    for (let i = 0; i < battenCount; i++) {
+      const frac = battenCount === 1 ? 0.5 : i / (battenCount - 1);
+      const bx = opts.x0 + 30 + frac * Math.max(0, widthMm - 60);
+      ctx.geometries.push({
+        meshId: `${opts.logicalId}_core_${i}`,
+        logicalId: opts.logicalId,
+        breadcrumb: opts.breadcrumb,
+        role: 'thick_core',
+        labelFa: `${opts.labelFa} (کلاف داخلی)`,
+        cx: bx,
+        cy: opts.yBottom + skinT + coreH / 2,
+        cz: opts.z0 + (depthMm - skinT) / 2,
+        sx: battenDepth,
+        sy: coreH,
+        sz: Math.max(40, depthMm - skinT - 8),
+        materialId: 'white_matte',
+        grainAxis: 'z',
+      });
+    }
+
+    // Real multi-part BOM (NEVER a fake 50mm solid sheet)
+    ctx.cutParts.push(
+      {
+        id: `${opts.logicalId}_cut_skins`,
+        logicalId: opts.logicalId,
+        labelFa: `${opts.labelFa} — رویه و زیره`,
+        role: 'thick_skin',
+        lengthMm: widthMm,
+        widthMm: roundMm(depthMm - skinT),
+        thicknessMm: skinT,
+        qty: 2,
+        materialId: opts.materialId,
+        materialNameFa: mat.nameFa,
+        edgeBanding: { top: true, bottom: false, left: true, right: true },
+        grain: 'length',
+        joineryNote: 'فارسی ۴۵° لبه جلو + چسب و کلاف',
+      },
+      {
+        id: `${opts.logicalId}_cut_fascia`,
+        logicalId: opts.logicalId,
+        labelFa: `${opts.labelFa} — تسمه نما ۵cm`,
+        role: 'thick_strip',
+        lengthMm: widthMm,
+        widthMm: faceHeight,
+        thicknessMm: skinT,
+        qty: 1,
+        materialId: opts.materialId,
+        materialNameFa: mat.nameFa,
+        edgeBanding: DEFAULT_EDGE_ALL,
+        grain: 'length',
+        joineryNote: 'فارسی ۴۵° دو سر',
+      },
+      {
+        id: `${opts.logicalId}_cut_core`,
+        logicalId: opts.logicalId,
+        labelFa: `${opts.labelFa} — کلاف داخلی ۱۸mm`,
+        role: 'thick_core',
+        lengthMm: roundMm(Math.max(40, depthMm - skinT - 8)),
+        widthMm: battenDepth,
+        thicknessMm: coreH,
+        qty: battenCount,
+        materialId: 'white_matte',
+        materialNameFa: 'لایی/کلاف داخلی',
+        edgeBanding: EDGE_NONE,
+        grain: 'none',
+        joineryNote: 'اسکلت داخلی مرکب',
+      },
+    );
+
+    if (depthMm < 120) {
+      ctx.warnings.push({
+        id: `thick_depth_${opts.logicalId}`,
+        severity: 'warn',
+        targetId: opts.logicalId,
+        shortFa: `عمق کم نمای ۵cm`,
+        solutionFa: 'حداقل عمق ۱۲cm برای کلاف داخلی',
+      });
+    }
+    return;
+  }
+
+  if (opts.construction === 'double') {
+    const layerT = opts.thicknessMm;
+    ctx.geometries.push(
+      {
+        meshId: `${opts.logicalId}_d1`,
+        logicalId: opts.logicalId,
+        breadcrumb: opts.breadcrumb,
+        role: opts.role,
+        labelFa: `${opts.labelFa} (لایه بالا)`,
+        cx,
+        cy: opts.yBottom + layerT + layerT / 2,
+        cz,
+        sx: widthMm,
+        sy: layerT,
+        sz: depthMm,
+        materialId: opts.materialId,
+        grainAxis: 'x',
+      },
+      {
+        meshId: `${opts.logicalId}_d2`,
+        logicalId: opts.logicalId,
+        breadcrumb: opts.breadcrumb,
+        role: opts.role,
+        labelFa: `${opts.labelFa} (لایه زیر)`,
+        cx,
+        cy: opts.yBottom + layerT / 2,
+        cz,
+        sx: widthMm,
+        sy: layerT,
+        sz: depthMm,
+        materialId: opts.materialId,
+        grainAxis: 'x',
+      },
+    );
+    ctx.cutParts.push({
+      id: `${opts.logicalId}_cut_dbl`,
+      logicalId: opts.logicalId,
+      labelFa: `${opts.labelFa} (دوبل ${layerT * 2}mm)`,
+      role: opts.role,
+      lengthMm: widthMm,
+      widthMm: depthMm,
+      thicknessMm: layerT,
+      qty: 2,
+      materialId: opts.materialId,
+      materialNameFa: mat.nameFa,
+      edgeBanding: edge,
+      grain: 'length',
+      joineryNote: `${opts.joineryNote} · دوبل پرسی`,
+    });
+    return;
+  }
+
+  // Standard single MDF board
+  ctx.geometries.push({
+    meshId: opts.logicalId,
+    logicalId: opts.logicalId,
+    breadcrumb: opts.breadcrumb,
+    role: opts.role,
+    labelFa: opts.labelFa,
+    cx,
+    cy: opts.yBottom + opts.thicknessMm / 2,
+    cz,
+    sx: widthMm,
+    sy: opts.thicknessMm,
+    sz: depthMm,
+    materialId: opts.materialId,
+    grainAxis: 'x',
+  });
+  ctx.cutParts.push({
+    id: `${opts.logicalId}_cut`,
+    logicalId: opts.logicalId,
+    labelFa: opts.labelFa,
+    role: opts.role,
+    lengthMm: widthMm,
+    widthMm: depthMm,
+    thicknessMm: opts.thicknessMm,
+    qty: 1,
+    materialId: opts.materialId,
+    materialNameFa: mat.nameFa,
+    edgeBanding: edge,
+    grain: 'length',
+    joineryNote: opts.joineryNote,
+  });
+
+  if (opts.role === 'shelf' && widthMm > 900 && opts.thicknessMm <= 16) {
+    ctx.warnings.push({
+      id: `sag_${opts.logicalId}`,
+      severity: 'warn',
+      targetId: opts.logicalId,
+      shortFa: `دهانه بلند ${Math.round(widthMm / 10)}cm`,
+      solutionFa: 'تبدیل به دوبل، ۵cm یا افزودن جداکننده',
+    });
+  }
+}
+
+export function getEffectivePieceThickness(p: PieceInstance): number {
+  if (p.construction === 'thick_box_5cm') return 50;
+  if (p.construction === 'double') return p.thicknessMm * 2;
+  return p.thicknessMm;
+}
+
+function resolveRegionRecursive(
+  ctx: RecipeContext,
+  node: RegionNode,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  z0: number,
+  z1: number,
+  path: string[],
+  parentRegionId?: string,
+  roofBottomAtX?: (xMm: number) => number,
+) {
+  const s = ctx.unit.structure;
+  // When the unit has a sloped roof, keep interior regions & front pieces safely below the lowest roof edge spanning [x0, x1]
+  const effY1 = roofBottomAtX
+    ? Math.max(y0 + 60, Math.min(y1, roofBottomAtX(x0), roofBottomAtX(x1)))
+    : y1;
+  const widthMm = roundMm(x1 - x0);
+  const heightMm = roundMm(effY1 - y0);
+  const depthMm = roundMm(z1 - z0);
+  const myPath = [...path, node.labelFa];
+
+  ctx.regions.push({
+    id: node.id,
+    labelFa: node.labelFa,
+    x0: roundMm(x0),
+    x1: roundMm(x1),
+    y0: roundMm(y0),
+    y1: roundMm(effY1),
+    z0: roundMm(z0),
+    z1: roundMm(z1),
+    widthMm,
+    heightMm,
+    depthMm,
+    isLeaf: !node.split,
+    path: myPath,
+    parentRegionId,
+  });
+
+  if (widthMm < 40 || heightMm < 40) {
+    ctx.warnings.push({
+      id: `region_small_${node.id}`,
+      severity: 'error',
+      targetId: node.id,
+      shortFa: `دهانه خیلی کوچک`,
+      solutionFa: 'تقسیم را جابه‌جا یا حذف کنید',
+    });
+  }
+
+  // Emit pieces attached to this region
+  for (const piece of node.pieces) {
+    const pieceMatId = piece.materialId ?? s.carcassMaterialId;
+    const mat = getMaterial(pieceMatId);
+    const frontMatId = piece.materialId ?? s.frontMaterialId;
+    const frontMat = getMaterial(frontMatId);
+    const setback = piece.frontSetbackMm ?? 0;
+    const effectiveDepth =
+      piece.depthMode === 'locked' && piece.customDepthMm
+        ? Math.min(piece.customDepthMm, depthMm)
+        : Math.max(60, depthMm - setback);
+    const pz0 = z1 - setback - effectiveDepth;
+    const pz1 = z1 - setback;
+    const piecePath = [...myPath, piece.labelFa];
+
+    if (piece.type === 'shelf' || piece.type === 'thick_shelf') {
+      const clampedY = Math.max(y0 + 20, Math.min(effY1 - 40, y0 + piece.offsetYmm));
+      const constr: ThickConstruction =
+        piece.type === 'thick_shelf' && piece.construction === 'single'
+          ? 'thick_box_5cm'
+          : piece.construction;
+      emitHorizontalPanelRecipe(ctx, {
+        logicalId: piece.id,
+        breadcrumb: piecePath,
+        labelFa: piece.labelFa,
+        role: 'shelf',
+        x0,
+        x1,
+        yBottom: clampedY,
+        z0: pz0,
+        z1: pz1,
+        thicknessMm: piece.thicknessMm,
+        construction: constr,
+        materialId: pieceMatId,
+        joineryNote: 'پیچ فیکس / پین طبقه',
+        edgeFrontOnly: true,
+      });
+      addHardware(ctx, 'shelf_pin', 'پین طبقه', 4, 'عدد');
+    } else if (piece.type === 'hanging_rod') {
+      const clampedY = Math.max(y0 + 60, Math.min(y1 - 30, y0 + piece.offsetYmm));
+      const rodZ = z0 + depthMm * 0.56;
+      ctx.geometries.push({
+        meshId: piece.id,
+        logicalId: piece.id,
+        breadcrumb: piecePath,
+        role: 'hanging_rod',
+        labelFa: piece.labelFa,
+        cx: (x0 + x1) / 2,
+        cy: clampedY,
+        cz: rodZ,
+        sx: Math.max(40, widthMm - 6),
+        sy: 26,
+        sz: 16,
+        materialId: 'brushed_alu',
+        grainAxis: 'none',
+        isMetal: true,
+      });
+      addHardware(ctx, 'oval_rod', 'لوله رخت‌آویز', roundMm((widthMm - 6) / 1000), 'متر');
+      addHardware(ctx, 'rod_flange', 'فلنج رخت‌آویز', 2, 'عدد');
+    } else if (piece.type === 'drawer_bank') {
+      const count = Math.max(1, piece.drawerCount ?? 3);
+      const totalH = Math.min(heightMm - 10, Math.max(120, piece.heightMm || 540));
+      const gap = 3;
+      const faceH = roundMm((totalH - gap * (count - 1)) / count);
+      const baseY = y0 + piece.offsetYmm;
+      const boxDepth = Math.max(250, Math.min(550, Math.floor((depthMm - 40) / 50) * 50));
+      const boxSideH = Math.max(80, faceH - 40);
+      const innerClearW = Math.max(80, widthMm - 26); // 13mm telescopic rail clearance each side
+
+      for (let i = 0; i < count; i++) {
+        const dy0 = baseY + i * (faceH + gap);
+        // Drawer front
+        ctx.geometries.push({
+          meshId: `${piece.id}_f_${i}`,
+          logicalId: piece.id,
+          breadcrumb: piecePath,
+          role: 'drawer_front',
+          labelFa: `${piece.labelFa} (${i + 1})`,
+          cx: (x0 + x1) / 2,
+          cy: dy0 + faceH / 2,
+          cz: z1 + 9,
+          sx: Math.max(60, widthMm - 4),
+          sy: faceH,
+          sz: 16,
+          materialId: frontMatId,
+          grainAxis: 'x',
+          continuousGrainGroup: piece.continuousGrain ?? s.continuousGrain ? piece.id : undefined,
+        });
+        // Recessed drawer box preview
+        ctx.geometries.push({
+          meshId: `${piece.id}_b_${i}`,
+          logicalId: piece.id,
+          breadcrumb: piecePath,
+          role: 'drawer_box',
+          labelFa: `${piece.labelFa} (کاسه ${i + 1})`,
+          cx: (x0 + x1) / 2,
+          cy: dy0 + boxSideH / 2 + 12,
+          cz: z1 - boxDepth / 2 - 4,
+          sx: innerClearW,
+          sy: boxSideH,
+          sz: boxDepth,
+          materialId: 'white_matte',
+          grainAxis: 'none',
+        });
+      }
+
+      ctx.cutParts.push(
+        {
+          id: `${piece.id}_cut_fronts`,
+          logicalId: piece.id,
+          labelFa: `${piece.labelFa} — نمای کشو`,
+          role: 'drawer_front',
+          lengthMm: roundMm(Math.max(60, widthMm - 4)),
+          widthMm: faceH,
+          thicknessMm: 16,
+          qty: count,
+          materialId: frontMatId,
+          materialNameFa: frontMat.nameFa,
+          edgeBanding: DEFAULT_EDGE_ALL,
+          grain: 'length',
+          joineryNote: piece.continuousGrain || s.continuousGrain ? 'رگه پیوسته' : 'کشو نمایان',
+        },
+        {
+          id: `${piece.id}_cut_sides`,
+          logicalId: piece.id,
+          labelFa: `${piece.labelFa} — دیواره کشو`,
+          role: 'drawer_box',
+          lengthMm: boxDepth,
+          widthMm: roundMm(boxSideH),
+          thicknessMm: 16,
+          qty: count * 2,
+          materialId: 'white_matte',
+          materialNameFa: 'سفید مات',
+          edgeBanding: EDGE_FRONT_ONLY,
+          grooveNote: 'شیار کف کشو',
+          grain: 'none',
+          joineryNote: 'ریل ساچمه‌ای ۱۳mm',
+        },
+        {
+          id: `${piece.id}_cut_fb`,
+          logicalId: piece.id,
+          labelFa: `${piece.labelFa} — جلو/عقب کاسه`,
+          role: 'drawer_box',
+          lengthMm: roundMm(Math.max(60, innerClearW - 32)),
+          widthMm: roundMm(boxSideH),
+          thicknessMm: 16,
+          qty: count * 2,
+          materialId: 'white_matte',
+          materialNameFa: 'سفید مات',
+          edgeBanding: EDGE_FRONT_ONLY,
+          grain: 'none',
+          joineryNote: 'مونتاژ پیچ',
+        },
+      );
+      addHardware(ctx, 'drawer_rail', `ریل ساچمه‌ای ${boxDepth / 10}cm`, count, 'جفت');
+      addHardware(ctx, 'handle_bar', 'دستگیره کشو', count, 'عدد');
+    } else if (
+      piece.type === 'door_single' ||
+      piece.type === 'door_double' ||
+      piece.type === 'door_glass'
+    ) {
+      const gap = 3;
+      const isDouble = piece.type === 'door_double' || (piece.type === 'door_glass' && widthMm > 550);
+      const isGlass = piece.type === 'door_glass';
+      const doorMatId: MaterialId = isGlass ? 'clear_glass' : frontMatId;
+      const doorMat = getMaterial(doorMatId);
+      const doorH = roundMm(Math.max(100, heightMm - gap * 2));
+      const leafCount = isDouble ? 2 : 1;
+      const leafW = roundMm((widthMm - gap * (leafCount + 1)) / leafCount);
+
+      if (leafW > 600 && !isGlass) {
+        ctx.warnings.push({
+          id: `door_wide_${piece.id}`,
+          severity: 'warn',
+          targetId: piece.id,
+          shortFa: `عرض زیاد درب ${Math.round(leafW / 10)}cm`,
+          solutionFa: 'تبدیل به درب دولنگه',
+        });
+      }
+
+      for (let i = 0; i < leafCount; i++) {
+        const lx = x0 + gap + i * (leafW + gap) + leafW / 2;
+        ctx.geometries.push({
+          meshId: `${piece.id}_leaf_${i}`,
+          logicalId: piece.id,
+          breadcrumb: piecePath,
+          role: 'door',
+          labelFa: isDouble ? `${piece.labelFa} (${i === 0 ? 'چپ' : 'راست'})` : piece.labelFa,
+          cx: lx,
+          cy: y0 + heightMm / 2,
+          cz: z1 + 10,
+          sx: leafW,
+          sy: doorH,
+          sz: isGlass ? 20 : 16,
+          materialId: doorMatId,
+          grainAxis: 'y',
+          isGlass,
+          continuousGrainGroup: piece.continuousGrain ?? s.continuousGrain ? piece.id : undefined,
+        });
+      }
+
+      ctx.cutParts.push({
+        id: `${piece.id}_cut_door`,
+        logicalId: piece.id,
+        labelFa: piece.labelFa,
+        role: 'door',
+        lengthMm: doorH,
+        widthMm: leafW,
+        thicknessMm: isGlass ? 20 : 16,
+        qty: leafCount,
+        materialId: doorMatId,
+        materialNameFa: doorMat.nameFa,
+        edgeBanding: DEFAULT_EDGE_ALL,
+        grain: isGlass ? 'none' : 'length',
+        joineryNote: isGlass
+          ? 'فریم آلومینیوم + شیشه ۴mm'
+          : piece.continuousGrain || s.continuousGrain
+            ? 'لولا آرام‌بند · رگه پیوسته'
+            : 'لولا آرام‌بند',
+      });
+      const hingePerLeaf = doorH > 1600 ? 4 : doorH > 1000 ? 3 : 2;
+      addHardware(ctx, 'hinge_soft', 'لولا آرام‌بند', hingePerLeaf * leafCount, 'عدد');
+    } else if (piece.type === 'led_strip') {
+      const stripY = Math.max(y0 + 8, Math.min(y1 - 8, y1 - 12));
+      ctx.geometries.push({
+        meshId: piece.id,
+        logicalId: piece.id,
+        breadcrumb: piecePath,
+        role: 'led_channel',
+        labelFa: piece.labelFa,
+        cx: (x0 + x1) / 2,
+        cy: stripY,
+        cz: z1 - 55,
+        sx: Math.max(60, widthMm - 20),
+        sy: 8,
+        sz: 14,
+        materialId: 'brushed_alu',
+        grainAxis: 'none',
+        isLight: true,
+      });
+      addHardware(ctx, 'led_profile', 'پروفیل LED دفنی', roundMm((widthMm - 20) / 1000), 'متر');
+      ctx.warnings.push({
+        id: `led_info_${piece.id}`,
+        severity: 'info',
+        targetId: piece.id,
+        shortFa: 'مسیر سیم و جای ترانس',
+        solutionFa: 'شیار ۱۰×۸mm در سقف/پشتی',
+      });
+    } else if (piece.type === 'arch_niche') {
+      // Spec §7.3: Unconfirmed bending radius must be marked conceptual, NEVER emit fake BOM
+      ctx.geometries.push({
+        meshId: piece.id,
+        logicalId: piece.id,
+        breadcrumb: piecePath,
+        role: 'arch_preview',
+        labelFa: piece.labelFa,
+        cx: (x0 + x1) / 2,
+        cy: y0 + heightMm / 2,
+        cz: z1 - 24,
+        sx: widthMm,
+        sy: heightMm,
+        sz: 24,
+        materialId: piece.materialId ?? s.frontMaterialId,
+        grainAxis: 'y',
+        isConceptual: true,
+        isArch: true,
+      });
+      ctx.cutParts.push({
+        id: `${piece.id}_cut_concept`,
+        logicalId: piece.id,
+        labelFa: `${piece.labelFa} (طرح مفهومی قوس)`,
+        role: 'arch_preview',
+        lengthMm: heightMm,
+        widthMm: widthMm,
+        thicknessMm: 16,
+        qty: 1,
+        materialId: pieceMatId,
+        materialNameFa: mat.nameFa,
+        edgeBanding: EDGE_NONE,
+        grain: 'none',
+        joineryNote: 'نیازمند تعیین روش خم و حداقل شعاع کارگاه',
+        isConceptual: true,
+      });
+      ctx.warnings.push({
+        id: `arch_spec_${piece.id}`,
+        severity: 'warn',
+        targetId: piece.id,
+        shortFa: 'قوس نیازمند روش ساخت',
+        solutionFa: 'حداقل شعاع/چاک‌زنی را مشخص کنید',
+      });
+    }
+  }
+
+  // Recurse into split children
+  if (node.split) {
+    const sp = node.split;
+    const divT = sp.hasPhysicalPanel ? sp.dividerThicknessMm : 0;
+    const divMatId = sp.dividerMaterialId ?? s.carcassMaterialId;
+    const divMat = getMaterial(divMatId);
+    const totalSpan = sp.axis === 'vertical' ? widthMm : heightMm;
+
+    let posMm = sp.mode === 'auto' ? sp.ratio * totalSpan : sp.positionMm;
+    const minMargin = 100;
+    posMm = Math.max(minMargin, Math.min(totalSpan - minMargin, posMm));
+
+    if (sp.axis === 'vertical') {
+      const divLeft = x0 + posMm - divT / 2;
+      const divRight = x0 + posMm + divT / 2;
+      if (sp.hasPhysicalPanel) {
+        const divX = x0 + posMm;
+        const divTopY = roofBottomAtX ? Math.min(y1, roofBottomAtX(divX)) : y1;
+        const divH = Math.max(40, roundMm(divTopY - y0));
+        const divSlopeL = roofBottomAtX
+          ? Math.max(0, roundMm(divTopY - Math.min(y1, roofBottomAtX(divLeft))))
+          : 0;
+        const divSlopeR = roofBottomAtX
+          ? Math.max(0, roundMm(divTopY - Math.min(y1, roofBottomAtX(divRight))))
+          : 0;
+        const divPath = [...myPath, 'جداکننده عمودی'];
+        ctx.geometries.push({
+          meshId: sp.dividerId,
+          logicalId: sp.dividerId,
+          breadcrumb: divPath,
+          role: 'divider',
+          labelFa: 'جداکننده عمودی',
+          cx: divX,
+          cy: y0 + divH / 2,
+          cz: (z0 + z1) / 2,
+          sx: divT,
+          sy: divH,
+          sz: depthMm,
+          materialId: divMatId,
+          grainAxis: 'y',
+          slopeLeftDeltaMm: divSlopeL > 0.5 ? divSlopeL : undefined,
+          slopeRightDeltaMm: divSlopeR > 0.5 ? divSlopeR : undefined,
+        });
+        ctx.cutParts.push({
+          id: `${sp.dividerId}_cut`,
+          logicalId: sp.dividerId,
+          labelFa: 'جداکننده عمودی',
+          role: 'divider',
+          lengthMm: divH,
+          widthMm: depthMm,
+          thicknessMm: divT,
+          qty: 1,
+          materialId: divMatId,
+          materialNameFa: divMat.nameFa,
+          edgeBanding: EDGE_FRONT_ONLY,
+          grain: 'length',
+          joineryNote: roofBottomAtX ? 'برش اریب زیر سقف' : 'پیچ فیکس از بالا/کف',
+        });
+      }
+      resolveRegionRecursive(ctx, sp.children[0], x0, divLeft, y0, y1, z0, z1, myPath, node.id, roofBottomAtX);
+      resolveRegionRecursive(ctx, sp.children[1], divRight, x1, y0, y1, z0, z1, myPath, node.id, roofBottomAtX);
+    } else {
+      const divBottom = y0 + posMm - divT / 2;
+      const divTop = y0 + posMm + divT / 2;
+      if (sp.hasPhysicalPanel) {
+        emitHorizontalPanelRecipe(ctx, {
+          logicalId: sp.dividerId,
+          breadcrumb: [...myPath, 'جداکننده افقی'],
+          labelFa: 'جداکننده افقی',
+          role: 'shelf',
+          x0,
+          x1,
+          yBottom: divBottom,
+          z0,
+          z1,
+          thicknessMm: divT,
+          construction: sp.dividerConstruction,
+          materialId: divMatId,
+          joineryNote: 'تقسیم افقی سازه‌ای',
+          edgeFrontOnly: true,
+        });
+      }
+      resolveRegionRecursive(ctx, sp.children[0], x0, x1, y0, divBottom, z0, z1, myPath, node.id, roofBottomAtX);
+      resolveRegionRecursive(ctx, sp.children[1], x0, x1, divTop, y1, z0, z1, myPath, node.id, roofBottomAtX);
+    }
+  }
+}
+
+/**
+ * Single Source of Truth Resolver:
+ * Converts UnitAssembly -> Regions + 3D/2D Geometries + Cut Master BOM + Hardware + Warnings
+ */
+export function resolveUnit(unit: UnitAssembly): ResolvedUnit {
+  const s = unit.structure;
+  const t = s.panelThicknessMm;
+  const backT = s.hasBackPanel ? s.backThicknessMm : 0;
+  const plinthH = s.hasPlinth ? s.plinthHeightMm : 0;
+  const wfLeftT = s.hasWaterfallLeft ? 50 : 0;
+  const wfRightT = s.hasWaterfallRight ? 50 : 0;
+
+  const ctx: RecipeContext = {
+    unit,
+    regions: [],
+    geometries: [],
+    cutParts: [],
+    hardwareMap: new Map(),
+    warnings: [],
+  };
+
+  const carcassMat = getMaterial(s.carcassMaterialId);
+  const frontMat = getMaterial(s.frontMaterialId);
+  const backMat = getMaterial(s.backMaterialId);
+
+  const boxX0 = wfLeftT;
+  const boxX1 = s.widthMm - wfRightT;
+  const boxW = Math.max(120, boxX1 - boxX0);
+  const boxY0 = plinthH;
+  const boxY1 = s.heightMm;
+  const boxH = Math.max(120, boxY1 - boxY0);
+
+  const topT = s.hasTopPanel ? (unit.category === 'island' ? 50 : t) : 0;
+  const botT = s.hasBottomPanel ? t : 0;
+  const slopeLeftDelta = Math.max(0, Math.min(boxH * 0.45, s.slopeTopLeftDeltaMm || 0));
+  const slopeRightDelta = Math.max(0, Math.min(boxH * 0.45, s.slopeTopRightDeltaMm || 0));
+  const slopeRiseAbs = Math.abs(slopeRightDelta - slopeLeftDelta);
+  const hasSlope = slopeLeftDelta > 0.5 || slopeRightDelta > 0.5;
+  const slopeDelta = Math.max(slopeLeftDelta, slopeRightDelta);
+
+  // Side panel & top/bottom dimensions depend directly on JoineryMode!
+  const isOnTop = s.joinery === 'on_top';
+  const isMiter = s.joinery === 'miter';
+  const sideBottomY = isOnTop ? boxY0 + botT : boxY0;
+  const sideTopYLeft = (isOnTop ? boxY1 - topT : boxY1) - slopeLeftDelta;
+  const sideTopYRight = (isOnTop ? boxY1 - topT : boxY1) - slopeRightDelta;
+  const leftSideH = roundMm(sideTopYLeft - sideBottomY);
+  const rightSideH = roundMm(sideTopYRight - sideBottomY);
+
+  const horizX0 = isOnTop ? boxX0 : boxX0 + t;
+  const horizX1 = isOnTop ? boxX1 : boxX1 - t;
+  const horizW = roundMm(horizX1 - horizX0);
+
+  const joineryNoteBase = isMiter
+    ? `فارسی ${calcMiterAngleDeg(boxW, slopeRiseAbs)}°`
+    : isOnTop
+      ? 'سقف/کف روی بدنه'
+      : 'سقف/کف بین بدنه';
+
+  // Left Structural Side Panel
+  ctx.geometries.push({
+    meshId: 'panel_left_side',
+    logicalId: 'panel_left_side',
+    breadcrumb: [unit.nameFa, 'بدنه چپ'],
+    role: 'left_side',
+    labelFa: 'بدنه چپ',
+    cx: boxX0 + t / 2,
+    cy: sideBottomY + leftSideH / 2,
+    cz: s.depthMm / 2,
+    sx: t,
+    sy: leftSideH,
+    sz: s.depthMm,
+    materialId: s.carcassMaterialId,
+    grainAxis: 'y',
+  });
+  ctx.cutParts.push({
+    id: 'cut_left_side',
+    logicalId: 'panel_left_side',
+    labelFa: 'بدنه چپ',
+    role: 'left_side',
+    lengthMm: leftSideH,
+    widthMm: s.depthMm,
+    thicknessMm: t,
+    qty: 1,
+    materialId: s.carcassMaterialId,
+    materialNameFa: carcassMat.nameFa,
+    edgeBanding: { top: false, bottom: false, left: true, right: false },
+    grooveNote: s.hasBackPanel ? `شیار پشتی ${backT}mm` : undefined,
+    grain: 'length',
+    joineryNote: slopeLeftDelta > 0.5 ? `برش اریب ${calcMiterAngleDeg(boxW, slopeRiseAbs)}°` : joineryNoteBase,
+  });
+
+  // Right Structural Side Panel
+  ctx.geometries.push({
+    meshId: 'panel_right_side',
+    logicalId: 'panel_right_side',
+    breadcrumb: [unit.nameFa, 'بدنه راست'],
+    role: 'right_side',
+    labelFa: 'بدنه راست',
+    cx: boxX1 - t / 2,
+    cy: sideBottomY + rightSideH / 2,
+    cz: s.depthMm / 2,
+    sx: t,
+    sy: rightSideH,
+    sz: s.depthMm,
+    materialId: s.carcassMaterialId,
+    grainAxis: 'y',
+  });
+  ctx.cutParts.push({
+    id: 'cut_right_side',
+    logicalId: 'panel_right_side',
+    labelFa: 'بدنه راست',
+    role: 'right_side',
+    lengthMm: rightSideH,
+    widthMm: s.depthMm,
+    thicknessMm: t,
+    qty: 1,
+    materialId: s.carcassMaterialId,
+    materialNameFa: carcassMat.nameFa,
+    edgeBanding: { top: false, bottom: false, left: true, right: false },
+    grooveNote: s.hasBackPanel ? `شیار پشتی ${backT}mm` : undefined,
+    grain: 'length',
+    joineryNote: slopeRightDelta > 0.5 ? `برش اریب ${calcMiterAngleDeg(boxW, slopeRiseAbs)}°` : joineryNoteBase,
+  });
+
+  // Bottom Structural Panel
+  if (s.hasBottomPanel) {
+    emitHorizontalPanelRecipe(ctx, {
+      logicalId: 'panel_bottom',
+      breadcrumb: [unit.nameFa, 'کف'],
+      labelFa: 'کف',
+      role: 'bottom',
+      x0: horizX0,
+      x1: horizX1,
+      yBottom: boxY0,
+      z0: 0,
+      z1: s.depthMm,
+      thicknessMm: t,
+      construction: 'single',
+      materialId: s.carcassMaterialId,
+      joineryNote: joineryNoteBase,
+      edgeFrontOnly: true,
+    });
+  }
+
+  // Top Structural Panel (or sloped top / island 5cm thick countertop)
+  if (s.hasTopPanel) {
+    const topConstr: ThickConstruction =
+      unit.category === 'island' ? 'thick_box_5cm' : 'single';
+    if (hasSlope) {
+      const slopeLen = roundMm(Math.hypot(horizW, slopeRiseAbs));
+      const midDrop = (slopeLeftDelta + slopeRightDelta) / 2;
+      const miterDeg = calcMiterAngleDeg(boxW, slopeRiseAbs);
+      ctx.geometries.push({
+        meshId: 'panel_top',
+        logicalId: 'panel_top',
+        breadcrumb: [unit.nameFa, 'سقف شیب‌دار'],
+        role: 'top',
+        labelFa: 'سقف شیب‌دار',
+        cx: (horizX0 + horizX1) / 2,
+        cy: boxY1 - topT / 2 - midDrop,
+        cz: s.depthMm / 2,
+        sx: horizW,
+        sy: topT,
+        sz: s.depthMm,
+        materialId: s.carcassMaterialId,
+        grainAxis: 'x',
+        slopeLeftDeltaMm: slopeLeftDelta,
+        slopeRightDeltaMm: slopeRightDelta,
+      });
+      ctx.cutParts.push({
+        id: 'cut_top_sloped',
+        logicalId: 'panel_top',
+        labelFa: 'سقف شیب‌دار',
+        role: 'top',
+        lengthMm: slopeLen,
+        widthMm: s.depthMm,
+        thicknessMm: t,
+        qty: 1,
+        materialId: s.carcassMaterialId,
+        materialNameFa: carcassMat.nameFa,
+        edgeBanding: DEFAULT_EDGE_ALL,
+        grain: 'length',
+        joineryNote: `فارسی زاویه واقعی ${miterDeg}°`,
+      });
+      ctx.warnings.push({
+        id: 'slope_angle_info',
+        severity: 'info',
+        targetId: 'panel_top',
+        shortFa: `شیب سقف (${miterDeg}° فارسی)`,
+        solutionFa: 'برش فارسی غیر۴۵° در دو سر',
+      });
+    } else {
+      emitHorizontalPanelRecipe(ctx, {
+        logicalId: 'panel_top',
+        breadcrumb: [unit.nameFa, unit.category === 'island' ? 'رویه جزیره ۵cm' : 'سقف'],
+        labelFa: unit.category === 'island' ? 'رویه جزیره ۵cm' : 'سقف',
+        role: 'top',
+        x0: horizX0,
+        x1: horizX1,
+        yBottom: boxY1 - topT,
+        z0: 0,
+        z1: s.depthMm,
+        thicknessMm: t,
+        construction: topConstr,
+        materialId: unit.category === 'island' ? s.frontMaterialId : s.carcassMaterialId,
+        joineryNote: joineryNoteBase,
+        edgeFrontOnly: unit.category !== 'island',
+      });
+    }
+  }
+
+  // Waterfall legs for island / open counter
+  if (s.hasWaterfallLeft) {
+    ctx.geometries.push({
+      meshId: 'panel_waterfall_left',
+      logicalId: 'panel_waterfall_left',
+      breadcrumb: [unit.nameFa, 'آبشاری چپ'],
+      role: 'waterfall',
+      labelFa: 'آبشاری چپ ۵cm',
+      cx: 25,
+      cy: s.heightMm / 2,
+      cz: s.depthMm / 2,
+      sx: 50,
+      sy: s.heightMm,
+      sz: s.depthMm,
+      materialId: s.frontMaterialId,
+      grainAxis: 'y',
+    });
+    ctx.cutParts.push({
+      id: 'cut_wf_left',
+      logicalId: 'panel_waterfall_left',
+      labelFa: 'آبشاری چپ — پوسته ۵cm',
+      role: 'waterfall',
+      lengthMm: s.heightMm,
+      widthMm: s.depthMm,
+      thicknessMm: 16,
+      qty: 2,
+      materialId: s.frontMaterialId,
+      materialNameFa: frontMat.nameFa,
+      edgeBanding: DEFAULT_EDGE_ALL,
+      grain: 'length',
+      joineryNote: 'فارسی ۴۵° با رویه + کلاف داخلی',
+    });
+  }
+  if (s.hasWaterfallRight) {
+    ctx.geometries.push({
+      meshId: 'panel_waterfall_right',
+      logicalId: 'panel_waterfall_right',
+      breadcrumb: [unit.nameFa, 'آبشاری راست'],
+      role: 'waterfall',
+      labelFa: 'آبشاری راست ۵cm',
+      cx: s.widthMm - 25,
+      cy: s.heightMm / 2,
+      cz: s.depthMm / 2,
+      sx: 50,
+      sy: s.heightMm,
+      sz: s.depthMm,
+      materialId: s.frontMaterialId,
+      grainAxis: 'y',
+    });
+    ctx.cutParts.push({
+      id: 'cut_wf_right',
+      logicalId: 'panel_waterfall_right',
+      labelFa: 'آبشاری راست — پوسته ۵cm',
+      role: 'waterfall',
+      lengthMm: s.heightMm,
+      widthMm: s.depthMm,
+      thicknessMm: 16,
+      qty: 2,
+      materialId: s.frontMaterialId,
+      materialNameFa: frontMat.nameFa,
+      edgeBanding: DEFAULT_EDGE_ALL,
+      grain: 'length',
+      joineryNote: 'فارسی ۴۵° با رویه + کلاف داخلی',
+    });
+  }
+
+  // Back Panel (HDF 3mm in groove — trapezoid tracking sloped roof accurately)
+  if (s.hasBackPanel) {
+    const backW = roundMm(boxW - t * 2 + 12);
+    const backH = hasSlope
+      ? roundMm(Math.max(40, boxH - topT - botT + 12 - (slopeLeftDelta + slopeRightDelta) / 2))
+      : roundMm(boxH - topT - botT + 12);
+    const backCy = boxY0 + botT + (boxH - topT - botT) / 2 - (hasSlope ? (slopeLeftDelta + slopeRightDelta) / 4 : 0);
+    ctx.geometries.push({
+      meshId: 'panel_back',
+      logicalId: 'panel_back',
+      breadcrumb: [unit.nameFa, 'پشتی'],
+      role: 'back',
+      labelFa: 'پشتی HDF',
+      cx: (boxX0 + boxX1) / 2,
+      cy: backCy,
+      cz: 14,
+      sx: Math.max(40, backW),
+      sy: Math.max(40, backH),
+      sz: backT,
+      materialId: s.backMaterialId,
+      grainAxis: 'none',
+      slopeLeftDeltaMm: hasSlope ? slopeLeftDelta : undefined,
+      slopeRightDeltaMm: hasSlope ? slopeRightDelta : undefined,
+    });
+    ctx.cutParts.push({
+      id: 'cut_back',
+      logicalId: 'panel_back',
+      labelFa: 'پشتی (داخل شیار)',
+      role: 'back',
+      lengthMm: Math.max(40, backH),
+      widthMm: Math.max(40, backW),
+      thicknessMm: backT,
+      qty: 1,
+      materialId: s.backMaterialId,
+      materialNameFa: backMat.nameFa,
+      edgeBanding: EDGE_NONE,
+      grain: 'none',
+      joineryNote: 'جاگذاری در شیار ۶mm',
+    });
+  }
+
+  // Plinth / Kickboard
+  if (s.hasPlinth && plinthH > 0) {
+    ctx.geometries.push({
+      meshId: 'panel_plinth',
+      logicalId: 'panel_plinth',
+      breadcrumb: [unit.nameFa, 'پاخور'],
+      role: 'plinth',
+      labelFa: 'پاخور',
+      cx: (boxX0 + boxX1) / 2,
+      cy: plinthH / 2,
+      cz: s.depthMm - 55,
+      sx: boxW,
+      sy: plinthH,
+      sz: t,
+      materialId: s.frontMaterialId,
+      grainAxis: 'x',
+    });
+    ctx.cutParts.push({
+      id: 'cut_plinth',
+      logicalId: 'panel_plinth',
+      labelFa: 'پاخور',
+      role: 'plinth',
+      lengthMm: boxW,
+      widthMm: plinthH,
+      thicknessMm: t,
+      qty: 1,
+      materialId: s.frontMaterialId,
+      materialNameFa: frontMat.nameFa,
+      edgeBanding: { top: true, bottom: true, left: false, right: false },
+      grain: 'length',
+      joineryNote: 'پایه کابینتی / کلیپس پاخور',
+    });
+    addHardware(ctx, 'plinth_leg', 'پایه قابل تنظیم', Math.max(4, Math.ceil(boxW / 600) * 2), 'عدد');
+  }
+
+  // Free-drawn custom extra panels (from Draw tool)
+  for (const ep of s.extraPanels) {
+    const eMat = getMaterial(ep.materialId);
+    const joinNote = ep.joinery ? getJoineryLabelFa(ep.joinery) : 'ترسیم مستقیم';
+    const isHoriz = ep.orientation ? ep.orientation === 'horizontal' : ep.widthMm >= ep.heightMm;
+
+    if (ep.construction === 'thick_box_5cm' && isHoriz) {
+      emitHorizontalPanelRecipe(ctx, {
+        logicalId: ep.id,
+        breadcrumb: [unit.nameFa, ep.labelFa],
+        labelFa: ep.labelFa,
+        role: 'shelf',
+        x0: ep.xMm - ep.widthMm / 2,
+        x1: ep.xMm + ep.widthMm / 2,
+        yBottom: ep.yMm - 25,
+        z0: ep.zMm - ep.depthMm / 2,
+        z1: ep.zMm + ep.depthMm / 2,
+        thicknessMm: s.panelThicknessMm,
+        construction: 'thick_box_5cm',
+        materialId: ep.materialId,
+        joineryNote: joinNote,
+        edgeFrontOnly: false,
+      });
+      continue;
+    }
+
+    ctx.geometries.push({
+      meshId: ep.id,
+      logicalId: ep.id,
+      breadcrumb: [unit.nameFa, ep.labelFa],
+      role: 'extra_panel',
+      labelFa: ep.labelFa,
+      cx: ep.xMm,
+      cy: ep.yMm,
+      cz: ep.zMm,
+      sx: ep.widthMm,
+      sy: ep.heightMm,
+      sz: ep.depthMm,
+      materialId: ep.materialId,
+      grainAxis: isHoriz ? 'x' : 'y',
+    });
+    ctx.cutParts.push({
+      id: `${ep.id}_cut`,
+      logicalId: ep.id,
+      labelFa: ep.labelFa,
+      role: 'extra_panel',
+      lengthMm: roundMm(Math.max(ep.widthMm, ep.heightMm)),
+      widthMm: roundMm(ep.depthMm),
+      thicknessMm: roundMm(Math.min(ep.widthMm, ep.heightMm)),
+      qty: 1,
+      materialId: ep.materialId,
+      materialNameFa: eMat.nameFa,
+      edgeBanding: DEFAULT_EDGE_ALL,
+      grain: 'length',
+      joineryNote: joinNote,
+    });
+  }
+
+  // Interior clear bounds for recursive Region tree
+  const innerX0 = boxX0 + t;
+  const innerX1 = boxX1 - t;
+  const innerY0 = boxY0 + botT;
+  const innerY1 = boxY1 - topT;
+  const innerZ0 = s.hasBackPanel ? 14 + backT : 0;
+  const innerZ1 = s.depthMm;
+
+  const roofBottomAtX = hasSlope
+    ? (xMm: number) => {
+        const u = Math.max(0, Math.min(1, (xMm - horizX0) / Math.max(1, horizW)));
+        const dropAtX = slopeLeftDelta + u * (slopeRightDelta - slopeLeftDelta);
+        return boxY1 - topT - dropAtX;
+      }
+    : undefined;
+
+  resolveRegionRecursive(
+    ctx,
+    unit.rootRegion,
+    innerX0,
+    innerX1,
+    innerY0,
+    innerY1,
+    innerZ0,
+    innerZ1,
+    [unit.nameFa],
+    undefined,
+    roofBottomAtX,
+  );
+
+  // Compute sheet estimates per material (10% cutting waste factor)
+  const areaByMat = new Map<MaterialId, number>();
+  let totalAreaSqm = 0;
+  let totalPartsCount = 0;
+  for (const part of ctx.cutParts) {
+    if (part.isConceptual) continue;
+    const partSqm = (part.lengthMm * part.widthMm * part.qty) / 1_000_000;
+    totalAreaSqm += partSqm;
+    totalPartsCount += part.qty;
+    areaByMat.set(part.materialId, (areaByMat.get(part.materialId) ?? 0) + partSqm);
+  }
+
+  const sheetEstimates = Array.from(areaByMat.entries()).map(([materialId, area]) => {
+    const m = getMaterial(materialId);
+    const sheetArea = (m.sheetWidthMm * m.sheetHeightMm) / 1_000_000;
+    return {
+      materialId,
+      nameFa: m.nameFa,
+      areaSqm: roundMm(area * 100) / 100,
+      sheets: Math.max(1, Math.ceil((area * 1.12) / sheetArea)),
+    };
+  });
+
+  return {
+    unit,
+    regions: ctx.regions,
+    geometries: ctx.geometries,
+    cutParts: ctx.cutParts,
+    hardware: Array.from(ctx.hardwareMap.values()),
+    warnings: ctx.warnings,
+    sheetEstimates,
+    totalPartsCount,
+    totalAreaSqm: roundMm(totalAreaSqm * 100) / 100,
+  };
+}
+
+// ---------- Tree helpers & Pure Immutable Mutators ----------
+
+export function findRegionNode(root: RegionNode, id: string): RegionNode | null {
+  if (root.id === id) return root;
+  if (root.split) {
+    return (
+      findRegionNode(root.split.children[0], id) ||
+      findRegionNode(root.split.children[1], id)
+    );
+  }
+  return null;
+}
+
+export function findPieceWithRegion(
+  root: RegionNode,
+  pieceId: string,
+): { piece: PieceInstance; region: RegionNode } | null {
+  const found = root.pieces.find((p) => p.id === pieceId);
+  if (found) return { piece: found, region: root };
+  if (root.split) {
+    return (
+      findPieceWithRegion(root.split.children[0], pieceId) ||
+      findPieceWithRegion(root.split.children[1], pieceId)
+    );
+  }
+  return null;
+}
+
+export function findRegionByDividerId(root: RegionNode, dividerId: string): RegionNode | null {
+  if (root.split?.dividerId === dividerId) return root;
+  if (root.split) {
+    return (
+      findRegionByDividerId(root.split.children[0], dividerId) ||
+      findRegionByDividerId(root.split.children[1], dividerId)
+    );
+  }
+  return null;
+}
+
+export function splitRegion(
+  unit: UnitAssembly,
+  regionId: string,
+  axis: 'vertical' | 'horizontal',
+  ratio = 0.5,
+  hasPhysicalPanel = true,
+): { nextUnit: UnitAssembly; newDividerId?: string } {
+  const next = cloneUnit(unit);
+  const resolved = resolveUnit(unit);
+  const rb = resolved.regions.find((r) => r.id === regionId);
+  const node = findRegionNode(next.rootRegion, regionId);
+  if (!node || !rb || node.split) return { nextUnit: unit };
+
+  const span = axis === 'vertical' ? rb.widthMm : rb.heightMm;
+  const clampedRatio = Math.max(0.2, Math.min(0.8, ratio));
+  const dividerId = nextId('div');
+
+  const firstChild: RegionNode = {
+    id: nextId('reg'),
+    labelFa: axis === 'vertical' ? 'بخش چپ' : 'بخش پایین',
+    pieces: node.pieces.filter((p) =>
+      axis === 'horizontal' ? p.offsetYmm < span * clampedRatio : true,
+    ),
+  };
+  const secondChild: RegionNode = {
+    id: nextId('reg'),
+    labelFa: axis === 'vertical' ? 'بخش راست' : 'بخش بالا',
+    pieces: node.pieces
+      .filter((p) => (axis === 'horizontal' ? p.offsetYmm >= span * clampedRatio : false))
+      .map((p) =>
+        axis === 'horizontal'
+          ? { ...p, offsetYmm: Math.max(40, roundMm(p.offsetYmm - span * clampedRatio)) }
+          : p,
+      ),
+  };
+
+  node.pieces = [];
+  node.split = {
+    axis,
+    positionMm: roundMm(span * clampedRatio),
+    ratio: clampedRatio,
+    mode: 'auto',
+    dividerId,
+    dividerThicknessMm: next.structure.panelThicknessMm,
+    dividerConstruction: 'single',
+    hasPhysicalPanel,
+    children: [firstChild, secondChild],
+  };
+  next.updatedAt = Date.now();
+  return { nextUnit: next, newDividerId: dividerId };
+}
+
+export function addPieceToRegion(
+  unit: UnitAssembly,
+  regionId: string,
+  type: PieceType,
+  offsetYOverride?: number,
+): { nextUnit: UnitAssembly; pieceId?: string } {
+  const next = cloneUnit(unit);
+  const resolved = resolveUnit(unit);
+  const rb = resolved.regions.find((r) => r.id === regionId);
+  const node = findRegionNode(next.rootRegion, regionId);
+  if (!node || !rb) return { nextUnit: unit };
+
+  const pieceId = nextId(type);
+  const existingShelves = node.pieces.filter((p) => p.type === 'shelf' || p.type === 'thick_shelf');
+
+  let defaultOffset = roundMm(rb.heightMm / (existingShelves.length + 2));
+  if (existingShelves.length > 0 && offsetYOverride === undefined) {
+    // Space evenly with smart defaults
+    defaultOffset = roundMm(
+      Math.min(rb.heightMm - 80, (existingShelves[existingShelves.length - 1].offsetYmm || 300) + 320),
+    );
+  }
+
+  const labelMap: Record<PieceType, string> = {
+    shelf: 'طبقه',
+    thick_shelf: 'طبقه ۵cm',
+    hanging_rod: 'رخت‌آویز',
+    drawer_bank: 'کشو',
+    door_single: 'درب',
+    door_double: 'درب دولنگه',
+    door_glass: 'درب شیشه‌ای',
+    led_strip: 'نور LED',
+    arch_niche: 'نیچ قوسی',
+  };
+
+  const piece: PieceInstance = {
+    id: pieceId,
+    type,
+    labelFa: labelMap[type],
+    offsetYmm:
+      type === 'drawer_bank' || type === 'door_single' || type === 'door_double' || type === 'door_glass' || type === 'arch_niche'
+        ? 0
+        : offsetYOverride ??
+          (type === 'hanging_rod'
+            ? roundMm(Math.max(200, rb.heightMm - 100))
+            : type === 'led_strip'
+              ? roundMm(rb.heightMm - 12)
+              : defaultOffset),
+    offsetMode: 'auto',
+    heightMm: type === 'drawer_bank' ? Math.min(rb.heightMm - 20, 540) : rb.heightMm,
+    heightMode: 'auto',
+    frontSetbackMm: type === 'shelf' || type === 'thick_shelf' ? 12 : 0,
+    depthMode: 'auto',
+    thicknessMm: next.structure.panelThicknessMm,
+    construction: type === 'thick_shelf' ? 'thick_box_5cm' : 'single',
+    drawerCount: type === 'drawer_bank' ? 3 : undefined,
+    continuousGrain: next.structure.continuousGrain,
+  };
+
+  node.pieces.push(piece);
+  next.updatedAt = Date.now();
+  return { nextUnit: next, pieceId };
+}
+
+export function deleteDividerAndMerge(
+  unit: UnitAssembly,
+  dividerId: string,
+): { nextUnit: UnitAssembly; mergedRegionId?: string } {
+  const next = cloneUnit(unit);
+  const host = findRegionByDividerId(next.rootRegion, dividerId);
+  if (!host || !host.split) return { nextUnit: unit };
+
+  const [c0, c1] = host.split.children;
+  // Preserve pieces cleanly instead of silently dropping them
+  host.pieces = [...c0.pieces, ...c1.pieces];
+  host.split = undefined;
+  next.updatedAt = Date.now();
+  return { nextUnit: next, mergedRegionId: host.id };
+}
+
+export function removePieceById(unit: UnitAssembly, pieceId: string): UnitAssembly {
+  const next = cloneUnit(unit);
+  const found = findPieceWithRegion(next.rootRegion, pieceId);
+  if (!found) {
+    // Try extra panels
+    const idx = next.structure.extraPanels.findIndex((e) => e.id === pieceId);
+    if (idx >= 0) {
+      next.structure.extraPanels.splice(idx, 1);
+      next.updatedAt = Date.now();
+    }
+    return next;
+  }
+  found.region.pieces = found.region.pieces.filter((p) => p.id !== pieceId);
+  next.updatedAt = Date.now();
+  return next;
+}
+
+export function updateUnitStructure(
+  unit: UnitAssembly,
+  patch: Partial<BoxStructure>,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const maxSlope = Math.max(0, Math.round((patch.heightMm ?? next.structure.heightMm) * 0.45));
+  next.structure = {
+    ...next.structure,
+    ...patch,
+    widthMm: Math.max(300, Math.min(4000, patch.widthMm ?? next.structure.widthMm)),
+    heightMm: Math.max(300, Math.min(3200, patch.heightMm ?? next.structure.heightMm)),
+    depthMm: Math.max(180, Math.min(1400, patch.depthMm ?? next.structure.depthMm)),
+    slopeTopLeftDeltaMm: Math.max(
+      0,
+      Math.min(maxSlope, patch.slopeTopLeftDeltaMm ?? next.structure.slopeTopLeftDeltaMm ?? 0),
+    ),
+    slopeTopRightDeltaMm: Math.max(
+      0,
+      Math.min(maxSlope, patch.slopeTopRightDeltaMm ?? next.structure.slopeTopRightDeltaMm ?? 0),
+    ),
+  };
+  next.updatedAt = Date.now();
+  return next;
+}
+
+export function updateDividerPosition(
+  unit: UnitAssembly,
+  dividerId: string,
+  newPositionMm: number,
+  mode: ParamMode = 'locked',
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const resolved = resolveUnit(unit);
+  const host = findRegionByDividerId(next.rootRegion, dividerId);
+  if (!host || !host.split) return unit;
+  const rb = resolved.regions.find((r) => r.id === host.id);
+  if (!rb) return unit;
+  const span = host.split.axis === 'vertical' ? rb.widthMm : rb.heightMm;
+  const clamped = Math.max(100, Math.min(span - 100, roundMm(newPositionMm)));
+  host.split.positionMm = clamped;
+  host.split.ratio = clamped / span;
+  host.split.mode = mode;
+  next.updatedAt = Date.now();
+  return next;
+}
+
+export function updatePiece(
+  unit: UnitAssembly,
+  pieceId: string,
+  patch: Partial<PieceInstance>,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const found = findPieceWithRegion(next.rootRegion, pieceId);
+  if (!found) return unit;
+  Object.assign(found.piece, patch);
+  next.updatedAt = Date.now();
+  return next;
+}
+
+/**
+ * Array / Offset tool: distributes `totalCount` copies evenly inside the host region
+ * keeping linked arrayGroupId for traceability.
+ */
+export function createShelfArray(
+  unit: UnitAssembly,
+  pieceId: string,
+  totalCount: number,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const resolved = resolveUnit(unit);
+  const found = findPieceWithRegion(next.rootRegion, pieceId);
+  if (!found) return unit;
+  const rb = resolved.regions.find((r) => r.id === found.region.id);
+  if (!rb) return unit;
+
+  const count = Math.max(2, Math.min(10, Math.round(totalCount)));
+  const groupId = found.piece.arrayGroupId ?? nextId('arr');
+  const template = { ...found.piece };
+
+  // Replace existing items in the same array group
+  found.region.pieces = found.region.pieces.filter(
+    (p) => p.id !== pieceId && p.arrayGroupId !== groupId,
+  );
+
+  for (let i = 0; i < count; i++) {
+    const offsetY = roundMm(((i + 1) / (count + 1)) * rb.heightMm);
+    found.region.pieces.push({
+      ...template,
+      id: i === 0 ? pieceId : nextId('shelf'),
+      offsetYmm: offsetY,
+      offsetMode: 'linked',
+      arrayGroupId: groupId,
+      arrayCount: count,
+    });
+  }
+  next.updatedAt = Date.now();
+  return next;
+}
+
+/**
+ * Independent S Tool: Aligns a source piece Y offset directly to a target piece or divider Y.
+ */
+export function applyAlignS(
+  unit: UnitAssembly,
+  sourcePieceId: string,
+  targetYmm: number,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const resolved = resolveUnit(unit);
+  const found = findPieceWithRegion(next.rootRegion, sourcePieceId);
+  if (!found) return unit;
+  const rb = resolved.regions.find((r) => r.id === found.region.id);
+  if (!rb) return unit;
+  const relY = Math.max(40, Math.min(rb.heightMm - 40, roundMm(targetYmm - rb.y0)));
+  found.piece.offsetYmm = relY;
+  found.piece.offsetMode = 'linked';
+  next.updatedAt = Date.now();
+  return next;
+}
+
+/**
+ * Smart Draw Classifier (~10° tolerance):
+ * Horizontal/Vertical drag -> strictly orthographic single MDF panel;
+ * Diagonal drag -> 4-panel structural box!
+ */
+export function classifyDrawGesture(
+  dxMm: number,
+  dyMm: number,
+  thresholdDeg = 10,
+): 'panel' | 'box' {
+  const adx = Math.abs(dxMm);
+  const ady = Math.abs(dyMm);
+  if (Math.max(adx, ady) < 30) return 'panel';
+  const angleFromHoriz = (Math.atan2(ady, adx) * 180) / Math.PI;
+  if (angleFromHoriz <= thresholdDeg || angleFromHoriz >= 90 - thresholdDeg) {
+    return 'panel';
+  }
+  return 'box';
+}
+
+export interface SnapCandidate {
+  axis: 'x' | 'y';
+  posMm: number;
+  kind: 'outer' | 'inner' | 'center' | 'third' | 'extra';
+  label: string;
+}
+
+/**
+ * Collects smart X/Y snap candidates from structural outer edges, inner cavity faces,
+ * dividers, centerlines, thirds, and free-drawn extra panels.
+ */
+export function collectSnapCandidates(resolved: ResolvedUnit): SnapCandidate[] {
+  const s = resolved.unit.structure;
+  const plinthH = s.hasPlinth ? s.plinthHeightMm : 0;
+  const cands: SnapCandidate[] = [
+    { axis: 'x', posMm: 0, kind: 'outer', label: 'لبه چپ' },
+    { axis: 'x', posMm: s.widthMm, kind: 'outer', label: 'لبه راست' },
+    { axis: 'x', posMm: roundMm(s.widthMm / 2), kind: 'center', label: 'مرکز عرض' },
+    { axis: 'x', posMm: roundMm(s.widthMm / 3), kind: 'third', label: '۱/۳' },
+    { axis: 'x', posMm: roundMm((s.widthMm * 2) / 3), kind: 'third', label: '۲/۳' },
+    { axis: 'y', posMm: 0, kind: 'outer', label: 'کف زمین' },
+    { axis: 'y', posMm: plinthH, kind: 'outer', label: 'بالای پاخور' },
+    { axis: 'y', posMm: s.heightMm, kind: 'outer', label: 'بالای یونیت' },
+    { axis: 'y', posMm: roundMm((plinthH + s.heightMm) / 2), kind: 'center', label: 'مرکز ارتفاع' },
+  ];
+
+  // Regions: inner clear boundaries & region centerlines
+  for (const r of resolved.regions) {
+    cands.push(
+      { axis: 'x', posMm: r.x0, kind: 'inner', label: 'داخل چپ' },
+      { axis: 'x', posMm: r.x1, kind: 'inner', label: 'داخل راست' },
+      { axis: 'y', posMm: r.y0, kind: 'inner', label: 'روی کف' },
+      { axis: 'y', posMm: r.y1, kind: 'inner', label: 'زیر سقف' },
+    );
+    if (r.isLeaf) {
+      cands.push(
+        { axis: 'x', posMm: roundMm((r.x0 + r.x1) / 2), kind: 'center', label: 'مرکز دهانه' },
+        { axis: 'y', posMm: roundMm((r.y0 + r.y1) / 2), kind: 'center', label: 'وسط دهانه' },
+      );
+    }
+  }
+
+  // Structural / extra panel outer faces
+  for (const g of resolved.geometries) {
+    if (g.isConceptual || g.isPreview || g.role === 'hanging_rod' || g.role === 'led_channel' || g.role === 'back') continue;
+    if (g.role === 'divider' || g.role === 'extra_panel' || g.role === 'shelf' || g.role === 'thick_skin') {
+      const kind = g.role === 'extra_panel' ? 'extra' : 'outer';
+      cands.push(
+        { axis: 'x', posMm: roundMm(g.cx - g.sx / 2), kind, label: 'لبه' },
+        { axis: 'x', posMm: roundMm(g.cx + g.sx / 2), kind, label: 'لبه' },
+        { axis: 'y', posMm: roundMm(g.cy - g.sy / 2), kind, label: 'لبه' },
+        { axis: 'y', posMm: roundMm(g.cy + g.sy / 2), kind, label: 'لبه' },
+      );
+    }
+  }
+
+  return cands;
+}
+
+function snapCoord(
+  val: number,
+  cands: SnapCandidate[],
+  axis: 'x' | 'y',
+  tolMm = 28,
+): { snapped: number; hit: SnapCandidate | null } {
+  let best: SnapCandidate | null = null;
+  let bestDist = tolMm;
+  for (const c of cands) {
+    if (c.axis !== axis) continue;
+    const d = Math.abs(val - c.posMm);
+    // Prefer inner/outer structural edges slightly over thirds on ties
+    const weight = c.kind === 'outer' || c.kind === 'inner' ? 0 : 4;
+    if (d <= tolMm && d + weight < bestDist + 4 && (best === null || d < bestDist)) {
+      best = c;
+      bestDist = d;
+    }
+  }
+  return best ? { snapped: best.posMm, hit: best } : { snapped: roundMm(val), hit: null };
+}
+
+/**
+ * Smart orthographic draw & joinery solver:
+ * - Single panels are ALWAYS strictly 0° horizontal or 90° vertical (never sloped!)
+ * - Exact drawn span start->end is preserved with NO shrinking and NO clamping to 0..W/H
+ * - Automatically detects joinery ('between' / 'on_top' / 'miter') from adjacent edges
+ */
+export function detectSmartJoineryAndSnap(
+  resolved: ResolvedUnit,
+  rawStartX: number,
+  rawStartY: number,
+  rawEndX: number,
+  rawEndY: number,
+  drawMode: DrawMode,
+  construction: ThickConstruction = 'single',
+): PendingDrawOperation {
+  const s = resolved.unit.structure;
+  const plinthH = s.hasPlinth ? s.plinthHeightMm : 0;
+  const cands = collectSnapCandidates(resolved);
+
+  const sxHit = snapCoord(rawStartX, cands, 'x');
+  const syHit = snapCoord(rawStartY, cands, 'y');
+  const exHit = snapCoord(rawEndX, cands, 'x');
+  const eyHit = snapCoord(rawEndY, cands, 'y');
+
+  const rawDx = exHit.snapped - sxHit.snapped;
+  const rawDy = eyHit.snapped - syHit.snapped;
+
+  const kind: 'panel' | 'box' =
+    drawMode === 'panel' || drawMode === 'chain'
+      ? 'panel'
+      : drawMode === 'box'
+        ? 'box'
+        : classifyDrawGesture(rawDx, rawDy, 10);
+
+  const guides: SnapGuide[] = [];
+  const pushGuide = (hit: SnapCandidate | null) => {
+    if (!hit) return;
+    if (!guides.some((g) => g.axis === hit.axis && Math.abs(g.posMm - hit.posMm) < 1)) {
+      guides.push({ axis: hit.axis, posMm: hit.posMm, label: hit.label });
+    }
+  };
+
+  if (kind === 'panel') {
+    const isHoriz = Math.abs(rawDx) >= Math.abs(rawDy);
+    const orientation: 'horizontal' | 'vertical' = isHoriz ? 'horizontal' : 'vertical';
+
+    const startXmm = sxHit.snapped;
+    const startYmm = syHit.snapped;
+    // STRICT ORTHOGRAPHIC LOCK — panels NEVER tilt or slope!
+    const endXmm = isHoriz ? exHit.snapped : sxHit.snapped;
+    const endYmm = isHoriz ? syHit.snapped : eyHit.snapped;
+
+    pushGuide(sxHit.hit);
+    pushGuide(syHit.hit);
+    pushGuide(isHoriz ? exHit.hit : eyHit.hit);
+
+    let joinery: JoineryMode = 'between';
+    if (isHoriz) {
+      const minX = Math.min(startXmm, endXmm);
+      const maxX = Math.max(startXmm, endXmm);
+      const y = startYmm;
+      const onOuterX = Math.abs(minX) <= 24 || Math.abs(maxX - s.widthMm) <= 24;
+      const nearCornerY = Math.abs(y - s.heightMm) <= 28 || Math.abs(y - plinthH) <= 28;
+      const touchesBothOuterX = Math.abs(minX) <= 24 && Math.abs(maxX - s.widthMm) <= 24;
+      const touchesInnerFaces =
+        (sxHit.hit?.kind === 'inner' || exHit.hit?.kind === 'inner') && !touchesBothOuterX;
+
+      if (nearCornerY && onOuterX) {
+        joinery = 'miter';
+      } else if (touchesBothOuterX || (sxHit.hit?.kind === 'outer' && exHit.hit?.kind === 'outer')) {
+        joinery = 'on_top';
+      } else if (touchesInnerFaces) {
+        joinery = 'between';
+      } else if (minX < -2 || maxX > s.widthMm + 2) {
+        joinery = 'on_top';
+      }
+    } else {
+      const minY = Math.min(startYmm, endYmm);
+      const maxY = Math.max(startYmm, endYmm);
+      const x = startXmm;
+      const nearOuterX = Math.abs(x) <= 24 || Math.abs(x - s.widthMm) <= 24;
+      const touchesOuterY = Math.abs(minY - plinthH) <= 28 && Math.abs(maxY - s.heightMm) <= 28;
+      const nearCorner = nearOuterX && (Math.abs(maxY - s.heightMm) <= 28 || Math.abs(minY - plinthH) <= 28);
+      if (nearCorner) {
+        joinery = 'miter';
+      } else if (touchesOuterY) {
+        joinery = 'on_top';
+      } else {
+        joinery = 'between';
+      }
+    }
+
+    return {
+      kind: 'panel',
+      orientation,
+      startXmm,
+      startYmm,
+      endXmm,
+      endYmm,
+      joinery,
+      joineryAutoDetected: true,
+      construction,
+      guides,
+    };
+  }
+
+  // Box draw
+  pushGuide(sxHit.hit);
+  pushGuide(syHit.hit);
+  pushGuide(exHit.hit);
+  pushGuide(eyHit.hit);
+
+  const minX = Math.min(sxHit.snapped, exHit.snapped);
+  const maxX = Math.max(sxHit.snapped, exHit.snapped);
+  const minY = Math.min(syHit.snapped, eyHit.snapped);
+  const maxY = Math.max(syHit.snapped, eyHit.snapped);
+  let joinery: JoineryMode = 'between';
+  const spansOuterWidth = Math.abs(minX) <= 24 && Math.abs(maxX - s.widthMm) <= 24;
+  if (spansOuterWidth && Math.abs(maxY - s.heightMm) <= 28) {
+    joinery = 'miter';
+  } else if (spansOuterWidth || (sxHit.hit?.kind === 'outer' && exHit.hit?.kind === 'outer')) {
+    joinery = 'on_top';
+  }
+
+  return {
+    kind: 'box',
+    startXmm: sxHit.snapped,
+    startYmm: syHit.snapped,
+    endXmm: exHit.snapped,
+    endYmm: eyHit.snapped,
+    joinery,
+    joineryAutoDetected: true,
+    construction,
+    guides,
+  };
+}
+
+/**
+ * Generates exact preview panel specs shared between applyBoxOrPanelDraw AND live 2D/3D ghost preview.
+ * NEVER shrinks drawn dimensions or clamps them to 0..unit.widthMm / 0..unit.heightMm.
+ */
+function buildExtraPanelsFromOp(
+  unit: UnitAssembly,
+  op: PendingDrawOperation,
+  baseId: string,
+): ExtraPanel[] {
+  const s = unit.structure;
+  const t = s.panelThicknessMm;
+  const thickH = op.construction === 'thick_box_5cm' ? 50 : op.construction === 'double' ? t * 2 : t;
+  const panelDepth = roundMm(Math.max(120, s.depthMm - 10));
+
+  if (op.kind === 'panel') {
+    const orientation =
+      op.orientation ?? (Math.abs(op.endXmm - op.startXmm) >= Math.abs(op.endYmm - op.startYmm) ? 'horizontal' : 'vertical');
+
+    if (orientation === 'horizontal') {
+      const minX = Math.min(op.startXmm, op.endXmm);
+      const maxX = Math.max(op.startXmm, op.endXmm);
+      const widthMm = roundMm(Math.max(20, maxX - minX));
+      const yCenter = roundMm(op.startYmm);
+      return [
+        {
+          id: `${baseId}_p`,
+          labelFa: op.construction === 'thick_box_5cm' ? 'صفحه افقی ۵cm' : 'صفحه افقی',
+          xMm: roundMm(minX + widthMm / 2),
+          yMm: yCenter,
+          zMm: roundMm(s.depthMm / 2),
+          widthMm,
+          heightMm: thickH,
+          depthMm: panelDepth,
+          materialId: s.carcassMaterialId,
+          construction: op.construction,
+          joinery: op.joinery,
+          orientation: 'horizontal',
+        },
+      ];
+    }
+
+    const minY = Math.min(op.startYmm, op.endYmm);
+    const maxY = Math.max(op.startYmm, op.endYmm);
+    const heightMm = roundMm(Math.max(20, maxY - minY));
+    const xCenter = roundMm(op.startXmm);
+    return [
+      {
+        id: `${baseId}_p`,
+        labelFa: op.construction === 'thick_box_5cm' ? 'صفحه عمودی ۵cm' : 'صفحه عمودی',
+        xMm: xCenter,
+        yMm: roundMm(minY + heightMm / 2),
+        zMm: roundMm(s.depthMm / 2),
+        widthMm: thickH,
+        heightMm,
+        depthMm: panelDepth,
+        materialId: s.carcassMaterialId,
+        construction: op.construction,
+        joinery: op.joinery,
+        orientation: 'vertical',
+      },
+    ];
+  }
+
+  // 4 independent structural MDF panels honoring exact start->end bounds and selected joinery!
+  const minX = Math.min(op.startXmm, op.endXmm);
+  const maxX = Math.max(op.startXmm, op.endXmm);
+  const minY = Math.min(op.startYmm, op.endYmm);
+  const maxY = Math.max(op.startYmm, op.endYmm);
+  const bw = roundMm(Math.max(t * 2 + 20, maxX - minX));
+  const bh = roundMm(Math.max(t * 2 + 20, maxY - minY));
+  const bd = roundMm(Math.min(Math.max(240, s.depthMm - 10), s.depthMm));
+  const cz = roundMm(s.depthMm - bd / 2);
+
+  const isOnTop = op.joinery === 'on_top';
+  const sideH = isOnTop ? roundMm(Math.max(20, bh - t * 2)) : bh;
+  const sideCy = roundMm(minY + bh / 2);
+  const horizW = isOnTop ? bw : roundMm(Math.max(20, bw - t * 2));
+
+  return [
+    {
+      id: `${baseId}_l`,
+      labelFa: 'باکس — بدنه چپ',
+      xMm: roundMm(minX + t / 2),
+      yMm: sideCy,
+      zMm: cz,
+      widthMm: t,
+      heightMm: sideH,
+      depthMm: bd,
+      materialId: s.frontMaterialId,
+      construction: 'single',
+      joinery: op.joinery,
+      orientation: 'vertical',
+    },
+    {
+      id: `${baseId}_r`,
+      labelFa: 'باکس — بدنه راست',
+      xMm: roundMm(minX + bw - t / 2),
+      yMm: sideCy,
+      zMm: cz,
+      widthMm: t,
+      heightMm: sideH,
+      depthMm: bd,
+      materialId: s.frontMaterialId,
+      construction: 'single',
+      joinery: op.joinery,
+      orientation: 'vertical',
+    },
+    {
+      id: `${baseId}_t`,
+      labelFa: 'باکس — سقف',
+      xMm: roundMm(minX + bw / 2),
+      yMm: roundMm(minY + bh - t / 2),
+      zMm: cz,
+      widthMm: horizW,
+      heightMm: t,
+      depthMm: bd,
+      materialId: s.frontMaterialId,
+      construction: op.construction === 'thick_box_5cm' ? 'thick_box_5cm' : 'single',
+      joinery: op.joinery,
+      orientation: 'horizontal',
+    },
+    {
+      id: `${baseId}_b`,
+      labelFa: 'باکس — کف',
+      xMm: roundMm(minX + bw / 2),
+      yMm: roundMm(minY + t / 2),
+      zMm: cz,
+      widthMm: horizW,
+      heightMm: t,
+      depthMm: bd,
+      materialId: s.frontMaterialId,
+      construction: 'single',
+      joinery: op.joinery,
+      orientation: 'horizontal',
+    },
+  ];
+}
+
+export function buildPendingDrawGeometries(
+  unit: UnitAssembly,
+  op: PendingDrawOperation,
+): GeometryBox3D[] {
+  const panels = buildExtraPanelsFromOp(unit, op, 'preview_draw');
+  return panels.map((ep) => ({
+    meshId: ep.id,
+    logicalId: ep.id,
+    breadcrumb: [unit.nameFa, 'پیشنمایش'],
+    role: 'extra_panel',
+    labelFa: ep.labelFa,
+    cx: ep.xMm,
+    cy: ep.yMm,
+    cz: ep.zMm,
+    sx: ep.widthMm,
+    sy: ep.heightMm,
+    sz: ep.depthMm,
+    materialId: ep.materialId,
+    grainAxis: ep.orientation === 'vertical' ? 'y' : 'x',
+    isPreview: true,
+  }));
+}
+
+/**
+ * Generates live 3D ghost geometries for hover previews of split, shelf, door, drawer, rod, light, arch, and array tools.
+ */
+export function buildHoverPiecePreviewGeometries(
+  resolved: ResolvedUnit,
+  regionId: string,
+  toolId: ToolId,
+  pointerXmm: number,
+  pointerYmm: number,
+  arrayCount = 3,
+): GeometryBox3D[] {
+  const r = resolved.regions.find((x) => x.id === regionId && x.isLeaf);
+  if (!r) return [];
+  const t = resolved.unit.structure.panelThicknessMm;
+  const cx = (r.x0 + r.x1) / 2;
+  const cy = (r.y0 + r.y1) / 2;
+  const cz = (r.z0 + r.z1) / 2;
+
+  const base = (
+    id: string,
+    role: GeometryBox3D['role'],
+    px: number,
+    py: number,
+    pz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    extra: Partial<GeometryBox3D> = {},
+  ): GeometryBox3D => ({
+    meshId: `prev_${id}`,
+    logicalId: `prev_${id}`,
+    breadcrumb: [],
+    role,
+    labelFa: 'پیشنمایش',
+    cx: px,
+    cy: py,
+    cz: pz,
+    sx,
+    sy,
+    sz,
+    materialId: resolved.unit.structure.frontMaterialId,
+    grainAxis: 'x',
+    isPreview: true,
+    ...extra,
+  });
+
+  switch (toolId) {
+    case 'split_v': {
+      const ratio = Math.max(0.2, Math.min(0.8, (pointerXmm - r.x0) / Math.max(1, r.widthMm)));
+      return [base('split_v', 'divider', r.x0 + r.widthMm * ratio, cy, cz, t, r.heightMm, r.depthMm)];
+    }
+    case 'split_h': {
+      const ratio = Math.max(0.2, Math.min(0.8, (pointerYmm - r.y0) / Math.max(1, r.heightMm)));
+      return [base('split_h', 'shelf', cx, r.y0 + r.heightMm * ratio, cz, r.widthMm, t, r.depthMm)];
+    }
+    case 'shelf': {
+      const py = Math.max(r.y0 + 30, Math.min(r.y1 - 30, pointerYmm));
+      return [base('shelf', 'shelf', cx, py, cz - 6, r.widthMm, t, Math.max(80, r.depthMm - 12))];
+    }
+    case 'thick_panel': {
+      const py = Math.max(r.y0 + 40, Math.min(r.y1 - 40, pointerYmm));
+      return [base('thick', 'shelf', cx, py, cz - 6, r.widthMm, 50, Math.max(80, r.depthMm - 12))];
+    }
+    case 'rod': {
+      const py = Math.max(r.y0 + 80, Math.min(r.y1 - 40, pointerYmm));
+      return [base('rod', 'hanging_rod', cx, py, r.z0 + r.depthMm * 0.56, r.widthMm - 8, 26, 18, { isMetal: true })];
+    }
+    case 'light':
+      return [base('led', 'led_channel', cx, r.y1 - 12, r.z1 - 55, Math.max(60, r.widthMm - 20), 10, 14, { isLight: true })];
+    case 'door':
+      return [base('door', 'door', cx, cy, r.z1 + 10, Math.max(60, r.widthMm - 6), Math.max(80, r.heightMm - 6), 16)];
+    case 'drawer': {
+      const h = Math.min(r.heightMm - 20, 540);
+      return [base('drawer', 'drawer_front', cx, r.y0 + h / 2, r.z1 + 9, Math.max(60, r.widthMm - 4), h, 16)];
+    }
+    case 'arch_niche':
+      return [base('arch', 'arch_preview', cx, cy, r.z1 - 24, r.widthMm, r.heightMm, 24, { isArch: true })];
+    case 'array': {
+      const count = Math.max(2, Math.min(10, Math.round(arrayCount)));
+      const out: GeometryBox3D[] = [];
+      for (let i = 0; i < count; i++) {
+        const py = r.y0 + ((i + 1) / (count + 1)) * r.heightMm;
+        out.push(base(`arr_${i}`, 'shelf', cx, py, cz - 6, r.widthMm, t, Math.max(80, r.depthMm - 12)));
+      }
+      return out;
+    }
+    default:
+      return [];
+  }
+}
+
+export function applyBoxOrPanelDraw(
+  unit: UnitAssembly,
+  startOrOp: number | PendingDrawOperation,
+  startY = 0,
+  endX = 0,
+  endY = 0,
+  forcedKind?: 'panel' | 'box',
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  let op: PendingDrawOperation;
+
+  if (typeof startOrOp === 'object') {
+    op = startOrOp;
+  } else {
+    const kind = forcedKind ?? classifyDrawGesture(endX - startOrOp, endY - startY);
+    const isHoriz = Math.abs(endX - startOrOp) >= Math.abs(endY - startY);
+    op = {
+      kind,
+      orientation: isHoriz ? 'horizontal' : 'vertical',
+      startXmm: roundMm(startOrOp),
+      startYmm: roundMm(startY),
+      endXmm: kind === 'panel' ? (isHoriz ? roundMm(endX) : roundMm(startOrOp)) : roundMm(endX),
+      endYmm: kind === 'panel' ? (isHoriz ? roundMm(startY) : roundMm(endY)) : roundMm(endY),
+      joinery: 'between',
+      joineryAutoDetected: false,
+      construction: 'single',
+    };
+  }
+
+  const baseId = nextId(op.kind === 'box' ? 'bx' : 'ep');
+  const created = buildExtraPanelsFromOp(next, op, baseId);
+  next.structure.extraPanels.push(...created);
+  next.updatedAt = Date.now();
+  return next;
+}
+
+/**
+ * Corner-drag slope manipulator: drags top-left or top-right structural corner down/up
+ * with NO static default angle.
+ */
+export function dragUnitCornerSlope(
+  unit: UnitAssembly,
+  corner: 'top_left' | 'top_right',
+  newTopYmm: number,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const s = next.structure;
+  const plinthH = s.hasPlinth ? s.plinthHeightMm : 0;
+  const boxH = Math.max(120, s.heightMm - plinthH);
+  const maxDrop = Math.round(boxH * 0.45);
+  const drop = Math.max(0, Math.min(maxDrop, roundMm(s.heightMm - newTopYmm)));
+  if (corner === 'top_left') {
+    s.slopeTopLeftDeltaMm = drop;
+  } else {
+    s.slopeTopRightDeltaMm = drop;
+  }
+  next.updatedAt = Date.now();
+  return next;
+}
+
+/**
+ * Moves a free-drawn extra panel by center coordinates without shrinking or clamping inside unit.
+ */
+export function moveExtraPanel(
+  unit: UnitAssembly,
+  panelId: string,
+  newCxMm: number,
+  newCyMm: number,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const ep = next.structure.extraPanels.find((p) => p.id === panelId);
+  if (!ep) return unit;
+  ep.xMm = roundMm(newCxMm);
+  ep.yMm = roundMm(newCyMm);
+  next.updatedAt = Date.now();
+  return next;
+}
+
+/**
+ * Resizes one edge of a free-drawn extra panel keeping the opposite edge anchored.
+ */
+export function resizeExtraPanelEdge(
+  unit: UnitAssembly,
+  panelId: string,
+  edge: 'left' | 'right' | 'top' | 'bottom',
+  newCoordMm: number,
+): UnitAssembly {
+  const next = cloneUnit(unit);
+  const ep = next.structure.extraPanels.find((p) => p.id === panelId);
+  if (!ep) return unit;
+  const minSize = 20;
+
+  let left = ep.xMm - ep.widthMm / 2;
+  let right = ep.xMm + ep.widthMm / 2;
+  let bottom = ep.yMm - ep.heightMm / 2;
+  let top = ep.yMm + ep.heightMm / 2;
+
+  if (edge === 'left') left = Math.min(right - minSize, newCoordMm);
+  else if (edge === 'right') right = Math.max(left + minSize, newCoordMm);
+  else if (edge === 'bottom') bottom = Math.min(top - minSize, newCoordMm);
+  else if (edge === 'top') top = Math.max(bottom + minSize, newCoordMm);
+
+  ep.widthMm = roundMm(right - left);
+  ep.heightMm = roundMm(top - bottom);
+  ep.xMm = roundMm((left + right) / 2);
+  ep.yMm = roundMm((bottom + top) / 2);
+  next.updatedAt = Date.now();
+  return next;
+}

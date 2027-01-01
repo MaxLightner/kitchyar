@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "licensing_policy": {
+    "summary_fa": "تمامی فایل‌های تصویری (تکسچرهای Albedo، Normal، Roughness و Thumbnailها) و مدل‌های سه‌بعدی GLB داخل این پکیج به‌صورت Procedural/Parametric و بدون استفاده از تصاویر دارای کپی‌رایت یا واترمارک تولید شده‌اند و تحت مجوز CC0-1.0 برای استفاده تجاری در KitchyAR کاملاً مجاز هستند.",
+    "summary_en": "All texture maps (Albedo, Normal, Roughness, Thumbnails) and 3D GLB meshes in this package are procedurally/parametrically generated under CC0-1.0, free of watermarks, ambient lighting, or third-party copyright restrictions. Official Iranian market brand catalogs are referenced below for real product codes and future supplier-licensed photo swaps.",
+    "commercial_safe": true
+  },
+  "brands_and_references": [
+    {
+      "id": "pakchoob",
+      "name_fa": "پاک‌چوب",
+      "name_en": "Pakchoob",
+      "catalog_url": "https://pakchoob.com/",
+      "verified_codes_used": [
+        "9921",
+        "3311",
+        "9936",
+        "1129",
+        "701",
+        "101"
+      ],
+      "media_license_note": "Manufacturer catalog photos are copyrighted by Pakchoob; textures in this package are CC0 procedural PBR approximations matched to Pakchoob color/grain specs."
+    },
+    {
+      "id": "agt",
+      "name_fa": "ای‌جی‌تی (AGT)",
+      "name_en": "AGT Panel",
+      "catalog_url": "https://www.agt.com.tr/",
+      "verified_codes_used": [
+        "397",
+        "734",
+        "601",
+        "634",
+        "3001",
+        "3008"
+      ],
+      "media_license_note": "Manufacturer catalog photos are copyrighted by AGT; textures in this package are CC0 procedural PBR approximations matched to AGT Supramat/HighGloss/Wood specs."
+    },
+    {
+      "id": "isofaam",
+      "name_fa": "ایزوفام",
+      "name_en": "Isofaam",
+      "catalog_url": "https://isofaam.com/",
+      "verified_codes_used": [],
+      "media_license_note": "Representative series codes (`*-S`, `*-G`) used where exact distributor SKU varies by batch; textures are CC0 procedural PBR approximations."
+    },
+    {
+      "id": "arta",
+      "name_fa": "آرتا پنل",
+      "name_en": "Arta Pan",
+      "catalog_url": "https://artapan.com/",
+      "verified_codes_used": [],
+      "media_license_note": "Representative series codes (`AR-*`, `SM-*`) used for catalog organization; textures are CC0 procedural PBR approximations."
+    },
+    {
+      "id": "cc0_alternatives",
+      "name_fa": "منابع جایگزین آزاد (CC0) برای تکسچرهای عکاسی‌شده",
+      "name_en": "Recommended CC0 Photographic PBR Texture Libraries",
+      "recommended_urls": [
+        "https://ambientcg.com/",
+        "https://polyhaven.com/textures",
+        "https://3dtextures.me/"
+      ],
+      "media_license_note": "If you later wish to supplement procedural textures with photographed CC0 scans, the above repositories offer commercial-safe CC0 PBR maps."
+    }
+  ]
+}

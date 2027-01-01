@@ -13,6 +13,10 @@ import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
 import { sinkLayout, sinkScale, sinkMirrored, applianceSupport } from './sinkGeometry';
 import { CABINET_BOARD_CM, CABINET_BACK_CM } from './constants';
 import { buildDrawerParts } from './carcassParts';
+import {resolveUnit} from '../components/workshop/cad/engine';
+import {getMaterial as workshopMaterial} from '../components/workshop/cad/materials';
+import {workshopSolid} from '../components/workshop/cad/solid';
+import {workshopFinish} from './workshopBridge';
 import { buildUnitCarcasses } from './unitManufacturing';
 import { builtinInstallation } from './builtinInstallation';
 import { cornerAssemblyPlan,cornerCountertopPolygons } from './cornerAssembly';
@@ -957,7 +961,7 @@ export function buildKitchen3DScene(
     const normal = new THREE.Vector3(v.nx, 0, v.ny).normalize();
     const normalSign: 1 | -1 = rightVec.dot(normal) >= 0 ? 1 : -1;
 
-    const wallGrp = new THREE.Group();
+    const wallGrp = new THREE.Group();wallGrp.name='wall-run:'+wall.id;
     const origin = new THREE.Vector3(wall.x1Cm * CM, 0, wall.y1Cm * CM);
     const basis = new THREE.Matrix4().makeBasis(tangent, up, rightVec);
     wallGrp.position.copy(origin);
@@ -1220,7 +1224,7 @@ export function buildKitchen3DScene(
     // Continuous counter / top slab segments? Each base box carries its countertop mesh flush to neighbors,
     // now render all Appliances (Sink + Faucet, Gas + Hood, Dishwasher, Washing Machine)
     for (const app of wall.appliances) {
-      const appHolder = new THREE.Group();
+      const appHolder = new THREE.Group();appHolder.name='appliance:'+app.id;
       wallGrp.add(appHolder);
       const installAppliance = (
         nextWall: Wall = wall,
@@ -1303,8 +1307,8 @@ export function buildKitchen3DScene(
     // free room coordinates; no cut parts or structural selection.
     for(const o of project.decorObjects??[]){
       const b=wall.boxes.find(q=>q.id===o.boxId);if(!b)continue;
-      const g=makeDecorObject(o,opts.onTextureReady),y=o.surface==='countertop'?b.elevY+b.height:o.surface==='floor'?0:b.elevY+b.plinth+o.yCm;
-      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);g.rotation.y=(normalSign<0?Math.PI:0)+(o.rotation??0);if(o.mirrored)g.scale.x*=-1;g.traverse(node=>{if(node instanceof THREE.Mesh){node.userData={kind:'decor-object',wallId:wall.id,boxId:b.id,decorId:o.id} as Scene3DHitData;interactables.push(node);}});wallGrp.add(g);if(project.selectedDecorId===o.id){const sel=new THREE.Box3Helper(new THREE.Box3().setFromObject(g),0x6366f1);root.add(sel);}
+      const g=makeDecorObject(o,opts.onTextureReady,anchor=>{anchor.traverse(node=>{if(node instanceof THREE.Mesh){node.userData={...node.userData,kind:'decor-object',wallId:wall.id,boxId:b.id,decorId:o.id} as Scene3DHitData;interactables.push(node);}});}),y=o.surface==='countertop'?b.elevY+b.height:o.surface==='floor'?0:b.elevY+b.plinth+o.yCm;
+      g.position.set((b.offsetX+o.xCm)*CM,y*CM,normalSign*o.zCm*CM);g.rotation.y=(normalSign<0?Math.PI:0)+(o.rotation??0);if(o.mirrored)g.scale.x*=-1;g.name='decor:'+o.id;wallGrp.add(g);if(project.selectedDecorId===o.id){const sel=new THREE.Box3Helper(new THREE.Box3().setFromObject(g),0x6366f1);root.add(sel);}
     }
     root.add(wallGrp);
     bounds.expandByObject(wallGrp);
@@ -1780,6 +1784,22 @@ function buildBox3D(ctx: {
   const grp = new THREE.Group();
   grp.userData = { kind: 'box', wallId: wall.id, boxId: box.id } as Scene3DHitData;
 
+  if(box.workshopAssembly){
+    for(const solid of resolveUnit(box.workshopAssembly).geometries){
+      if(doorsHidden&&(solid.role==='door'||solid.role==='drawer_front'))continue;
+      const finish=workshopFinish(solid.materialId);
+      const material=solid.isLight?new THREE.MeshBasicMaterial({color:0xffe6b0}):
+        solid.isGlass?mats.matGlass:solid.isMetal?mats.matSteel:solid.materialId==='back_hdf'?mats.matCabinetBack:
+        finish?matPack.getCabinetBodyMaterial(finish,{...box,color:undefined,texture:'smooth'}):
+          new THREE.MeshStandardMaterial({color:workshopMaterial(solid.materialId).colorHex});
+      const mesh=new THREE.Mesh(workshopSolid(solid),material);
+      mesh.position.set(box.offsetX*CM+solid.cx/1000,box.elevY*CM+solid.cy/1000,normalSign*solid.cz/1000);
+      mesh.userData={kind:'box',wallId:wall.id,boxId:box.id,stockPartId:solid.logicalId};
+      mesh.castShadow=!solid.isGlass&&!solid.isLight;mesh.receiveShadow=true;
+      grp.add(mesh);interactables.push(mesh);
+    }
+    return grp;
+  }
   const boxFinish: CabinetFinishId = box.finish || project.cabinetFinish || 'warm-white';
   const boxBodyMat = matPack.getCabinetBodyMaterial(boxFinish, box);
 

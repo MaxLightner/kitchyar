@@ -31,12 +31,13 @@ function loadDecor(spec:DecorModel):Promise<THREE.Group>{
 }
 /** Models share immutable GLTF geometry/materials across copies and rebuilt
  * scenes. A disposed anchor cannot be populated by an obsolete async request. */
-export function makeDecorObject(o:DecorObject,onReady?:()=>void):THREE.Group{
+export async function prepareDecorAssets(objects:DecorObject[]){ await Promise.all(objects.map(o=>{const spec=resolveDecorModel(o.kind,o.assetId);if(!spec)throw Error('مدل دکور پیدا نشد: '+o.kind);return loadDecor(spec);})); }
+export function makeDecorObject(o:DecorObject,onReady?:()=>void,onInstalled?:(anchor:THREE.Group)=>void):THREE.Group{
  const anchor=new THREE.Group();anchor.userData.decorAnchor=true;
  const spec=resolveDecorModel(o.kind,o.assetId);if(!spec)return anchor;
  const install=(model:THREE.Group)=>{
    if(anchor.userData.decorDisposed)return;
-   anchor.add(model.clone(true));onReady?.();
+   anchor.add(model.clone(true));onInstalled?.(anchor);onReady?.();
  };
  const model=loaded.get(spec.id);
  if(model)install(model);
