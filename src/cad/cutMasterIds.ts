@@ -1,6 +1,7 @@
 import {resolveUnit} from '../components/workshop/cad/engine';
 import {workshopFinish} from './workshopBridge';
 import {islandBoardParts} from './islandLayout';
+import { assemblyToCutMasterParts } from '../unitBuilder/adapters';
 import {effectiveCatalogMdfMaterial} from './catalogMdf';
 import {assetMaterial} from './assetLibrary';
 import { isSharedWardrobe, wardrobeOpeningBounds } from './wardrobeGeometry';
@@ -157,6 +158,10 @@ export function collectCutMasterParts(project: ProjectState): CutMasterPart[] {
         continue;
       }
       const boxMat = buildMaterialSignature(project, box);
+      if (box.customAssembly) {
+        parts.push(...assemblyToCutMasterParts(box.customAssembly, box.id, wall.id, boxMat));
+        continue;
+      }
       const backMat = buildMaterialSignature(project, box, undefined, true);
       const bodyHeightCm = Math.max(14, box.height - (box.plinth ?? 0) - (box.countertopCm ?? 0));
       const bodyH = bodyHeightCm * 10;

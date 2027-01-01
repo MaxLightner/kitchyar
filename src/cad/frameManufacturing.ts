@@ -3,7 +3,7 @@ import type { CabinetBox } from './types';
 import type { CarcassPart, StockCuboid } from './carcassParts';
 
 /** Face/return trim is distinct from the full-height outer carcass side. */
-export function buildFrameParts(box:CabinetBox,origin=0,voids:{start:number;end:number}[]=[]):CarcassPart[]{
+export function buildFrameParts(box:Pick<CabinetBox,'width'|'height'|'plinth'|'countertopCm'|'depth'|'frames'>,origin=0,voids:{start:number;end:number}[]=[]):CarcassPart[]{
   const p:CarcassPart[]=[],w=box.width,h=box.height-box.plinth-box.countertopCm,d=Math.max(12,box.depth-2);
   const left=box.frames?.find(f=>f.side==='left')?.widthCm??0,right=box.frames?.find(f=>f.side==='right')?.widthCm??0;
   const top=box.frames?.find(f=>f.side==='top')?.widthCm??0,bottom=box.frames?.find(f=>f.side==='bottom')?.widthCm??0;
@@ -45,3 +45,4 @@ export function buildFrameParts(box:CabinetBox,origin=0,voids:{start:number;end:
   }
   return p;
 }
+

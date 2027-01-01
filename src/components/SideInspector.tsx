@@ -153,7 +153,7 @@ export function FinishChoices({current,used,onPick}:{current:CabinetFinishId;use
     {list.map(id=>card(id,id))}
   </>;
 }
-function DoorSettings({door,box,onChange,multiCount,projectFinish,usedFinishes}:{usedFinishes:CabinetFinishId[];door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number;projectFinish:CabinetFinishId}){
+export function DoorSettings({door,box,onChange,multiCount,projectFinish,usedFinishes}:{usedFinishes:CabinetFinishId[];door:DoorUnit;box:CabinetBox;onChange:(patch:DoorSettingsPatch,multi:boolean)=>void;multiCount:number;projectFinish:CabinetFinishId}){
   const [multi,setMulti]=useState(false);
   const [popup,setPopup]=useState<'handle'|'finish'|'style'|null>(null);
   const handle=frontPanelHandles(box,door)[0];
@@ -2254,3 +2254,4 @@ export const SideInspector: React.FC<SideInspectorProps> = (props) => {
     </aside>
   );
 };
+
